@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UB-2AM — MOBA 2D (5v5)</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <!-- Màn hình Trang chủ -->
+  <section id="screen-home" class="screen active">
+    <div class="card home-card">
+      <div class="badge">60Hz Server • Unlocked FPS</div>
+      <h1>UB-2AM</h1>
+      <p class="subtitle">MOBA 2D đối kháng 1 đường (Tối đa 5v5 • Tạo phòng tự do)</p>
+      <div class="form-group">
+        <label for="player-name">Tên hiển thị của bạn</label>
+        <input id="player-name" type="text" maxlength="16" placeholder="Nhập tên (vd: Kien)" value="Kien" />
+      </div>
+      <div class="actions-row">
+        <button id="btn-create-room" class="btn primary">Tạo phòng mới</button>
+      </div>
+      <div class="divider"><span>hoặc vào phòng bạn bè</span></div>
+      <div class="join-row">
+        <input id="room-code-input" type="text" maxlength="6" placeholder="Mã phòng (6 ký tự)" />
+        <button id="btn-join-room" class="btn secondary">Vào phòng</button>
+      </div>
+      <p id="home-error" class="error-text"></p>
+    </div>
+  </section>
+
+  <!-- Màn hình Sảnh chờ (Lobby) -->
+  <section id="screen-lobby" class="screen">
+    <div class="card lobby-card">
+      <div class="lobby-header">
+        <div>
+          <h2>Phòng: <span id="lobby-code" class="code-pill">------</span></h2>
+          <p class="muted">Chia sẻ link mời cho bạn bè để vào chung phòng (tối đa 5v5, không Bot AI)</p>
+        </div>
+        <div class="lobby-actions">
+          <button id="btn-copy-link" class="btn secondary">Copy link mời</button>
+          <button id="btn-goto-select" class="btn primary hidden">Chọn tướng</button>
+        </div>
+      </div>
+
+      <div class="teams-grid">
+        <div class="team-box blue">
+          <div class="team-title">
+            <span>ĐỘI XANH (<span id="blue-count">0</span>/5)</span>
+            <button id="btn-join-blue" class="btn small">Sang Đội Xanh</button>
+          </div>
+          <ul id="blue-list" class="player-list"></ul>
+        </div>
+        <div class="team-box red">
+          <div class="team-title">
+            <span>ĐỘI ĐỎ (<span id="red-count">0</span>/5)</span>
+            <button id="btn-join-red" class="btn small">Sang Đội Đỏ</button>
+          </div>
+          <ul id="red-list" class="player-list"></ul>
+        </div>
+      </div>
+
+      <div class="chat-box">
+        <div id="lobby-chat-log" class="chat-log"></div>
+        <div class="chat-input-row">
+          <input id="lobby-chat-input" type="text" maxlength="120" placeholder="Nhắn tin với mọi người trong phòng..." />
+          <button id="btn-lobby-send" class="btn small">Gửi</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Màn hình Chọn tướng -->
+  <section id="screen-select" class="screen">
+    <div class="card select-card">
+      <div class="lobby-header">
+        <div>
+          <h2>Chọn Tướng — Phòng <span id="select-code" class="code-pill">------</span></h2>
+          <p class="muted">Điều khiển: <b>WASD</b> di chuyển • <b>Chuột trái</b> bắn/đánh • <b>Q / E / R</b> kỹ năng • <b>Space</b> Tốc biến</p>
+        </div>
+        <div class="lobby-actions">
+          <button id="btn-ready" class="btn secondary">Sẵn sàng</button>
+          <button id="btn-start-match" class="btn primary hidden">Bắt đầu trận</button>
+        </div>
+      </div>
+      <div id="hero-grid" class="hero-grid"></div>
+      <div id="select-players" class="select-players"></div>
+    </div>
+  </section>
+
+  <!-- Màn hình Trong trận -->
+  <section id="screen-game" class="screen">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Top Right Stats -->
+    <div id="hud-top">
+      <span id="hud-time">00:00</span>
+      <span id="hud-kda">0 / 0 / 0</span>
+      <span id="hud-fps">0 FPS</span>
+      <button id="btn-mute" class="btn-icon" title="Bật/Tắt âm thanh">🔊</button>
+    </div>
+
+    <!-- Bottom Center Skills & Bars -->
+    <div id="hud-bottom">
+      <div class="hero-lv-badge">Lv.<span id="hud-level">1</span></div>
+      <div class="bars-wrap">
+        <div class="bar hp-bar"><div id="hud-hp-fill" class="fill"></div><span id="hud-hp-text">0/0</span></div>
+        <div class="bar mana-bar"><div id="hud-mana-fill" class="fill"></div><span id="hud-mana-text">0/0</span></div>
+        <div class="bar exp-bar"><div id="hud-exp-fill" class="fill"></div></div>
+      </div>
+      <div class="skills-wrap">
+        <div class="skill-slot" data-key="Q"><span class="key">Q</span><span class="cd" id="cd-Q"></span></div>
+        <div class="skill-slot" data-key="E"><span class="key">E</span><span class="cd" id="cd-E"></span></div>
+        <div class="skill-slot" data-key="R"><span class="key">R</span><span class="cd" id="cd-R"></span></div>
+        <div class="skill-slot flash" data-key="Space"><span class="key">⚡</span><span class="cd" id="cd-Flash"></span></div>
+      </div>
+    </div>
+
+    <!-- Respawn Overlay -->
+    <div id="respawn-banner" class="hidden">Đang hồi sinh: <span id="respawn-sec">0</span>s</div>
+
+    <!-- Tab Scoreboard -->
+    <div id="scoreboard" class="hidden">
+      <h3>Bảng Chỉ Số Trận Đấu (Tab)</h3>
+      <table id="scoreboard-table">
+        <thead><tr><th>Người chơi</th><th>Phe</th><th>Tướng</th><th>Cấp</th><th>K / D / A</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <!-- Victory / Defeat Overlay -->
+    <div id="end-overlay" class="hidden">
+      <div class="card end-card">
+        <h1 id="end-title">CHIẾN THẮNG!</h1>
+        <p id="end-subtitle"></p>
+        <button id="btn-back-lobby" class="btn primary hidden">Quay lại phòng</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
