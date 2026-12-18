@@ -969,7 +969,7 @@ class GameEngine:
         return hits
 
     def _dat_cue_spin(self, h: dict, skill: dict, dmg: float):
-        rad = float(skill.get("radius", 150.0))
+        rad = float(skill.get("radius", 170.0))
         hx, hy = h["x"], h["y"]
         h["cueSpinUntil"] = self.time + 0.4
         h["animActionUntil"] = self.time + 0.4
@@ -1013,7 +1013,7 @@ class GameEngine:
         hx, hy = h["x"], h["y"]
         if form == 1:
             f = skill.get("form1", {})
-            rad = float(f.get("radius", 180.0))
+            rad = float(f.get("radius", 215.0))
             half = math.radians(float(f.get("angle", 125.0))) / 2.0
             h["cueGiantUntil"] = self.time + 0.45
             h["animActionUntil"] = self.time + 0.45

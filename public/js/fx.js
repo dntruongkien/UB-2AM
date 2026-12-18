@@ -935,14 +935,14 @@ export class HeroFX {
         // Q: gậy quét trọn 1 vòng (theo nhịp xoay người 0.36s), vệt khói tối + bụi phấn
         // Chỉ 1 vệt tối bám theo đầu gậy, cùng nhịp xoay người (0.36s, ease-out bậc 2)
         const a0 = e.angle || 0;
-        this.cueTrail(e.x, e.y, a0, a0 - Math.PI * 2, 72, 0.36, 2, 16);
+        this.cueTrail(e.x, e.y, a0, a0 - Math.PI * 2, r, 0.36, 2, 40);
         break;
       }
       case 'cue_fan': {
         // R thức 1: gậy khổng lồ vụt ngang từ trái sang phải qua vùng quạt
         // Vệt tối bám theo cây gậy hóa to, cùng nhịp vụt người (0.3s, ease-out bậc 3)
         const a = e.angle || 0;
-        this.cueTrail(e.x, e.y, a - 1.15, a + 1.15, 120, 0.3, 3, 20);
+        this.cueTrail(e.x, e.y, a - 1.15, a + 1.15, r, 0.3, 3, 38);
         break;
       }
       case 'cue_thrust': {

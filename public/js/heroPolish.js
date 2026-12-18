@@ -497,6 +497,12 @@ export function polishHeroMesh(root, hero, heroCfg, isSelf) {
 
 // Gọi mỗi khung hình sau updateHeroMesh
 // Hoạt ảnh kỹ năng Đạt Trịnh, chạy sau updateHeroMesh để ghi đè tư thế mặc định
+// Độ dài gậy (bội số) đo sao cho đầu gậy chạm mép vùng: Q bán kính 170, R thức 1 bán kính 215
+const CUE_SPIN_LEN = 4.1;
+const CUE_SPIN_THICK = 2.2;
+const CUE_GIANT_LEN = 5.0;
+const CUE_GIANT_THICK = 2.6;
+
 function animateCueSkills(root, hero, p, timeSec) {
   const ud = root.userData;
   const { bodyGroup, weaponArm, heldCue } = ud;
@@ -509,12 +515,21 @@ function animateCueSkills(root, hero, p, timeSec) {
   const spinT = startOf(Boolean(hero.cueSpin), 'spin');
   const giantT = startOf(Boolean(hero.cueGiant), 'giant');
   const thrustT = startOf(Boolean(hero.cueThrust), 'thrust');
-  // Gậy hóa to gấp đôi trong thức 1 (mượt khi phóng to / thu nhỏ)
+  // Q và R thức 1: gậy dài + to ra để đầu gậy quét đúng mép vùng sát thương (mượt khi phóng to / thu nhỏ)
   if (heldCue) {
-    const target = giantT >= 0 ? 2 : 1;
-    const cur = heldCue.scale.x;
-    const next = cur + (target - cur) * 0.35;
-    heldCue.scale.setScalar(Math.abs(next - target) < 0.01 ? target : next);
+    const tl = spinT >= 0 ? CUE_SPIN_LEN : (giantT >= 0 ? CUE_GIANT_LEN : 1);
+    const tt = spinT >= 0 ? CUE_SPIN_THICK : (giantT >= 0 ? CUE_GIANT_THICK : 1);
+    const k = spinT >= 0 || giantT >= 0 ? 0.6 : 0.35;
+    const nx = heldCue.scale.x + (tl - heldCue.scale.x) * k;
+    const ny = heldCue.scale.y + (tt - heldCue.scale.y) * k;
+    heldCue.scale.set(Math.abs(nx - tl) < 0.01 ? tl : nx, Math.abs(ny - tt) < 0.01 ? tt : ny, Math.abs(ny - tt) < 0.01 ? tt : ny);
+    // các phần gậy nằm ở y = -9.2 trong nhóm: bù vị trí để gậy to ra vẫn nằm đúng trong lòng bàn tay
+    heldCue.position.y = 9.2 * (heldCue.scale.y - 1);
+  }
+  // Vụt 1 tay khi gậy dài ra: tay trái thả lỏng (tay đỡ gậy sẽ bị kéo dài theo gậy nếu để nguyên)
+  if ((spinT >= 0 || giantT >= 0) && ud.cueSupportArm) {
+    ud.cueSupportArm.visible = false;
+    if (ud.cueIdleArm) ud.cueIdleArm.visible = true;
   }
   if (spinT >= 0) {
     // Q: xoay 1 vòng tròn, tay đưa gậy ngang tầm hông
@@ -522,7 +537,8 @@ function animateCueSkills(root, hero, p, timeSec) {
     const ease = 1 - Math.pow(1 - k, 2);
     bodyGroup.rotation.y = -hero.aimAngle + ease * Math.PI * 2;
     bodyGroup.rotation.z = -0.12;
-    weaponArm.rotation.set(0, 0.2, 0.95);
+    // tay duỗi ngang ngang hông để gậy dài quét quanh người
+    weaponArm.rotation.set(0, 0.2, 0.3);
     if (heldCue) heldCue.visible = true;
   } else if (giantT >= 0) {
     // R thức 1: vụt ngang từ phải sang trái qua vùng quạt phía trước
@@ -530,7 +546,7 @@ function animateCueSkills(root, hero, p, timeSec) {
     const ease = 1 - Math.pow(1 - k, 3);
     bodyGroup.rotation.y = -hero.aimAngle + 1.15 - ease * 2.3;
     bodyGroup.rotation.z = -0.16;
-    weaponArm.rotation.set(0, 0.15, 1.05);
+    weaponArm.rotation.set(0, 0.15, 0.3);
     if (heldCue) heldCue.visible = true;
   } else if (hero.cueAim && thrustT < 0) {
     // R thức 3: ngắm gậy, kéo lùi chuẩn bị chọc 5 viên bi (0.3s)
