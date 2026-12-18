@@ -1545,6 +1545,14 @@ class GameEngine:
             if h["team"] == enemy_team and h["alive"] and dist(h["x"], h["y"], m["x"], m["y"]) <= 500:
                 self.grant_exp(h["id"], exp_val)
 
+    def _projectile_id(self, p: dict) -> int:
+        # Gán id ổn định cho đạn để client nội suy được vị trí giữa 2 snapshot
+        pid = p.get("_nid")
+        if pid is None:
+            self._next_proj_id = getattr(self, "_next_proj_id", 0) + 1
+            pid = p["_nid"] = self._next_proj_id
+        return pid
+
     def get_snapshot_for_team(self, viewer_team: str) -> dict:
         # Xác định bụi cỏ nào đang có đồng minh đứng trong
         allied_bushes = set()
@@ -1662,6 +1670,7 @@ class GameEngine:
             ],
             "projectiles": [
                 {
+                    "id": self._projectile_id(p),
                     "x": round(p["x"], 1),
                     "y": round(p["y"], 1),
                     "ox": round(p["ox"], 1) if "ox" in p else None,

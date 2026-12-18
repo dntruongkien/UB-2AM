@@ -20,8 +20,9 @@ SHARED_DIR = ROOT / "shared"
 
 room_manager = RoomManager()
 
-# Gửi snapshot 30Hz (mô phỏng vẫn 60Hz). Giảm một nửa băng thông + CPU nén.
-SNAPSHOT_EVERY_N_TICKS = 2
+# Tần số gửi snapshot cho client (Hz). Mô phỏng chạy theo map.tickRate trong
+# shared/game_config.json; snapshot được gửi mỗi N tick sao cho gần SNAPSHOT_HZ nhất.
+SNAPSHOT_HZ = int(os.environ.get("SNAPSHOT_HZ", 60))
 # Thời gian giữ chỗ khi rớt mạng (giây)
 GRACE_PLAYING = 60.0
 GRACE_LOBBY = 15.0
@@ -248,6 +249,7 @@ async def game_loop():
     dt = 1.0 / tick_rate
     next_tick = time.perf_counter()
     tick = 0
+    every_n = max(1, round(tick_rate / max(1, SNAPSHOT_HZ)))
 
     while True:
         now = time.perf_counter()
@@ -257,7 +259,7 @@ async def game_loop():
         if time.perf_counter() - next_tick > 0.2:
             next_tick = time.perf_counter() + dt
         tick += 1
-        send_now = tick % SNAPSHOT_EVERY_N_TICKS == 0
+        send_now = tick % every_n == 0
 
         for room in list(room_manager.rooms.values()):
             try:
@@ -281,7 +283,19 @@ async def game_loop():
                 print(f"[game_loop error] {exc}", flush=True)
 
 
+def _enable_high_res_timer():
+    """Windows mặc định chỉ hẹn giờ chính xác ~15.6ms, khiến asyncio.sleep của vòng
+    lặp game bị lệch nhịp (tick dồn cục -> giật). Bật độ phân giải 1ms."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.WinDLL("winmm").timeBeginPeriod(1)
+        except Exception as exc:
+            print(f"[timer] không bật được timer 1ms: {exc}", flush=True)
+
+
 async def on_startup(app: web.Application):
+    _enable_high_res_timer()
     app["game_loop_task"] = asyncio.create_task(game_loop())
 
 
@@ -318,7 +332,8 @@ def _get_lan_ip() -> str:
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))
     lan_ip = _get_lan_ip()
-    print(f"UB-2AM Server (60Hz) running at:")
+    tick_rate = load_config()["map"].get("tickRate", 60)
+    print(f"UB-2AM Server (tick {tick_rate}Hz, snapshot {SNAPSHOT_HZ}Hz) running at:")
     print(f"  Local: http://localhost:{port}")
     print(f"  LAN:   http://{lan_ip}:{port}")
     web.run_app(create_app(), host="0.0.0.0", port=port, print=None)

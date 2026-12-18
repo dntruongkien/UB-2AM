@@ -1258,9 +1258,14 @@ export class GameRenderer {
     const myHero = state.heroes.find((h) => h.id === myId) || state.heroes[0];
     if (myHero) {
       this.viewerTeam = myHero.team || this.viewerTeam;
-      this.camTarget.x += (myHero.x - this.camTarget.x) * 0.16;
-      this.camTarget.z += (myHero.y - this.camTarget.z) * 0.16;
+      // Camera bám theo tướng, độ mượt không phụ thuộc FPS (60/144/240Hz như nhau)
+      const camDt = this._lastRenderT !== undefined ? Math.min(0.1, Math.max(0, timeSec - this._lastRenderT)) : 1;
+      const camK = 1 - Math.exp(-camDt * 18);
+      this.camTarget.x += (myHero.x - this.camTarget.x) * camK;
+      this.camTarget.z += (myHero.y - this.camTarget.z) * camK;
     }
+
+    this._lastRenderT = timeSec;
 
     // Đặt camera cố định góc nghiêng LoL / Liên Quân
     const viewDirection = this.viewerTeam === 'red' ? -1 : 1;

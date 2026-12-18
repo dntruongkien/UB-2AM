@@ -642,11 +642,21 @@ setInterval(() => {
 // Vòng lặp vẽ mở khóa FPS theo màn hình (60/120/144+fps)
 let fpsFrames = 0;
 let fpsLast = performance.now();
+let fpsPrevFrame = 0;
+let fpsWorstMs = 0;
+let lastHudSnap = null;
+let lastHudScoreboard = false;
 function renderLoop(now) {
   requestAnimationFrame(renderLoop);
   fpsFrames++;
+  if (fpsPrevFrame) fpsWorstMs = Math.max(fpsWorstMs, now - fpsPrevFrame);
+  fpsPrevFrame = now;
   if (now - fpsLast >= 500) {
-    const fps = Math.round((fpsFrames * 1000) / (now - fpsLast));
+    const avgFps = Math.round((fpsFrames * 1000) / (now - fpsLast));
+    // Hiện cả FPS thấp nhất (khung hình chậm nhất) để thấy được giật khung
+    const lowFps = fpsWorstMs > 0 ? Math.round(1000 / fpsWorstMs) : avgFps;
+    const fps = lowFps < avgFps * 0.8 ? `${avgFps} (min ${lowFps})` : `${avgFps}`;
+    fpsWorstMs = 0;
     const ping = net?.ping;
     document.getElementById('hud-fps').textContent =
       ping != null && currentRoom?.state === 'playing' ? `${fps} FPS · ${Math.round(ping)}ms` : `${fps} FPS`;
@@ -667,7 +677,12 @@ function renderLoop(now) {
 
   try {
     renderer.render(interpSnap, myId, now / 1000);
-    updateHUD(currSnap);
+    // HUD (DOM) chỉ cập nhật khi có snapshot mới, tránh layout lại mỗi khung hình
+    if (currSnap !== lastHudSnap || input.showScoreboard !== lastHudScoreboard) {
+      lastHudSnap = currSnap;
+      lastHudScoreboard = input.showScoreboard;
+      updateHUD(currSnap);
+    }
   } catch (err) {
     console.error('Render error:', err);
     const rb = document.getElementById('respawn-banner');

@@ -29,9 +29,9 @@ python -m unittest discover -s tests -v
 ## Chơi qua Internet
 
 ### Netcode
-- Server mô phỏng 60Hz nhưng chỉ gửi snapshot 30Hz (`SNAPSHOT_EVERY_N_TICKS` trong `server/app.py`), nén permessage-deflate, mã hoá JSON 1 lần mỗi phe.
+- Server mô phỏng 120Hz (`map.tickRate` trong `shared/game_config.json`), gửi snapshot 60Hz (biến môi trường `SNAPSHOT_HZ`), nén permessage-deflate, mã hoá JSON 1 lần mỗi phe. Trên Windows server tự bật timer 1ms để tick đều nhịp.
 - Mỗi kết nối có hàng đợi gửi riêng: người mạng chậm chỉ bị bỏ bớt snapshot cũ, không làm chậm cả phòng.
-- Client (`public/js/netcode.js`): nội suy theo thời gian server, trễ 100 ms; dự đoán chuyển động của tướng mình và đối chiếu lại theo số thứ tự input (`seq`/`ack`). Góc HUD hiện ping.
+- Client (`public/js/netcode.js`): nội suy theo thời gian server (trễ tự điều chỉnh 30–200 ms theo độ dao động mạng, cả đạn bay); dự đoán chuyển động của tướng mình và đối chiếu lại theo số thứ tự input (`seq`/`ack`). Góc HUD hiện ping.
 - Phím Q/E/R/Flash được gộp trong tick nên không bị mất khi mạng dồn gói.
 - Rớt mạng: client tự kết nối lại bằng token (sessionStorage). Server giữ chỗ 60 giây khi đang trận, 15 giây ở sảnh.
 

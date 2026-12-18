@@ -1,12 +1,13 @@
 // Netcode phía client: buffer snapshot + nội suy theo thời gian server,
 // client-side prediction cho chuyển động của chính mình, và đo ping.
 //
-// - Các tướng/lính khác được vẽ trễ INTERP_DELAY giây so với server, nội suy
-//   giữa 2 snapshot bao quanh thời điểm đó => mượt dù mạng dao động (jitter).
+// - Các tướng/lính/đạn khác được vẽ trễ một khoảng nhỏ so với server (tự điều
+//   chỉnh theo độ dao động mạng), nội suy giữa 2 snapshot bao quanh thời điểm đó.
 // - Tướng của mình được dự đoán ngay khi bấm phím (không chờ 1 vòng ping),
 //   rồi đối chiếu lại với vị trí server (reconcile) theo số thứ tự input.
 
-const INTERP_DELAY = 0.1; // giây
+const MIN_DELAY = 0.03; // giây
+const MAX_DELAY = 0.2;
 const INPUT_DT = 1 / 60; // server áp dụng mỗi input trong 1 tick 60Hz
 const SNAP_RESET_DIST = 160; // lệch lớn hơn mức này (flash, hồi sinh) thì nhảy luôn
 const CORR_TAU = 0.1; // giây, thời gian làm mờ sai số dự đoán
@@ -48,6 +49,9 @@ export class NetClient {
     this.buffer = []; // [{t, snap}]
     this.latest = null;
     this.clockOffset = null; // thời gian server - thời gian local (giây)
+    this.jitter = 0.01; // độ dao động thời điểm nhận snapshot (giây)
+    this.snapInterval = 1 / 60; // khoảng cách giữa 2 snapshot (giây)
+    this.delay = 0.08; // độ trễ nội suy hiện tại (giây)
     this.seq = 0;
     this.pending = []; // [{seq, dx, dy, sentAt}]
     this.pred = null; // {x, y, dx, dy, spd, r, at}
@@ -70,6 +74,15 @@ export class NetClient {
     }
 
     const off = snap.t - nowS;
+    if (this.clockOffset !== null) {
+      this.jitter += (Math.abs(off - this.clockOffset) - this.jitter) * 0.05;
+    }
+    if (last && snap.t > last.t) {
+      this.snapInterval += (Math.min(0.1, snap.t - last.t) - this.snapInterval) * 0.05;
+    }
+    // Trễ vừa đủ để luôn có snapshot phía sau thời điểm vẽ: 1 khoảng snapshot + 2.5 lần jitter
+    const target = clamp(this.snapInterval + this.jitter * 2.5 + 0.005, MIN_DELAY, MAX_DELAY);
+    this.delay += (target - this.delay) * 0.05;
     if (this.clockOffset === null || Math.abs(off - this.clockOffset) > 1) {
       this.clockOffset = off;
     } else if (off > this.clockOffset) {
@@ -190,7 +203,7 @@ export class NetClient {
     this._myId = myId;
     if (!this.buffer.length) return null;
     const nowS = nowMs / 1000;
-    const renderT = nowS + this.clockOffset - INTERP_DELAY;
+    const renderT = nowS + this.clockOffset - this.delay;
 
     let a = this.buffer[0];
     let b = this.buffer[0];
@@ -224,6 +237,7 @@ export class NetClient {
         o.airborneHeight = lerp(p.airborneHeight || 0, e.airborneHeight || 0, alpha);
       }),
       minions: lerpEnt(B.minions, A.minions),
+      projectiles: B.projectiles?.[0]?.id !== undefined ? lerpEnt(B.projectiles, A.projectiles || []) : B.projectiles,
     };
 
     // Tướng của mình

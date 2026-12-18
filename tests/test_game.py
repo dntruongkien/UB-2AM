@@ -52,9 +52,9 @@ class TestGameEngine(unittest.TestCase):
         ]
         return GameEngine(players)
 
-    def test_tick_rate_is_60hz(self):
+    def test_tick_rate_at_least_60hz(self):
         engine = self._make_engine()
-        self.assertEqual(engine.tick_rate, 60)
+        self.assertGreaterEqual(engine.tick_rate, 60)
 
     def test_wasd_diagonal_movement_normalized(self):
         engine = self._make_engine()

@@ -5,7 +5,7 @@
     "bridgeStart": { "x": 320, "y": 2480 },
     "bridgeEnd": { "x": 3280, "y": 320 },
     "bridgeHalfWidth": 360,
-    "tickRate": 60,
+    "tickRate": 120,
     "minionWaveInterval": 30,
     "flashCooldown": 35,
     "bushRevealDuration": 1.5
