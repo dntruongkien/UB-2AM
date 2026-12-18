@@ -169,6 +169,15 @@ class GameEngine:
                 "datDashStartY": 0.0,
                 "datDashEndX": 0.0,
                 "datDashEndY": 0.0,
+                "cueQuadLaunchAt": 0.0,
+                "cueQuadX": 0.0,
+                "cueQuadY": 0.0,
+                "cueQuadAngle": 0.0,
+                "cueQuadDamage": 0.0,
+                "cueQuadLength": 330.0,
+                "cueQuadFarWidth": 180.0,
+                "cueQuadSpeed": 520.0,
+                "cueQuadBallRadius": 14.0,
                 "susanooUntil": 0.0,
                 "susanooShootUntil": 0.0,
                 "indraReady": False,
@@ -902,7 +911,7 @@ class GameEngine:
         hx, hy = h["x"], h["y"]
         h["cueSpinUntil"] = self.time + 0.4
         h["animActionUntil"] = self.time + 0.4
-        self.effects.append({"type": "cue_spin", "x": hx, "y": hy, "radius": rad, "color": "#fbbf24", "ttl": 0.4})
+        self.effects.append({"type": "cue_spin", "x": hx, "y": hy, "angle": h["aimAngle"], "radius": rad, "color": "#3b2414", "ttl": 0.4})
         self._dat_hit_enemies(
             h, lambda x, y, r: dist(hx, hy, x, y) <= rad + r, dmg,
             knockup=float(skill.get("knockup", 0.6)),
@@ -995,34 +1004,45 @@ class GameEngine:
             h["cueThrustUntil"] = self.time + 0.35
             h["animActionUntil"] = self.time + 0.35
 
-            def in_quad(x, y, r):
-                u = (x - hx) * ca + (y - hy) * sa
-                v = -(x - hx) * sa + (y - hy) * ca
-                if u < -r or u > length + r:
-                    return False
-                half_w = w0 + (w1 - w0) * max(0.0, min(1.0, u / length))
-                return abs(v) <= half_w + r
-
-            self.effects.append({"type": "cue_quad", "x": hx, "y": hy, "angle": ang, "radius": length, "color": "#facc15", "ttl": 0.5})
-            # 5 viên bi bay xòe ra trong vùng tứ giác (chỉ để nhìn, sát thương tính theo vùng)
-            for i in range(5):
-                off = (i - 2) / 2.0
-                tx = hx + ca * length - sa * w1 * off * 0.85
-                ty = hy + sa * length + ca * w1 * off * 0.85
-                sx = hx + ca * (h["radius"] + 6) - sa * w0 * off * 0.5
-                sy = hy + sa * (h["radius"] + 6) + ca * w0 * off * 0.5
-                b_ang = math.atan2(ty - sy, tx - sx)
-                self.projectiles.append({
-                    "ownerId": h["id"], "team": h["team"], "prisonId": h.get("prisonId"),
-                    "x": sx, "y": sy, "vx": math.cos(b_ang) * 900.0, "vy": math.sin(b_ang) * 900.0,
-                    "radius": 7, "damage": 0.0, "rangeLeft": dist(sx, sy, tx, ty),
-                    "color": "#f8fafc", "shape": "billiard_ball", "angle": round(b_ang, 3),
-                    "isSkill": True, "kind": "decor",
-                })
-            self._dat_hit_enemies(h, in_quad, dmg * float(f.get("damageScale", 1.2)))
+            # Trải 1 vùng "mặt bàn bi-a" xanh hình tứ giác, 0.3s sau chọc ra đúng 5 viên bi xòe đều góc
+            delay = float(f.get("delay", 0.3))
+            h["cueThrustUntil"] = 0.0
+            h["animActionUntil"] = self.time + delay + 0.35
+            self.effects.append({"type": "cue_felt", "x": hx, "y": hy, "angle": ang, "radius": length,
+                                 "color": "#0f6b3a", "ttl": delay + 0.75, "maxTtl": delay + 0.75})
+            h["cueQuadLaunchAt"] = self.time + delay
+            h["cueQuadX"], h["cueQuadY"], h["cueQuadAngle"] = hx, hy, ang
+            h["cueQuadDamage"] = dmg * float(f.get("damageScale", 1.2))
+            h["cueQuadLength"] = length
+            h["cueQuadFarWidth"] = w1
+            h["cueQuadSpeed"] = float(f.get("ballSpeed", 520.0))
+            h["cueQuadBallRadius"] = float(f.get("ballRadius", 14.0))
             heal = float(f.get("heal", 90.0)) * dmg_scale + h["level"] * 6.0
             h["hp"] = min(h["maxHp"], h["hp"] + heal)
             self.effects.append({"type": "heal_pulse", "x": hx, "y": hy, "radius": h["radius"] + 17.0, "color": "#86efac", "ttl": 0.5})
+
+    def _dat_launch_balls(self, h: dict):
+        """R thức 3: chọc ra 5 viên bi xòe đều góc phủ vùng tứ giác. Mỗi địch chỉ dính 1 lần/chiêu."""
+        ang = h["cueQuadAngle"]
+        length = h["cueQuadLength"]
+        spread = math.atan2(h["cueQuadFarWidth"] * 0.8, length)  # góc lệch của 2 viên ngoài cùng
+        speed = h["cueQuadSpeed"]
+        ball_r = h["cueQuadBallRadius"]
+        hit_ids = []
+        for i in range(5):
+            b = ang + (i - 2) / 2.0 * spread
+            sx = h["cueQuadX"] + math.cos(b) * 20.0
+            sy = h["cueQuadY"] + math.sin(b) * 20.0
+            self.projectiles.append({
+                "ownerId": h["id"], "team": h["team"], "prisonId": h.get("prisonId"),
+                "x": sx, "y": sy, "vx": math.cos(b) * speed, "vy": math.sin(b) * speed,
+                "radius": ball_r, "damage": h["cueQuadDamage"], "rangeLeft": length - 20.0,
+                "color": "#f8fafc", "shape": "billiard_ball", "angle": round(b, 3),
+                "isSkill": True, "kind": "cue_ball", "hitIds": hit_ids,
+            })
+        h["cueThrustUntil"] = self.time + 0.3
+        self.effects.append({"type": "cue_shot", "x": h["cueQuadX"], "y": h["cueQuadY"], "angle": ang,
+                             "radius": 95, "color": "#3b2414", "ttl": 0.3})
 
     def step(self, dt: float):
         # Ghi lại số thứ tự input mà tick này dùng (client cần để đối chiếu prediction)
@@ -1163,6 +1183,10 @@ class GameEngine:
                 h["cdR"] = max(h["cdR"], h["cueFormCd"])
             if h["eightBallUntil"] and self.time >= h["eightBallUntil"]:
                 h["eightBallUntil"] = 0.0
+            if h["cueQuadLaunchAt"] and self.time >= h["cueQuadLaunchAt"]:
+                h["cueQuadLaunchAt"] = 0.0
+                if h["alive"]:
+                    self._dat_launch_balls(h)
 
             if h["indraReady"] and self.time >= h["susanooUntil"]:
                 r_sk = self.config["heroes"][h["heroId"]]["skills"]["R"]
@@ -1694,6 +1718,27 @@ class GameEngine:
             if kind_pre == "decor":
                 alive_proj.append(p)
                 continue
+            if kind_pre == "cue_ball":
+                # Bi của R thức 3 xuyên qua mục tiêu, mỗi địch chỉ trúng 1 lần cho cả 5 viên
+                hit_ids = p["hitIds"]
+                for other in self.heroes.values():
+                    if other["team"] == p["team"] or not other["alive"] or other.get("prisonId") != p.get("prisonId"):
+                        continue
+                    if other["id"] in hit_ids or dist(p["x"], p["y"], other["x"], other["y"]) > p["radius"] + other["radius"]:
+                        continue
+                    hit_ids.append(other["id"])
+                    self._apply_damage_to_hero(other, p["damage"], p["ownerId"])
+                    self.effects.append({"type": "cue_hit", "x": other["x"], "y": other["y"], "radius": 22, "color": "#f8fafc", "ttl": 0.2})
+                if not p.get("prisonId"):
+                    for mid, m in list(self.minions.items()):
+                        key = "m:" + str(mid)
+                        if m["team"] == p["team"] or key in hit_ids:
+                            continue
+                        if dist(p["x"], p["y"], m["x"], m["y"]) <= p["radius"] + m["radius"]:
+                            hit_ids.append(key)
+                            self._hit_minion(m, p["damage"], p["ownerId"])
+                alive_proj.append(p)
+                continue
 
             hit = False
             proj_prison = p.get("prisonId")
@@ -1922,6 +1967,7 @@ class GameEngine:
                 "cueSpin": self.time < h["cueSpinUntil"],
                 "cueGiant": self.time < h["cueGiantUntil"],
                 "cueThrust": self.time < h["cueThrustUntil"],
+                "cueAim": self.time < h["cueQuadLaunchAt"],
                 "recastRMax": h["cueFormWindow"] if h["cueFormNext"] else 8.0,
                 "inBush": bool(self._bush_for_pos(h["x"], h["y"])),
             })

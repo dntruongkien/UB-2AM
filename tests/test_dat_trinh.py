@@ -52,7 +52,10 @@ class TestDatTrinhSkills(unittest.TestCase):
         eng, d, e = self._setup((300.0, 40.0))
         self._cast(eng, d, "E")
         self.assertTrue(any(p.get("kind") == "eight_ball" for p in eng.projectiles))
-        self._run(eng, 0.6)
+        self._run(eng, 0.5)
+        ball = next(p for p in eng.projectiles if p.get("kind") == "eight_ball")
+        self.assertNotEqual(ball["vx"], 0.0)  # bi lăn chậm, sau 0.5s vẫn đang lăn
+        self._run(eng, 0.4)
         ball = next(p for p in eng.projectiles if p.get("kind") == "eight_ball")
         self.assertEqual(ball["vx"], 0.0)  # đã dừng ở điểm chuột (300)
         self.assertAlmostEqual(ball["x"], 1800.0 + 300.0, delta=12)
@@ -91,10 +94,18 @@ class TestDatTrinhSkills(unittest.TestCase):
         self.assertGreater(d["x"], x0 + 100)
         d["hp"] = 300.0
         hp2, my_hp = e["hp"], d["hp"]
-        self._cast(eng, d, "R")  # thức 3: 5 viên bi vùng tứ giác
-        self.assertLess(e["hp"], hp2)
+        self._cast(eng, d, "R")  # thức 3: vùng bàn bi-a, 0.3s sau chọc 5 viên bi
+        self.assertEqual(e["hp"], hp2)  # chưa bắn bi
         self.assertGreater(d["hp"], my_hp)
-        self.assertEqual(sum(1 for p in eng.projectiles if p.get("kind") == "decor"), 5)
+        self.assertTrue(any(x["type"] == "cue_felt" for x in eng.effects))
+        self._run(eng, 0.32)
+        balls = [p for p in eng.projectiles if p.get("kind") == "cue_ball"]
+        self.assertEqual(len(balls), 5)
+        angs = sorted(math.atan2(p["vy"], p["vx"]) for p in balls)
+        gaps = [angs[i + 1] - angs[i] for i in range(4)]
+        self.assertAlmostEqual(min(gaps), max(gaps), places=3)  # xòe đều góc
+        self._run(eng, 0.7)
+        self.assertLess(e["hp"], hp2)
         self.assertGreater(d["cdR"], 0)
         self.assertEqual(d["cueFormNext"], 0)
 
@@ -105,15 +116,25 @@ class TestDatTrinhSkills(unittest.TestCase):
         self.assertEqual(d["cueFormNext"], 0)
         self.assertGreater(d["cdR"], 0)
 
-    def test_r_form3_quad_shape(self):
-        eng, d, e = self._setup((320.0, 150.0))  # gần mép xa, lệch ngang 150 < farWidth 180
+    def test_r_form3_balls(self):
+        eng, d, e = self._setup((300.0, 110.0))  # gần mép xa, lệch ngang -> trúng viên ngoài cùng
         d["cueFormNext"], d["cueFormUntil"], d["cueFormCd"] = 3, eng.time + 4, 20
+        e["regen"] = 0.0
         self._cast(eng, d, "R")
-        self.assertLess(e["hp"], 5000.0)
-        eng2, d2, e2 = self._setup((60.0, 150.0))  # gần mình nhưng lệch ngang quá nearWidth
+        self._run(eng, 1.2)
+        lost = 5000.0 - e["hp"]
+        self.assertGreater(lost, 0.0)
+        self.assertFalse(any(p.get("kind") == "cue_ball" for p in eng.projectiles))  # bi bay hết tầm thì biến mất
+        eng2, d2, e2 = self._setup((60.0, 150.0))  # gần mình nhưng lệch ngang quá xa
         d2["cueFormNext"], d2["cueFormUntil"], d2["cueFormCd"] = 3, eng2.time + 4, 20
         self._cast(eng2, d2, "R")
+        self._run(eng2, 1.2)
         self.assertEqual(e2["hp"], 5000.0)
+        eng3, d3, e3 = self._setup((200.0, 0.0))  # đứng giữa: chỉ nhận sát thương 1 lần dù nhiều bi đi qua
+        d3["cueFormNext"], d3["cueFormUntil"], d3["cueFormCd"] = 3, eng3.time + 4, 20
+        self._cast(eng3, d3, "R")
+        self._run(eng3, 1.2)
+        self.assertGreater(e3["hp"], 5000.0 - lost * 1.5)
 
 
 if __name__ == "__main__":

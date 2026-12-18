@@ -1108,6 +1108,7 @@ export class GameRenderer {
           ballGroup.rotation.x = timeSec * 5;
         } else if (p.shape === 'billiard_ball') {
           billiardBallGroup.visible = true;
+          billiardBallGroup.scale.setScalar((p.r || 9) / 9);
           billiardBallGroup.rotation.y = -(p.angle || 0);
           billiardBallGroup.rotation.x = timeSec * 8;
           billiardBallGroup.rotation.z = timeSec * 5;
@@ -1118,7 +1119,7 @@ export class GameRenderer {
           eightBallGroup.rotation.y = -(p.angle || 0);
           const rolling = grp.userData.lastX !== undefined && Math.hypot(p.x - grp.userData.lastX, p.y - grp.userData.lastY) > 0.5;
           if (rolling) eightBallGroup.rotation.z -= 0.35;
-          eightBallGroup.userData.glow.material.opacity = 0.35 + Math.sin(timeSec * 9) * 0.15;
+          eightBallGroup.userData.glow.material.opacity = 0.12 + Math.sin(timeSec * 9) * 0.05;
         } else if (p.shape === 'shuttlecock') {
           shuttlecockGroup.visible = true;
           shuttlecockGroup.rotation.y = -(p.angle || 0);
@@ -1234,7 +1235,7 @@ export class GameRenderer {
       if (i < state.effects.length) {
         const e = state.effects[i];
         // Hiệu ứng chiêu Đạt Trịnh do fx.js vẽ (quạt, chọc thẳng, tứ giác, xoay vòng)
-        if (e.type && e.type.startsWith('cue_')) {
+        if (e.type && (e.type.startsWith('cue_') || e.type.startsWith('eight_'))) {
           grp.visible = false;
           continue;
         }

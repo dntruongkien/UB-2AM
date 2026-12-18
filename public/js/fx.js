@@ -29,7 +29,7 @@ const PROJ_THEME = {
   shuttlecock: { color: 0xffffff, color2: 0x7dd3fc, kind: 'feather' },  // Minh Anh: cầu lông (trắng - xanh Argentina)
   billiard_ball: { color: 0xffffff, color2: 0x3b82f6, kind: 'chalk' },  // Đạt Trịnh: bi-a + phấn xanh
   handcuffs: { color: 0xe2e8f0, color2: 0x93c5fd, kind: 'spark' },      // Dũng R: còng tay
-  eight_ball: { color: 0xa855f7, color2: 0xf8fafc, kind: 'spark' },     // Đạt Trịnh E: bi số 8
+  eight_ball: { color: 0x4c1d95, color2: 0x1e1b4b, kind: 'spark' },     // Đạt Trịnh E: bi số 8 (tông tối)
 };
 const GOLD = 0xfde68a;
 const HEAL = 0x4ade80;
@@ -186,8 +186,13 @@ class ParticlePool {
 // ---------------- Pool hình học dạng instanced (1 draw call mỗi loại) ----------------
 // Additive blending: làm mờ bằng cách nhân màu instance về đen -> không cần shader riêng.
 class InstancedPool {
-  constructor(scene, geometry, material, capacity) {
+  constructor(scene, geometry, material, capacity, withAlpha = false) {
     this.cap = capacity;
+    if (withAlpha) {
+      this.alphaAttr = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
+      this.alphaAttr.setUsage(THREE.DynamicDrawUsage);
+      geometry.setAttribute('aAlpha', this.alphaAttr);
+    }
     this.mesh = new THREE.InstancedMesh(geometry, material, capacity);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
@@ -223,9 +228,59 @@ class InstancedPool {
     if (w > 0) {
       this.mesh.instanceMatrix.needsUpdate = true;
       this.mesh.instanceColor.needsUpdate = true;
+      if (this.alphaAttr) this.alphaAttr.needsUpdate = true;
     }
     this.mesh.visible = w > 0;
   }
+}
+
+// Vật liệu trộn thường (không cộng sáng) với độ mờ riêng từng instance -> hiệu ứng tông tối
+function alphaInstancedMaterial(params) {
+  const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, ...params });
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aAlpha;\nvarying float vAlpha;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlpha = aAlpha;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vAlpha;')
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse, opacity * vAlpha );');
+  };
+  mat.customProgramCacheKey = () => 'fxAlphaInst1';
+  return mat;
+}
+
+// Cây gậy bi-a dài 1 đơn vị theo trục +X (gốc ở 0, đầu gậy ở 1), tô màu theo đoạn
+function cueGeometry() {
+  const g = new THREE.CylinderGeometry(0.015, 0.036, 1, 7, 24, false);
+  g.rotateZ(-Math.PI / 2);
+  g.translate(0.5, 0, 0);
+  const pos = g.attributes.position;
+  const cols = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    if (x > 0.975) c.setHex(0x1d4ed8);       // đầu phấn xanh
+    else if (x > 0.93) c.setHex(0xd6d3d1);   // khâu ngà
+    else if (x > 0.32) c.setHex(0x9a6b3c);   // thân gỗ phong
+    else if (x > 0.27) c.setHex(0xd6d3d1);   // vòng nối
+    else c.setHex(0x2a1810);                 // chuôi gỗ mun
+    c.toArray(cols, i * 3);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  return g;
+}
+
+// Vùng tứ giác "mặt bàn bi-a" (dài 1 theo +X, rộng gần 60/330, xa 180/330)
+function feltGeometry() {
+  const n0 = 60 / 330;
+  const n1 = 180 / 330;
+  const pos = [0, 0, -n0, 1, 0, -n1, 1, 0, n1, 0, 0, n0];
+  const uv = [0, 0.5 - n0 / (2 * n1), 1, 0, 1, 1, 0, 0.5 + n0 / (2 * n1)];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex([0, 2, 1, 0, 3, 2]);
+  return g;
 }
 
 function swipeGeometry(arc = 2.4, segs = 20) {
@@ -321,6 +376,33 @@ export class HeroFX {
       map: swipeTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     }), 24);
 
+    // Đạt Trịnh: bóng mờ cây gậy bi-a (trộn thường, tông tối) - 1 draw call
+    this.cueGhosts = new InstancedPool(scene, cueGeometry(), alphaInstancedMaterial({ vertexColors: true }), 48, true);
+    // Vệt quét tối (khói bụi theo đường gậy) - 1 draw call
+    this.darkSwipes = new InstancedPool(scene, swipeGeometry(), alphaInstancedMaterial({ map: swipeTex, side: THREE.DoubleSide }), 12, true);
+    // Mặt bàn bi-a xanh cho R thức 3 - 1 draw call
+    const feltTex = makeSoftTexture((ctx, w, h) => {
+      ctx.fillStyle = '#083d23';
+      ctx.fillRect(0, 0, w, h);
+      const g = ctx.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w * 0.7);
+      g.addColorStop(0, '#13804a');
+      g.addColorStop(1, '#0a4d2c');
+      ctx.fillStyle = g;
+      ctx.fillRect(3, 3, w - 6, h - 6);
+      for (let i = 0; i < 260; i++) {
+        ctx.fillStyle = `rgba(0,0,0,${0.05 + Math.random() * 0.07})`;
+        ctx.fillRect(6 + Math.random() * (w - 12), 6 + Math.random() * (h - 12), 2, 2);
+      }
+      ctx.fillStyle = '#050505';
+      for (const [px, py] of [[w - 8, 8], [w - 8, h - 8]]) {
+        ctx.beginPath();
+        ctx.arc(px, py, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }, 128, 128);
+    this.felts = new InstancedPool(scene, feltGeometry(), alphaInstancedMaterial({ map: feltTex, side: THREE.DoubleSide }), 4, true);
+    this.felts.mesh.renderOrder = 8;
+
     this.prevHeroes = new Map();
     this.prevMinionHp = new Map();
     this.prevProj = new Map();
@@ -387,6 +469,42 @@ export class HeroFX {
 
   swipe(x, z, angle, color, radius, dir = 1, life = 0.2, y = CHEST_Y) {
     this.swipes.add({ x, z, y, angle, color, radius, dir, life });
+  }
+
+  // Bóng gậy bi-a: hiện sau `delay` giây rồi mờ dần, đặt theo góc mặt đất (giống server)
+  cueGhost(x, z, angle, len, delay, life, alpha = 0.55, y = 18, off = 0) {
+    this.cueGhosts.add({ x, z, y, angle, len, delay, life: delay + life, alpha, off, color: 0xffffff });
+  }
+
+  darkSwipe(x, z, angle, radius, dir = 1, life = 0.4, y = 14, alpha = 0.5, color = 0x1c1410) {
+    this.darkSwipes.add({ x, z, y, angle, radius, dir, life, alpha, color });
+  }
+
+  // Quét gậy theo cung: n bóng gậy từ góc a0 tới a1, thời gian dur, easing kiểu ease-out
+  cueSweep(x, z, a0, a1, len, dur, n, pow = 2, y = 18) {
+    for (let k = 0; k < n; k++) {
+      const e = k / (n - 1);
+      const tk = 1 - Math.pow(1 - e * 0.999, 1 / pow);
+      this.cueGhost(x, z, a0 + (a1 - a0) * e, len, dur * tk, 0.2 + (k === n - 1 ? 0.12 : 0), k === n - 1 ? 0.9 : 0.42, y);
+    }
+  }
+
+  // Chọc gậy thẳng: bóng gậy trượt tới trước
+  cueThrust(x, z, a, len, travel, dur, n = 5, y = 20) {
+    for (let k = 0; k < n; k++) {
+      const e = k / (n - 1);
+      this.cueGhost(x, z, a, len, dur * e, 0.18 + (k === n - 1 ? 0.12 : 0), k === n - 1 ? 0.9 : 0.35, y, travel * e);
+    }
+  }
+
+  // Bụi phấn xanh tối (ít hạt, không chói)
+  chalk(x, z, n, speed, y = 18, color = 0x1e3a8a) {
+    const m = this._n(n);
+    for (let i = 0; i < m; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = speed * (0.4 + Math.random() * 0.6);
+      this.particles.spawn(x, y, z, Math.cos(a) * v, 40 + Math.random() * 60, Math.sin(a) * v, color, 5, 0.45, 160, 2.5, 0.8);
+    }
   }
 
   number(x, z, text, color, big = false) {
@@ -577,7 +695,8 @@ export class HeroFX {
             this.lastAttack.set(h.id, this.now);
             this._attackFx(h, heroCol);
           }
-          if (h.anim === 'skill' && p.anim !== 'skill') {
+          // Đạt Trịnh có hiệu ứng gậy riêng cho từng chiêu (tông tối) -> bỏ vầng sáng chung khi tung chiêu
+          if (h.anim === 'skill' && p.anim !== 'skill' && h.heroId !== 'dat_trinh') {
             this.ring(h.x, h.y, heroCol, 12, 75, 0.45);
             this.rise(h.x, h.y, 26, heroCol, 16, 170, 6, 0.6);
             this.beam(h.x, h.y, heroCol, 24, 110, 0.35);
@@ -785,89 +904,56 @@ export class HeroFX {
       }
       // ----- Đạt Trịnh -----
       case 'cue_spin': {
-        // Q: gậy quét trọn vòng tròn + bụi phấn tung lên
-        const a0 = Math.random() * Math.PI * 2;
-        for (let k = 0; k < 3; k++) this.swipe(e.x, e.y, a0 + k * 2.094, 0xfbbf24, r * 0.95, 1, 0.3, 18);
-        this.ring(e.x, e.y, 0xfde68a, r * 0.3, r * 1.05, 0.4);
-        const n = this._n(26);
-        for (let i = 0; i < n; i++) {
-          const a = (i / n) * Math.PI * 2;
-          this.particles.spawn(e.x + Math.cos(a) * r * 0.85, 6, e.y + Math.sin(a) * r * 0.85,
-            Math.cos(a) * 60, 120 + Math.random() * 80, Math.sin(a) * 60,
-            i % 2 ? 0x60a5fa : 0xfde68a, 6, 0.55, 260, 1.5, 0.6);
-        }
+        // Q: gậy quét trọn 1 vòng (theo nhịp xoay người 0.36s), vệt khói tối + bụi phấn
+        const a0 = e.angle || 0;
+        this.cueSweep(e.x, e.y, a0, a0 - Math.PI * 2, r * 0.95, 0.36, 16, 2, 16);
+        for (let k = 0; k < 3; k++) this.darkSwipe(e.x, e.y, a0 - k * 2.094, r, -1, 0.45, 10, 0.45);
+        this.chalk(e.x, e.y, 10, 120, 10);
         break;
       }
       case 'cue_fan': {
-        // R thức 1: gậy khổng lồ vụt ngang hình quạt
+        // R thức 1: gậy khổng lồ vụt ngang từ trái sang phải qua vùng quạt
         const a = e.angle || 0;
-        this.swipe(e.x, e.y, a, 0xef4444, r, 1, 0.34, 22);
-        this.swipe(e.x, e.y, a, 0xfde68a, r * 0.72, 1, 0.28, 24);
-        const n = this._n(30);
-        for (let i = 0; i < n; i++) {
-          const t = (i / (n - 1)) - 0.5;
-          const aa = a + t * 2.2;
-          const rr = r * (0.55 + Math.random() * 0.45);
-          this.particles.spawn(e.x + Math.cos(aa) * rr, 18, e.y + Math.sin(aa) * rr,
-            Math.cos(aa) * 90, 40, Math.sin(aa) * 90, i % 3 ? 0xef4444 : 0xffffff, 7, 0.45, 120, 2, 0);
-        }
-        this.ring(e.x, e.y, 0x4ade80, 10, 46, 0.4);
+        this.cueSweep(e.x, e.y, a - 1.15, a + 1.15, r, 0.3, 12, 3, 22);
+        this.darkSwipe(e.x, e.y, a, r, 1, 0.5, 14, 0.55);
+        this.chalk(e.x + Math.cos(a) * r * 0.7, e.y + Math.sin(a) * r * 0.7, 10, 140, 16);
         break;
       }
       case 'cue_thrust': {
-        // R thức 2 / chọc bi: vệt chọc thẳng sắc gọn
+        // R thức 2 (dài) / E (ngắn): cây gậy chọc thẳng tới trước
         const a = e.angle || 0;
-        const ca = Math.cos(a);
-        const sa = Math.sin(a);
-        const n = this._n(Math.max(6, Math.round(r / 10)));
-        for (let i = 0; i < n; i++) {
-          const d = (i / n) * r;
-          this.particles.spawn(e.x + ca * d, 22, e.y + sa * d, ca * 260, 0, sa * 260,
-            i % 3 ? col : 0xffffff, 6 - (i / n) * 3, 0.22 + (i / n) * 0.1, 0, 6, -0.3);
-        }
-        if (r > 120) {
-          this.ring(e.x + ca * r, e.y + sa * r, col, 8, 60, 0.35);
-          this.themed(PROJ_THEME.billiard_ball, e.x + ca * r, 22, e.y + sa * r, 10, 140, a);
-        }
+        const len = r > 120 ? 130 : 90;
+        const travel = r > 120 ? r - len : 22;
+        this.cueThrust(e.x, e.y, a, len, travel, r > 120 ? 0.22 : 0.12, r > 120 ? 7 : 4);
+        if (r > 120) this.chalk(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r, 8, 110, 20);
         break;
       }
-      case 'cue_quad': {
-        // R thức 3: vẽ viền vùng tứ giác 5 viên bi quét qua
+      case 'cue_felt':
+        // R thức 3: trải mặt bàn bi-a xanh hình tứ giác về phía trước
+        this.felts.add({ x: e.x, z: e.y, angle: e.angle || 0, len: r, life: e.maxTtl || 1.05, color: 0xffffff });
+        break;
+      case 'cue_shot': {
+        // R thức 3: cú chọc ra 5 viên bi
         const a = e.angle || 0;
-        const ca = Math.cos(a);
-        const sa = Math.sin(a);
-        const w0 = 60;
-        const w1 = 180;
-        const pt = (u, v) => [e.x + ca * u - sa * v, e.y + sa * u + ca * v];
-        const corners = [pt(0, -w0), pt(r, -w1), pt(r, w1), pt(0, w0)];
-        const n = this._n(16);
-        for (let c = 0; c < 4; c++) {
-          const [x0, z0] = corners[c];
-          const [x1, z1] = corners[(c + 1) % 4];
-          for (let i = 0; i < n; i++) {
-            const t = i / n;
-            this.particles.spawn(x0 + (x1 - x0) * t, 4, z0 + (z1 - z0) * t, 0, 30 + Math.random() * 20, 0,
-              c === 1 ? 0xffffff : col, 6, 0.55, 0, 1.5, 0.4);
-          }
-        }
-        for (let i = 0; i < this._n(14); i++) {
-          const u = Math.random() * r;
-          const half = w0 + (w1 - w0) * (u / r);
-          const [px, pz] = pt(u, (Math.random() * 2 - 1) * half);
-          this.particles.spawn(px, 6, pz, ca * 80, 50, sa * 80, 0x93c5fd, 5, 0.45, 100, 2, 0.8);
-        }
+        this.cueThrust(e.x, e.y, a, r, 26, 0.1, 4, 14);
+        this.chalk(e.x + Math.cos(a) * (r + 20), e.y + Math.sin(a) * (r + 20), 6, 90, 12, 0x334155);
         break;
       }
+      case 'cue_hit':
+        this.chalk(e.x, e.y, 6, 90, 20, 0x334155);
+        break;
       case 'eight_tp':
-        this.burst(e.x, 24, e.y, 0xa855f7, 18, 160, 7, 0.4, { color2: 0xffffff, up: 0.7, grav: 0 });
-        this.ring(e.x, e.y, 0xa855f7, 40, 6, 0.3);
+        this.burst(e.x, 24, e.y, 0x3b0764, 8, 90, 6, 0.35, { up: 0.5, grav: 0 });
         break;
-      case 'eight_burst':
-        this.ring(e.x, e.y, 0xa855f7, r * 0.15, r * 1.1, 0.45);
-        this.ring(e.x, e.y, 0xffffff, r * 0.1, r * 0.7, 0.3);
-        this.beam(e.x, e.y, 0xa855f7, 26, 160, 0.4);
-        this.burst(e.x, 14, e.y, 0xc084fc, 26, r * 2.2, 7, 0.5, { color2: 0xffffff, up: 0.6, grav: 220 });
+      case 'eight_burst': {
+        // E lần 2: xuất hiện ở chỗ bi, vụt gậy 1 nhịp quanh mình
+        const a0 = Math.random() * Math.PI * 2;
+        this.cueSweep(e.x, e.y, a0, a0 + Math.PI * 1.3, r + 30, 0.16, 7, 2, 16);
+        this.darkSwipe(e.x, e.y, a0 + 0.65, r + 30, 1, 0.35, 10, 0.5, 0x1e0b33);
+        this.ring(e.x, e.y, 0x3b0764, r * 0.3, r * 1.1, 0.35);
+        this.burst(e.x, 14, e.y, 0x4c1d95, 8, r * 2, 5, 0.4, { up: 0.5, grav: 200 });
         break;
+      }
       case 'indra_warn':
       case 'healing_aura':
         this.ring(e.x, e.y, col, r * 0.1, r, 0.5);
@@ -933,6 +1019,48 @@ export class HeroFX {
       mesh.setMatrixAt(i, _m);
       _c.copy(it.color).multiplyScalar(1.3 * (1 - t * t));
       mesh.setColorAt(i, _c);
+    });
+
+    const ga = this.cueGhosts.alphaAttr.array;
+    this.cueGhosts.update(dt, (it, t, i, mesh) => {
+      const lt = it.t - it.delay;
+      const show = lt >= 0;
+      const k = show ? lt / Math.max(0.01, it.life - it.delay) : 0;
+      const L = show ? it.len : 0.0001;
+      _p.set(it.x + Math.cos(it.angle) * it.off, it.y, it.z + Math.sin(it.angle) * it.off);
+      _e.set(0, -it.angle, 0, 'YXZ');
+      _q.setFromEuler(_e);
+      _s.set(L, L, L);
+      _m.compose(_p, _q, _s);
+      mesh.setMatrixAt(i, _m);
+      mesh.setColorAt(i, it.color);
+      ga[i] = show ? it.alpha * (1 - k) * (1 - k * 0.5) : 0;
+    });
+    const da = this.darkSwipes.alphaAttr.array;
+    this.darkSwipes.update(dt, (it, t, i, mesh) => {
+      const e = 1 - Math.pow(1 - t, 2);
+      _p.set(it.x, it.y, it.z);
+      _e.set(0, -(it.angle + it.dir * (e * 0.35 - 0.2)), 0, 'YXZ');
+      _q.setFromEuler(_e);
+      const r = it.radius * (0.9 + e * 0.15);
+      _s.set(r, r, r * it.dir);
+      _m.compose(_p, _q, _s);
+      mesh.setMatrixAt(i, _m);
+      mesh.setColorAt(i, it.color);
+      da[i] = it.alpha * Math.min(1, t * 8) * (1 - t);
+    });
+    const fa = this.felts.alphaAttr.array;
+    this.felts.update(dt, (it, t, i, mesh) => {
+      const fadeIn = Math.min(1, it.t / 0.08);
+      const fadeOut = Math.min(1, (it.life - it.t) / 0.25);
+      _p.set(it.x, 1.2, it.z);
+      _e.set(0, -it.angle, 0, 'YXZ');
+      _q.setFromEuler(_e);
+      _s.set(it.len, 1, it.len);
+      _m.compose(_p, _q, _s);
+      mesh.setMatrixAt(i, _m);
+      mesh.setColorAt(i, it.color);
+      fa[i] = 0.82 * fadeIn * fadeOut;
     });
 
     // Số sát thương

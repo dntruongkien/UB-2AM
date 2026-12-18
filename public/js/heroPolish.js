@@ -531,6 +531,15 @@ function animateCueSkills(root, hero, p, timeSec) {
     bodyGroup.rotation.z = -0.16;
     weaponArm.rotation.set(0, 0.15, 1.05);
     if (heldCue) heldCue.visible = true;
+  } else if (hero.cueAim && thrustT < 0) {
+    // R thức 3: ngắm gậy, kéo lùi chuẩn bị chọc 5 viên bi (0.3s)
+    bodyGroup.rotation.y = -hero.aimAngle;
+    bodyGroup.rotation.z = -0.22;
+    weaponArm.rotation.set(0, 0.1, 0.02);
+    if (heldCue) {
+      heldCue.visible = true;
+      heldCue.position.x = -5;
+    }
   } else if (thrustT >= 0) {
     // R thức 2/3: chọc mạnh về trước, người nhoài theo
     const k = Math.min(1, thrustT / 0.22);
