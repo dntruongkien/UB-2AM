@@ -19,31 +19,122 @@ PUBLIC_DIR = ROOT / "public"
 SHARED_DIR = ROOT / "shared"
 
 room_manager = RoomManager()
-clients = {}  # player_id -> web.WebSocketResponse
+
+# Gửi snapshot 30Hz (mô phỏng vẫn 60Hz). Giảm một nửa băng thông + CPU nén.
+SNAPSHOT_EVERY_N_TICKS = 2
+# Thời gian giữ chỗ khi rớt mạng (giây)
+GRACE_PLAYING = 60.0
+GRACE_LOBBY = 15.0
 
 
-async def send_json(ws: web.WebSocketResponse, payload: dict):
-    try:
-        if not ws.closed:
-            await ws.send_str(json.dumps(payload, separators=(",", ":")))
-    except Exception:
-        pass
+class Conn:
+    """Một kết nối WebSocket có hàng đợi gửi riêng.
+
+    Tin điều khiển (room_state, chat...) xếp hàng theo thứ tự. Snapshot chỉ giữ
+    bản MỚI NHẤT: client mạng chậm sẽ bị bỏ bớt snapshot cũ thay vì làm chậm
+    vòng lặp game của cả phòng.
+    """
+
+    def __init__(self, ws: web.WebSocketResponse):
+        self.ws = ws
+        self.ctrl = []
+        self.latest_state = None
+        self.event = asyncio.Event()
+        self.task = asyncio.create_task(self._writer())
+
+    def send(self, payload: dict):
+        self.ctrl.append(json.dumps(payload, separators=(",", ":")))
+        self.event.set()
+
+    def send_state(self, text: str):
+        self.latest_state = text
+        self.event.set()
+
+    async def _writer(self):
+        try:
+            while not self.ws.closed:
+                await self.event.wait()
+                self.event.clear()
+                while self.ctrl:
+                    await self.ws.send_str(self.ctrl.pop(0))
+                if self.latest_state is not None:
+                    text, self.latest_state = self.latest_state, None
+                    await self.ws.send_str(text)
+        except (ConnectionResetError, RuntimeError, asyncio.CancelledError):
+            pass
+        except Exception as exc:
+            print(f"[writer error] {exc}", flush=True)
+
+    def close(self):
+        self.task.cancel()
+
+
+clients = {}  # player_id -> Conn
+sessions = {}  # token -> player_id
+player_tokens = {}  # player_id -> token
+pending_leave = {}  # player_id -> asyncio.Task
+
+
+async def send_json(conn, payload: dict):
+    if conn:
+        conn.send(payload)
 
 
 async def broadcast_room(room):
     data = {"type": "room_state", "room": room.to_dict()}
     for pid in list(room.players.keys()):
-        ws = clients.get(pid)
-        if ws:
-            await send_json(ws, data)
+        conn = clients.get(pid)
+        if conn:
+            conn.send(data)
+
+
+def _forget_player(player_id: str):
+    tok = player_tokens.pop(player_id, None)
+    if tok:
+        sessions.pop(tok, None)
+
+
+async def _leave_after(player_id: str, delay: float):
+    try:
+        await asyncio.sleep(delay)
+    except asyncio.CancelledError:
+        return
+    pending_leave.pop(player_id, None)
+    if player_id in clients:
+        return  # đã kết nối lại
+    _forget_player(player_id)
+    room = room_manager.leave_room(player_id)
+    if room:
+        await broadcast_room(room)
+
+
+def _resolve_identity(token: str):
+    """Trả về (player_id, token, resumed)."""
+    pid = sessions.get(token) if token else None
+    if pid and pid not in clients:
+        task = pending_leave.pop(pid, None)
+        if task:
+            task.cancel()
+        return pid, token, True
+    pid = uuid.uuid4().hex[:8]
+    token = uuid.uuid4().hex
+    sessions[token] = pid
+    player_tokens[pid] = token
+    return pid, token, False
 
 
 async def ws_handler(request: web.Request):
-    ws = web.WebSocketResponse()
+    ws = web.WebSocketResponse(heartbeat=10.0, compress=True)
     await ws.prepare(request)
-    player_id = str(uuid.uuid4())[:8]
-    clients[player_id] = ws
-    await send_json(ws, {"type": "welcome", "playerId": player_id})
+    player_id, token, resumed = _resolve_identity(request.query.get("token", ""))
+    conn = Conn(ws)
+    clients[player_id] = conn
+    conn.send({"type": "welcome", "playerId": player_id, "token": token, "resumed": resumed})
+
+    room = room_manager.get_room_by_player(player_id)
+    if room and player_id in room.players:
+        room.players[player_id].online = True
+        await broadcast_room(room)
 
     try:
         async for msg in ws:
@@ -52,6 +143,8 @@ async def ws_handler(request: web.Request):
             try:
                 data = json.loads(msg.data)
             except json.JSONDecodeError:
+                continue
+            if not isinstance(data, dict):
                 continue
 
             mtype = data.get("type")
@@ -63,7 +156,7 @@ async def ws_handler(request: web.Request):
                     data.get("code", ""), player_id, data.get("name", "Player")
                 )
                 if not ok:
-                    await send_json(ws, {"type": "error", "message": err})
+                    await send_json(conn, {"type": "error", "message": err})
                 else:
                     room = room_manager.get_room_by_player(player_id)
                     if room:
@@ -73,7 +166,7 @@ async def ws_handler(request: web.Request):
                 if room:
                     ok, err = room_manager.switch_team(room.code, player_id, data.get("team", ""))
                     if not ok:
-                        await send_json(ws, {"type": "error", "message": err})
+                        await send_json(conn, {"type": "error", "message": err})
                     else:
                         await broadcast_room(room)
             elif mtype == "goto_select":
@@ -130,14 +223,21 @@ async def ws_handler(request: web.Request):
                             "text": text,
                         }
                         for pid in list(room.players.keys()):
-                            cws = clients.get(pid)
-                            if cws:
-                                await send_json(cws, payload)
+                            await send_json(clients.get(pid), payload)
     finally:
-        clients.pop(player_id, None)
-        room = room_manager.leave_room(player_id)
-        if room:
-            await broadcast_room(room)
+        conn.close()
+        if clients.get(player_id) is conn:
+            clients.pop(player_id, None)
+            room = room_manager.get_room_by_player(player_id)
+            if room and player_id in room.players:
+                room.players[player_id].online = False
+                if room.engine:
+                    room.engine.clear_input(player_id)
+                grace = GRACE_PLAYING if room.state == "playing" else GRACE_LOBBY
+                pending_leave[player_id] = asyncio.create_task(_leave_after(player_id, grace))
+                await broadcast_room(room)
+            else:
+                _forget_player(player_id)
 
     return ws
 
@@ -147,6 +247,7 @@ async def game_loop():
     tick_rate = cfg["map"].get("tickRate", 60)
     dt = 1.0 / tick_rate
     next_tick = time.perf_counter()
+    tick = 0
 
     while True:
         now = time.perf_counter()
@@ -155,18 +256,27 @@ async def game_loop():
         next_tick += dt
         if time.perf_counter() - next_tick > 0.2:
             next_tick = time.perf_counter() + dt
+        tick += 1
+        send_now = tick % SNAPSHOT_EVERY_N_TICKS == 0
 
         for room in list(room_manager.rooms.values()):
             try:
                 if room.state == "playing" and room.engine:
                     room.engine.step(dt)
-                    snap_blue = room.engine.get_snapshot_for_team("blue")
-                    snap_red = room.engine.get_snapshot_for_team("red")
+                    if not send_now:
+                        continue
+                    # Mã hoá JSON 1 lần cho mỗi phe, không phải mỗi người
+                    team_json = {}
                     for pid, slot in list(room.players.items()):
-                        ws = clients.get(pid)
-                        if ws and not ws.closed:
-                            snap = snap_blue if slot.team == "blue" else snap_red
-                            await send_json(ws, {"type": "state", "state": snap})
+                        conn = clients.get(pid)
+                        if not conn:
+                            continue
+                        if slot.team not in team_json:
+                            team_json[slot.team] = json.dumps(
+                                room.engine.get_snapshot_for_team(slot.team), separators=(",", ":")
+                            )
+                        ack = room.engine.input_acks.get(pid, 0)
+                        conn.send_state('{"type":"state","ack":%d,"state":%s}' % (ack, team_json[slot.team]))
             except Exception as exc:
                 print(f"[game_loop error] {exc}", flush=True)
 

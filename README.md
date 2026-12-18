@@ -25,3 +25,17 @@ Game đối kháng MOBA 2D chạy trực tiếp trên trình duyệt web, kiến
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+## Chơi qua Internet
+
+### Netcode
+- Server mô phỏng 60Hz nhưng chỉ gửi snapshot 30Hz (`SNAPSHOT_EVERY_N_TICKS` trong `server/app.py`), nén permessage-deflate, mã hoá JSON 1 lần mỗi phe.
+- Mỗi kết nối có hàng đợi gửi riêng: người mạng chậm chỉ bị bỏ bớt snapshot cũ, không làm chậm cả phòng.
+- Client (`public/js/netcode.js`): nội suy theo thời gian server, trễ 100 ms; dự đoán chuyển động của tướng mình và đối chiếu lại theo số thứ tự input (`seq`/`ack`). Góc HUD hiện ping.
+- Phím Q/E/R/Flash được gộp trong tick nên không bị mất khi mạng dồn gói.
+- Rớt mạng: client tự kết nối lại bằng token (sessionStorage). Server giữ chỗ 60 giây khi đang trận, 15 giây ở sảnh.
+
+### Cách mở server cho bạn bè
+1. **Cloudflare Tunnel (nhanh, miễn phí, không cần mở port):** chạy `python server/app.py`, rồi ở cửa sổ khác chạy `cloudflared tunnel --url http://localhost:8080`. Gửi link `https://....trycloudflare.com` cho bạn bè.
+2. **Mở port trên router:** forward TCP 8080 về máy chạy server, gửi `http://<IP-public>:8080`.
+3. **Render / VPS:** repo có sẵn `render.yaml`. Chọn region Singapore cho ping thấp nhất ở Việt Nam. Gói free sẽ ngủ sau khoảng 15 phút không có ai.

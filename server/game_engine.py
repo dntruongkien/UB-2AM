@@ -52,6 +52,7 @@ class GameEngine:
 
         self.heroes: Dict[str, dict] = {}
         self.inputs: Dict[str, dict] = {}
+        self.input_acks: Dict[str, int] = {}
         default_hero = next(iter(self.config["heroes"].values()))
         blue_idx = 0
         red_idx = 0
@@ -222,9 +223,26 @@ class GameEngine:
         self._next_id += 1
         return eid
 
+    # Phím bấm một lần (Q/E/R/Flash): nếu nhiều gói input đến trong cùng 1 tick
+    # thì gộp lại, không để gói sau (False) ghi đè gói trước (True).
+    ONE_SHOT_KEYS = ("skillQ", "skillE", "skillR", "flash")
+
     def set_input(self, player_id: str, inp: dict):
+        if player_id not in self.inputs:
+            return
+        if not isinstance(inp, dict):
+            return
+        old = self.inputs[player_id]
+        new = dict(inp)
+        for k in self.ONE_SHOT_KEYS:
+            if old.get(k):
+                new[k] = True
+        self.inputs[player_id] = new
+
+    def clear_input(self, player_id: str):
+        """Người chơi mất kết nối: dừng di chuyển / đánh."""
         if player_id in self.inputs:
-            self.inputs[player_id] = inp
+            self.inputs[player_id] = {}
 
     def _is_structure_vulnerable(self, st: dict) -> bool:
         if st["hp"] <= 0:
@@ -765,6 +783,19 @@ class GameEngine:
                     self.damage_structure(st_id, dmg * 0.45, h["team"])
 
     def step(self, dt: float):
+        # Ghi lại số thứ tự input mà tick này dùng (client cần để đối chiếu prediction)
+        for pid, inp in self.inputs.items():
+            seq = inp.get("seq")
+            if isinstance(seq, int):
+                self.input_acks[pid] = seq
+        self._step(dt)
+        # Phím một lần đã được xử lý trong tick này -> xoá để không bấm lặp
+        for inp in self.inputs.values():
+            for k in self.ONE_SHOT_KEYS:
+                if inp.get(k):
+                    inp[k] = False
+
+    def _step(self, dt: float):
         if self.winner:
             return
         self.time += dt
@@ -834,6 +865,7 @@ class GameEngine:
 
         # Cập nhật Tướng
         for hid, h in self.heroes.items():
+            h["freeMove"] = False
             if not h["alive"]:
                 h["respawnTimer"] -= dt
                 if h["respawnTimer"] <= 0:
@@ -1131,6 +1163,7 @@ class GameEngine:
                 h["animState"] = "skill"
                 continue
 
+            h["freeMove"] = True
             dx = (1.0 if inp.get("right") else 0.0) - (1.0 if inp.get("left") else 0.0)
             dy = (1.0 if inp.get("down") else 0.0) - (1.0 if inp.get("up") else 0.0)
             if dx != 0.0 or dy != 0.0:
@@ -1547,6 +1580,10 @@ class GameEngine:
                 "x": round(h["x"], 1),
                 "y": round(h["y"], 1),
                 "aimAngle": round(h["aimAngle"], 3),
+                # Dùng cho client prediction: tốc chạy hiện tại + có đang tự do di chuyển không
+                "spd": round(h["speed"] * max(0.2, 1.0 - (h["slowFactor"] if self.time < h["slowUntil"] else 0.0)
+                                              + (h["speedBoostFactor"] if self.time < h["speedBoostUntil"] else 0.0)), 1),
+                "free": bool(h.get("freeMove", False)),
                 "level": h["level"],
                 "exp": h["exp"],
                 "hp": round(h["hp"], 1),

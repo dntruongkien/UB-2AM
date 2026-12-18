@@ -12,6 +12,7 @@ class PlayerSlot:
     hero_id: str = "kien"
     ready: bool = False
     is_bot: bool = False
+    online: bool = True
 
 
 @dataclass
@@ -38,6 +39,7 @@ class Room:
                     "team": p.team,
                     "heroId": p.hero_id,
                     "ready": p.ready,
+                    "online": p.online,
                 }
                 for p in self.players.values()
             ],

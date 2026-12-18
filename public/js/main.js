@@ -3,6 +3,7 @@ import { createHeroMesh } from './animator.js';
 import { InputHandler } from './input.js';
 import { GameRenderer } from './renderer.js';
 import { SoundFX } from './audio.js';
+import { NetClient } from './netcode.js';
 
 const screens = {
   home: document.getElementById('screen-home'),
@@ -21,9 +22,11 @@ let ws = null;
 let myId = null;
 let config = null;
 let currentRoom = null;
-let prevSnap = null;
 let currSnap = null;
-let lastSnapTime = 0;
+let net = null;
+let wsToken = null;
+let reconnectDelay = 500;
+try { wsToken = sessionStorage.getItem('ub2am_token'); } catch (_) {}
 let lastLevel = 1;
 let lastAttackTime = 0;
 
@@ -45,6 +48,7 @@ async function init() {
   const res = await fetch('/shared/game_config.json');
   config = await res.json();
   renderer = new GameRenderer(canvas, config);
+  net = new NetClient(config);
   let savedQuality = 'high';
   try { savedQuality = localStorage.getItem('ub2am_quality') || 'high'; } catch (_) {}
   applyQuality(savedQuality);
@@ -69,13 +73,50 @@ async function init() {
   requestAnimationFrame(renderLoop);
 }
 
+function setNetBanner(text) {
+  let el = document.getElementById('net-banner');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'net-banner';
+    el.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:9999;' +
+      'padding:8px 16px;border-radius:8px;background:rgba(127,29,29,.92);color:#fff;' +
+      'font:600 14px system-ui,sans-serif;pointer-events:none;display:none';
+    document.body.appendChild(el);
+  }
+  el.textContent = text || '';
+  el.style.display = text ? 'block' : 'none';
+}
+
 function connectWS() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  ws = new WebSocket(`${proto}//${location.host}/ws`);
-  ws.onmessage = (ev) => {
+  const q = wsToken ? `?token=${encodeURIComponent(wsToken)}` : '';
+  const sock = new WebSocket(`${proto}//${location.host}/ws${q}`);
+  ws = sock;
+  sock.onopen = () => {
+    reconnectDelay = 500;
+    setNetBanner('');
+  };
+  sock.onclose = () => {
+    if (ws !== sock) return;
+    ws = null;
+    setNetBanner('Mất kết nối tới server, đang kết nối lại...');
+    setTimeout(connectWS, reconnectDelay);
+    reconnectDelay = Math.min(5000, reconnectDelay * 2);
+  };
+  sock.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.type === 'welcome') {
       myId = msg.playerId;
+      wsToken = msg.token;
+      try { sessionStorage.setItem('ub2am_token', wsToken); } catch (_) {}
+      if (net) net.reset();
+      currSnap = null;
+      if (!msg.resumed && currentRoom) {
+        // Server không còn giữ chỗ (quá thời gian chờ hoặc server khởi động lại)
+        currentRoom = null;
+        showScreen('home');
+        document.getElementById('home-error').textContent = 'Đã mất chỗ trong phòng do mất kết nối quá lâu.';
+      }
     } else if (msg.type === 'error') {
       document.getElementById('home-error').textContent = msg.message;
     } else if (msg.type === 'room_state') {
@@ -83,9 +124,8 @@ function connectWS() {
     } else if (msg.type === 'chat') {
       appendChat(msg);
     } else if (msg.type === 'state') {
-      prevSnap = currSnap;
       currSnap = msg.state;
-      lastSnapTime = performance.now();
+      if (net) net.onState(msg, myId);
     }
   };
 }
@@ -464,12 +504,13 @@ function appendChat(msg) {
 }
 
 function handleRoomState(room) {
+  const prevState = currentRoom?.state;
   currentRoom = room;
   const isHost = room.hostId === myId;
 
   if (room.state === 'lobby') {
-    prevSnap = null;
     currSnap = null;
+    if (net) net.reset();
     document.getElementById('end-overlay').classList.add('hidden');
     showScreen('lobby');
     document.getElementById('lobby-code').textContent = room.code;
@@ -567,7 +608,7 @@ function handleRoomState(room) {
       chip.textContent = `${p.name}: ${hName} ${p.ready ? '✅' : '⏳'}`;
       sp.appendChild(chip);
     });
-  } else if (room.state === 'playing') {
+  } else if (room.state === 'playing' && prevState !== 'playing') {
     showScreen('game');
     if (renderer) renderer.resize();
     lastLevel = 1;
@@ -580,8 +621,12 @@ setInterval(() => {
     const me = currSnap.heroes.find((h) => h.id === myId);
     if (me) {
       renderer.viewerTeam = me.team || renderer.viewerTeam;
-      const pkt = input.buildInputPacket(renderer, me.x, me.y);
-      send({ type: 'input', input: pkt });
+      const pos = net?.myDisplayPos() || me;
+      const pkt = input.buildInputPacket(renderer, pos.x, pos.y);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        net.stampInput(pkt);
+        send({ type: 'input', input: pkt });
+      }
       const now = performance.now();
       if (pkt.attack && now - lastAttackTime > 380 && me.alive) {
         sound.attack();
@@ -602,7 +647,9 @@ function renderLoop(now) {
   fpsFrames++;
   if (now - fpsLast >= 500) {
     const fps = Math.round((fpsFrames * 1000) / (now - fpsLast));
-    document.getElementById('hud-fps').textContent = `${fps} FPS`;
+    const ping = net?.ping;
+    document.getElementById('hud-fps').textContent =
+      ping != null && currentRoom?.state === 'playing' ? `${fps} FPS · ${Math.round(ping)}ms` : `${fps} FPS`;
     fpsFrames = 0;
     fpsLast = now;
   }
@@ -615,31 +662,8 @@ function renderLoop(now) {
     return;
   }
 
-  // Nội suy mượt giữa prevSnap và currSnap
-  const tickMs = 1000 / (config.map.tickRate || 60);
-  const alpha = prevSnap ? Math.min(1, (now - lastSnapTime) / tickMs) : 1;
-
-  const interpSnap = {
-    ...currSnap,
-    heroes: currSnap.heroes.map((h) => {
-      const ph = prevSnap?.heroes.find((x) => x.id === h.id);
-      if (!ph) return h;
-      return {
-        ...h,
-        x: ph.x + (h.x - ph.x) * alpha,
-        y: ph.y + (h.y - ph.y) * alpha,
-      };
-    }),
-    minions: currSnap.minions.map((m) => {
-      const pm = prevSnap?.minions.find((x) => x.id === m.id);
-      if (!pm) return m;
-      return {
-        ...m,
-        x: pm.x + (m.x - pm.x) * alpha,
-        y: pm.y + (m.y - pm.y) * alpha,
-      };
-    }),
-  };
+  // Nội suy theo thời gian server + prediction cho tướng của mình (xem netcode.js)
+  const interpSnap = net.buildFrame(myId, now) || currSnap;
 
   try {
     renderer.render(interpSnap, myId, now / 1000);
