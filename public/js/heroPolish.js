@@ -1,11 +1,233 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // Hậu xử lý model tướng sau khi animator dựng xong:
 //  1) Gộp các khối tĩnh dùng chung vật liệu -> giảm mạnh draw call (kể cả pass đổ bóng).
 //  2) Viền sáng (rim light) theo màu đội + chớp trắng khi trúng đòn, chèn thẳng vào shader
 //     MeshStandardMaterial nên không tốn thêm draw call nào.
 //  3) Vòng sáng dưới chân theo cấp độ (Lv 6 / 11 / 15).
+
+// ---------------------------------------------------------------------------
+// Vóc dáng riêng từng tướng (điêu khắc lại model sau khi animator dựng xong).
+// Hệ trục bodyGroup: x = phía trước mặt, z = ngang vai, y = chiều cao (cổ ~ y 35, đầu tâm y 44).
+//  height: kéo dài phần thân dưới cổ (bớt "chibi")   head: tỉ lệ đầu (tóc, kính, mắt theo đầu)
+//  chest/waist/hip/leg: hệ số bề ngang theo từng đoạn thân   depth: độ dày ngực-lưng
+//  arm: độ to của tay   shoulder: độ rộng vai (đẩy tay ra/vào)
+const PHYSIQUES = {
+  // Kiên - học sinh 173cm/60kg: người mảnh, eo thon, vai hẹp, tay chân thon dài
+  kien: { height: 1.12, head: 0.88, chest: 0.86, waist: 0.78, hip: 0.84, leg: 0.8, depth: 0.84, arm: 0.8, shoulder: 0.88 },
+  // Bách - nhà hóa học 165/60: nhỏ con, gầy
+  bach: { height: 1.04, head: 0.9, chest: 0.9, waist: 0.84, hip: 0.88, leg: 0.86, depth: 0.88, arm: 0.86, shoulder: 0.92 },
+  // The Anh - gymer 175/68: ngực nở, vai rộng, lưng xô, eo chữ V, tay cuồn cuộn, đùi to
+  the_anh: { height: 1.1, head: 0.84, chest: 1.16, waist: 0.98, hip: 1.04, leg: 1.14, depth: 1.12, arm: 1.24, shoulder: 1.1 },
+  // Dũng - công an 173/68: săn chắc, vai vuông rộng, đứng thẳng
+  dung: { height: 1.1, head: 0.88, chest: 1.1, waist: 0.94, hip: 0.98, leg: 1.0, depth: 1.04, arm: 1.08, shoulder: 1.1 },
+  // Minh - bác sĩ 175/69: cao ráo, cân đối
+  minh: { height: 1.14, head: 0.88, chest: 1.0, waist: 0.92, hip: 0.96, leg: 0.92, depth: 0.98, arm: 0.94, shoulder: 1.0 },
+  // Minh Anh - vận động viên cầu lông 170/67: dáng thể thao, đùi bắp chân khỏe, eo gọn
+  minh_anh: { height: 1.08, head: 0.88, chest: 1.0, waist: 0.86, hip: 0.94, leg: 1.06, depth: 0.96, arm: 0.96, shoulder: 1.02 },
+  // Đạt Trịnh - cơ thủ bi-a 175/65: cao, mảnh, hơi khom vai
+  dat_trinh: { height: 1.14, head: 0.88, chest: 0.9, waist: 0.84, hip: 0.88, leg: 0.86, depth: 0.9, arm: 0.86, shoulder: 0.92 },
+};
+
+// Các node khung xương được phép biến dạng theo vóc dáng; mọi node khác mà animator tham chiếu
+// (vũ khí cầm tay, Susanoo, xe SH, khiên, vòng chiêu...) giữ nguyên hình, chỉ đi theo node cha.
+const BODY_ANCHORS = ['bodyGroup', 'leftLeg', 'rightLeg', 'weaponArm', 'cueIdleArm'];
+const NECK_Y = 35.5;
+const TORSO_HALF = 12.5;
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (e0, e1, x) => {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
+
+// Hồ sơ thân người chuẩn (bán kính ngang theo độ cao) so với khối trụ gốc của animator
+// (trụ r=13 ở hông y=14 thu dần còn r=11 ở vai y=38) -> thân dáng chữ V thay vì cái thùng.
+const BASE_R = (y) => 13 - (Math.min(38, Math.max(14, y)) - 14) * (2 / 24);
+const PROFILE_W = [[14, 11.6], [19, 11.0], [23, 10.4], [28, 11.6], [32, 12.4], [36, 12.6], [38, 11.8]];
+const PROFILE_D = [[14, 11.8], [19, 11.2], [23, 10.6], [28, 11.4], [32, 11.8], [36, 11.2], [38, 10.4]];
+const sampleProfile = (prof, y) => {
+  if (y <= prof[0][0]) return prof[0][1];
+  for (let i = 1; i < prof.length; i++) {
+    if (y <= prof[i][0]) {
+      const [y0, v0] = prof[i - 1];
+      const [y1, v1] = prof[i];
+      return lerp(v0, v1, smooth(y0, y1, y));
+    }
+  }
+  return prof[prof.length - 1][1];
+};
+
+function makeDeformer(ph) {
+  const headPivotY = NECK_Y * ph.height;
+  const physW = (y) => {
+    if (y < 14) return ph.leg;
+    if (y < 19) return lerp(ph.leg, ph.hip, smooth(14, 19, y));
+    if (y < 24) return lerp(ph.hip, ph.waist, smooth(19, 24, y));
+    if (y < 31) return lerp(ph.waist, ph.chest, smooth(24, 31, y));
+    return ph.chest;
+  };
+  const widthAt = (y) => (y < 14 ? ph.leg : (sampleProfile(PROFILE_W, y) / BASE_R(y)) * physW(y));
+  const depthAt = (y) => {
+    if (y < 14) return lerp(1, ph.leg, 0.6);
+    return (sampleProfile(PROFILE_D, y) / BASE_R(y)) * lerp(1, ph.depth, smooth(16, 26, y));
+  };
+  return (p, n, isArm) => {
+    const y = p.y;
+    if (y > NECK_Y && !isArm) {
+      // Đầu + tóc + kính: thu nhỏ quanh cổ rồi nâng lên theo thân dài hơn
+      p.x *= ph.head;
+      p.z *= ph.head;
+      p.y = headPivotY + (y - NECK_Y) * ph.head;
+      return;
+    }
+    if (isArm) {
+      // Tay: dời vai theo độ rộng vai, to/nhỏ bắp tay quanh trục tay
+      const sign = Math.sign(p.z) || 1;
+      const armCenter = TORSO_HALF;
+      const local = Math.abs(p.z) - armCenter;
+      p.z = sign * (armCenter * ph.shoulder + local * ph.arm);
+      p.x *= ph.arm;
+      if (n) {
+        n.x /= ph.arm;
+        n.z /= ph.arm;
+      }
+    } else {
+      const w = widthAt(y);
+      const d = depthAt(y);
+      p.z *= w;
+      p.x *= d;
+      if (n) {
+        n.z /= w;
+        n.x /= d;
+      }
+    }
+    p.y = y * ph.height;
+    if (n) n.y /= ph.height;
+  };
+}
+
+// Thay hộp vuông bằng hộp bo tròn, trụ/cầu ít cạnh bằng bản mịn hơn (giữ nguyên kích thước & vị trí)
+function smoothGeometry(geo) {
+  const t = geo.type;
+  const prm = geo.parameters || {};
+  geo.computeBoundingBox();
+  const center = new THREE.Vector3();
+  geo.boundingBox.getCenter(center);
+  let out = null;
+  if (t === 'BoxGeometry') {
+    const minDim = Math.min(prm.width, prm.height, prm.depth);
+    if (minDim < 0.7) return null; // dải viền mỏng: giữ nguyên
+    const across = Math.max(prm.width, prm.depth);
+    if (prm.height >= across * 1.3 && minDim >= 2.5) {
+      // Khối dài đứng (ống tay, ống quần, cẳng chân) -> khối thuôn tròn như chi người
+      const r = Math.min(prm.width, prm.depth) / 2;
+      out = new THREE.CapsuleGeometry(r, Math.max(0.1, prm.height - 2 * r * 0.6), 4, 12);
+      out.scale(prm.width / (2 * r), prm.height / (prm.height - 2 * r * 0.6 + 2 * r), prm.depth / (2 * r));
+    } else {
+      out = new RoundedBoxGeometry(prm.width, prm.height, prm.depth, 2, Math.min(minDim * 0.42, 3.2));
+    }
+  } else if (t === 'CylinderGeometry' && prm.radialSegments < 14 && Math.max(prm.radiusTop, prm.radiusBottom) > 1.5) {
+    out = new THREE.CylinderGeometry(prm.radiusTop, prm.radiusBottom, prm.height, 16, prm.heightSegments, prm.openEnded, prm.thetaStart, prm.thetaLength);
+  } else if (t === 'CapsuleGeometry' && prm.radialSegments < 12) {
+    out = new THREE.CapsuleGeometry(prm.radius, prm.length, Math.max(4, prm.capSegments), 12);
+  } else {
+    return null;
+  }
+  out.translate(center.x, center.y, center.z);
+  return out;
+}
+
+function sculptBody(root, ph) {
+  const ud = root.userData;
+  const bodyGroup = ud.bodyGroup;
+  if (!bodyGroup) return;
+  const anchors = new Set(BODY_ANCHORS.map((k) => ud[k]).filter(Boolean));
+  const rigid = new Set();
+  for (const [k, v] of Object.entries(ud)) {
+    if (v && v.isObject3D && !BODY_ANCHORS.includes(k)) rigid.add(v);
+  }
+  root.updateMatrixWorld(true);
+  const toBody = new THREE.Matrix4().copy(bodyGroup.matrixWorld).invert();
+  const deform = makeDeformer(ph);
+
+  // 1) Gom các mesh cần biến dạng + ma trận cũ (trong hệ bodyGroup)
+  const jobs = [];
+  const visit = (node) => {
+    for (const child of node.children) {
+      if (rigid.has(child)) continue;
+      if (child.isMesh && child.geometry && child.geometry.attributes.position) {
+        const before = new THREE.Matrix4().multiplyMatrices(toBody, child.matrixWorld);
+        if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
+        const box = child.geometry.boundingBox.clone().applyMatrix4(before);
+        const c = box.getCenter(new THREE.Vector3());
+        // Mesh nằm hẳn một bên thân, ở tầm vai-tay -> là tay
+        const isArm = Math.abs(c.z) > 10.5 && box.min.z * box.max.z > 0 && c.y > 8 && c.y < NECK_Y + 3;
+        jobs.push({ mesh: child, before, isArm });
+      }
+      visit(child);
+    }
+  };
+  visit(bodyGroup);
+
+  // 2) Dời gốc các khớp (vai, hông) theo vóc dáng mới
+  const tmp = new THREE.Vector3();
+  for (const a of anchors) {
+    if (a === bodyGroup) continue;
+    tmp.setFromMatrixPosition(new THREE.Matrix4().multiplyMatrices(toBody, a.matrixWorld));
+    const moved = tmp.clone();
+    deform(moved, null, Math.abs(tmp.z) > 10.5 && tmp.y > 8);
+    const delta = moved.sub(tmp);
+    a.position.add(delta.applyMatrix3(new THREE.Matrix3().setFromMatrix4(a.parent.matrixWorld).invert()));
+  }
+  // Vũ khí/hiệu ứng nằm trong thân (không phải khớp) giữ vị trí tương đối theo đầu/thân
+  root.updateMatrixWorld(true);
+
+  // 3) Biến dạng từng đỉnh: v' = after^-1 * deform(before * v)
+  const geoCache = new Map();
+  const p = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  for (const { mesh, before, isArm } of jobs) {
+    let src = mesh.geometry;
+    if (!geoCache.has(src)) geoCache.set(src, smoothGeometry(src));
+    const smoothed = geoCache.get(src);
+    const g = (smoothed || src).clone();
+    const after = new THREE.Matrix4().multiplyMatrices(toBody, mesh.matrixWorld);
+    const afterInv = after.clone().invert();
+    const nBefore = new THREE.Matrix3().getNormalMatrix(before);
+    const nAfterInv = new THREE.Matrix3().getNormalMatrix(afterInv);
+    const pos = g.attributes.position;
+    const nor = g.attributes.normal;
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i).applyMatrix4(before);
+      if (nor) n.fromBufferAttribute(nor, i).applyMatrix3(nBefore).normalize();
+      deform(p, nor ? n : null, isArm);
+      p.applyMatrix4(afterInv);
+      pos.setXYZ(i, p.x, p.y, p.z);
+      if (nor) {
+        n.normalize().applyMatrix3(nAfterInv).normalize();
+        nor.setXYZ(i, n.x, n.y, n.z);
+      }
+    }
+    pos.needsUpdate = true;
+    if (nor) nor.needsUpdate = true;
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    mesh.geometry = g;
+  }
+
+  // 4) Vật thể cứng gắn trên thân (vd. huy hiệu, khiên) dời theo điểm gắn
+  for (const r of rigid) {
+    if (!r.parent || anchors.has(r.parent) === false) continue;
+    if (r.parent !== bodyGroup) continue;
+    tmp.copy(r.position);
+    const moved = tmp.clone();
+    deform(moved, null, Math.abs(tmp.z) > 10.5 && tmp.y > 8 && tmp.y < NECK_Y + 3);
+    r.position.copy(moved);
+  }
+}
 
 const TEAM_RIM = { blue: new THREE.Color(0x60a5fa), red: new THREE.Color(0xf87171) };
 const SELF_RIM = new THREE.Color(0x86efac);
@@ -231,6 +453,9 @@ tierGeo.rotateX(-Math.PI / 2);
 const TIER_COLORS = [0x000000, 0x93c5fd, 0xc084fc, 0xfbbf24];
 
 export function polishHeroMesh(root, hero, heroCfg, isSelf) {
+  const rigPh = heroCfg.visualRig && heroCfg.visualRig.physique;
+  const ph = rigPh || PHYSIQUES[hero.heroId];
+  if (ph) sculptBody(root, { height: 1, head: 1, chest: 1, waist: 1, hip: 1, leg: 1, depth: 1, arm: 1, shoulder: 1, ...ph });
   const merged = mergeStaticMeshes(root);
 
   const uniforms = {
