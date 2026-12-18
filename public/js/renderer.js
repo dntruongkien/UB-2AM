@@ -824,10 +824,19 @@ export class GameRenderer {
     for (const h of state.heroes) {
       activeHeroIds.add(h.id);
       let mesh = this.heroMeshes.get(h.id);
+      // Model phải khớp đúng tướng/đội/góc nhìn hiện tại. Id người chơi được giữ lại giữa các
+      // trận (và khi đổi tướng), nên nếu chỉ tra theo id sẽ dùng lại model của tướng cũ.
+      const heroKey = `${h.heroId}|${h.team}|${h.id === myId ? 1 : 0}`;
+      if (mesh && mesh.userData.heroKey !== heroKey) {
+        this._disposeHeroMesh(mesh);
+        this.heroMeshes.delete(h.id);
+        mesh = null;
+      }
       if (!mesh) {
         const cfg = this.config.heroes[h.heroId] || Object.values(this.config.heroes)[0];
         mesh = createHeroMesh(h, cfg, h.id === myId);
         polishHeroMesh(mesh, h, cfg, h.id === myId);
+        mesh.userData.heroKey = heroKey;
         this.scene.add(mesh);
         this.heroMeshes.set(h.id, mesh);
       }
@@ -839,7 +848,7 @@ export class GameRenderer {
     }
     for (const [id, mesh] of this.heroMeshes.entries()) {
       if (!activeHeroIds.has(id)) {
-        this.scene.remove(mesh);
+        this._disposeHeroMesh(mesh);
         this.heroMeshes.delete(id);
       }
     }
@@ -1251,6 +1260,17 @@ export class GameRenderer {
         grp.visible = false;
       }
     }
+  }
+
+  // Gỡ model tướng khỏi scene. Chỉ giải phóng vật liệu riêng của tướng đó và geometry đã gộp
+  // (geometry dùng chung như model GLB thì giữ lại).
+  _disposeHeroMesh(mesh) {
+    this.scene.remove(mesh);
+    const states = mesh.userData.visualMaterialStates || [];
+    for (const st of states) st.material.dispose();
+    mesh.traverse((o) => {
+      if (o.isMesh && o.userData.ownedGeometry) o.geometry.dispose();
+    });
   }
 
   _worldToScreen(wx, wy, wz) {

@@ -168,6 +168,7 @@ function mergeStaticMeshes(root) {
       mesh.castShadow = b.castShadow;
       mesh.receiveShadow = b.receiveShadow;
       mesh.renderOrder = b.renderOrder;
+      mesh.userData.ownedGeometry = true;
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
       for (const old of used) old.parent.remove(old);
