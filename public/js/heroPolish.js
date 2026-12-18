@@ -24,10 +24,7 @@ const PHYSIQUES = {
   dung: { height: 1.1, head: 0.88, chest: 1.1, waist: 0.94, hip: 0.98, leg: 1.0, depth: 1.04, arm: 1.08, shoulder: 1.1 },
   // Minh - bác sĩ 175/69: cao ráo, cân đối
   minh: { height: 1.14, head: 0.88, chest: 1.0, waist: 0.92, hip: 0.96, leg: 0.92, depth: 0.98, arm: 0.94, shoulder: 1.0 },
-  // Minh Anh - vận động viên cầu lông 170/67: dáng thể thao, chân khỏe.
-  // Áo Argentina dùng các dải sọc/logo phẳng dán lên thân -> không bóp eo (profile: false)
-  // để sọc không bị gãy, chỉ kéo dài thân, thu đầu và làm chân/tay thể thao hơn.
-  minh_anh: { height: 1.08, head: 0.88, leg: 1.06, arm: 0.96, shoulder: 1.0, profile: false },
+  // Minh Anh: giữ nguyên model gốc theo yêu cầu (không nắn dáng)
   // Đạt Trịnh - cơ thủ bi-a 175/65: cao, mảnh, hơi khom vai
   dat_trinh: { height: 1.14, head: 0.88, chest: 0.9, waist: 0.84, hip: 0.88, leg: 0.86, depth: 0.9, arm: 0.86, shoulder: 0.92 },
 };
