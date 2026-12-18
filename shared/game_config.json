@@ -402,9 +402,9 @@
           "cooldown": 9.0,
           "mana": 50,
           "damage": 95,
-          "radius": 170,
+          "radius": 155,
           "knockup": 0.6,
-          "desc": "Vung gậy bi-a một vòng tròn quanh mình, gây sát thương và hất tung tướng địch trong phạm vi 170 lên trời (choáng) trong 0.6s."
+          "desc": "Vung gậy bi-a một vòng tròn quanh mình, gây sát thương và hất tung tướng địch trong phạm vi 155 lên trời (choáng) trong 0.6s."
         },
         "E": {
           "name": "Bi Số 8",

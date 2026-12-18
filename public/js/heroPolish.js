@@ -497,8 +497,8 @@ export function polishHeroMesh(root, hero, heroCfg, isSelf) {
 
 // Gọi mỗi khung hình sau updateHeroMesh
 // Hoạt ảnh kỹ năng Đạt Trịnh, chạy sau updateHeroMesh để ghi đè tư thế mặc định
-// Độ dài gậy (bội số) đo sao cho đầu gậy chạm mép vùng: Q bán kính 170, R thức 1 bán kính 215
-const CUE_SPIN_LEN = 4.1;
+// Độ dài gậy (bội số) đo sao cho đầu gậy chạm mép vùng: Q bán kính 155, R thức 1 bán kính 215
+const CUE_SPIN_LEN = 3.7;
 const CUE_SPIN_THICK = 2.2;
 const CUE_GIANT_LEN = 5.0;
 const CUE_GIANT_THICK = 2.6;
