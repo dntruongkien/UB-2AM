@@ -480,6 +480,12 @@ export class HeroFX {
     this.darkSwipes.add({ x, z, y, angle, radius, dir, life, alpha, color });
   }
 
+  // Vệt quét bám theo đầu gậy: góc gậy đi từ a0 tới a1 trong dur giây (ease-out bậc pow)
+  cueTrail(x, z, a0, a1, radius, dur, pow = 2, y = 14) {
+    const dir = a1 >= a0 ? 1 : -1;
+    this.darkSwipes.add({ x, z, y, angle: a0, radius, dir, life: dur + 0.14, alpha: 1.0, color: 0x64748b, follow: true, a0, a1, dur, pow });
+  }
+
   // Quét gậy theo cung: n bóng gậy từ góc a0 tới a1, thời gian dur, easing kiểu ease-out
   cueSweep(x, z, a0, a1, len, dur, n, pow = 2, y = 18) {
     for (let k = 0; k < n; k++) {
@@ -905,18 +911,16 @@ export class HeroFX {
       // ----- Đạt Trịnh -----
       case 'cue_spin': {
         // Q: gậy quét trọn 1 vòng (theo nhịp xoay người 0.36s), vệt khói tối + bụi phấn
+        // Chỉ 1 vệt tối bám theo đầu gậy, cùng nhịp xoay người (0.36s, ease-out bậc 2)
         const a0 = e.angle || 0;
-        this.cueSweep(e.x, e.y, a0, a0 - Math.PI * 2, r * 0.95, 0.36, 16, 2, 16);
-        for (let k = 0; k < 3; k++) this.darkSwipe(e.x, e.y, a0 - k * 2.094, r, -1, 0.45, 10, 0.45);
-        this.chalk(e.x, e.y, 10, 120, 10);
+        this.cueTrail(e.x, e.y, a0, a0 - Math.PI * 2, 72, 0.36, 2, 16);
         break;
       }
       case 'cue_fan': {
         // R thức 1: gậy khổng lồ vụt ngang từ trái sang phải qua vùng quạt
+        // Vệt tối bám theo cây gậy hóa to, cùng nhịp vụt người (0.3s, ease-out bậc 3)
         const a = e.angle || 0;
-        this.cueSweep(e.x, e.y, a - 1.15, a + 1.15, r, 0.3, 12, 3, 22);
-        this.darkSwipe(e.x, e.y, a, r, 1, 0.5, 14, 0.55);
-        this.chalk(e.x + Math.cos(a) * r * 0.7, e.y + Math.sin(a) * r * 0.7, 10, 140, 16);
+        this.cueTrail(e.x, e.y, a - 1.15, a + 1.15, 120, 0.3, 3, 20);
         break;
       }
       case 'cue_thrust': {
@@ -945,15 +949,11 @@ export class HeroFX {
       case 'eight_tp':
         this.burst(e.x, 24, e.y, 0x3b0764, 8, 90, 6, 0.35, { up: 0.5, grav: 0 });
         break;
-      case 'eight_burst': {
-        // E lần 2: xuất hiện ở chỗ bi, vụt gậy 1 nhịp quanh mình
-        const a0 = Math.random() * Math.PI * 2;
-        this.cueSweep(e.x, e.y, a0, a0 + Math.PI * 1.3, r + 30, 0.16, 7, 2, 16);
-        this.darkSwipe(e.x, e.y, a0 + 0.65, r + 30, 1, 0.35, 10, 0.5, 0x1e0b33);
-        this.ring(e.x, e.y, 0x3b0764, r * 0.3, r * 1.1, 0.35);
-        this.burst(e.x, 14, e.y, 0x4c1d95, 8, r * 2, 5, 0.4, { up: 0.5, grav: 200 });
+      case 'eight_burst':
+        // E lần 2: chỉ 1 vòng tròn vùng sát thương quanh Đạt Trịnh
+        this.ring(e.x, e.y, 0x6d28d9, r * 0.25, r * 1.05, 0.35);
+        this.burst(e.x, 10, e.y, 0x4c1d95, 6, r * 2, 4, 0.3, { up: 0.3, grav: 200 });
         break;
-      }
       case 'indra_warn':
       case 'healing_aura':
         this.ring(e.x, e.y, col, r * 0.1, r, 0.5);
@@ -1038,6 +1038,20 @@ export class HeroFX {
     });
     const da = this.darkSwipes.alphaAttr.array;
     this.darkSwipes.update(dt, (it, t, i, mesh) => {
+      if (it.follow) {
+        // đầu vệt (mép sáng của texture, lệch 1.2 rad so với tâm cung) trùng góc cây gậy hiện tại
+        const k = Math.min(1, it.t / it.dur);
+        const c = it.a0 + (it.a1 - it.a0) * (1 - Math.pow(1 - k, it.pow));
+        _p.set(it.x, it.y, it.z);
+        _e.set(0, -(c - it.dir * 1.2), 0, 'YXZ');
+        _q.setFromEuler(_e);
+        _s.set(it.radius, it.radius, it.radius * it.dir);
+        _m.compose(_p, _q, _s);
+        mesh.setMatrixAt(i, _m);
+        mesh.setColorAt(i, it.color);
+        da[i] = it.alpha * Math.min(1, it.t * 25) * Math.min(1, (it.life - it.t) / 0.14);
+        return;
+      }
       const e = 1 - Math.pow(1 - t, 2);
       _p.set(it.x, it.y, it.z);
       _e.set(0, -(it.angle + it.dir * (e * 0.35 - 0.2)), 0, 'YXZ');
