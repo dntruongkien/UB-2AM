@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createHeroMesh, updateHeroMesh, createBasketball, createSyringe, createShuttlecock, createBilliardBall } from './animator.js';
+import { polishHeroMesh, updateHeroPolish } from './heroPolish.js';
+import { HeroFX } from './fx.js';
 
 export class GameRenderer {
   constructor(canvas, config) {
@@ -46,6 +48,8 @@ export class GameRenderer {
     this._buildHowlingAbyss3D();
     this._buildSnow();
     this._buildPrisonArena();
+    this.fx = new HeroFX(this.scene, config);
+    this._fxDt = 0;
   }
 
   _buildPrisonArena() {
@@ -204,6 +208,7 @@ export class GameRenderer {
       this.snowPoints.visible = q !== 'low';
     }
     this.renderer.toneMappingExposure = q === 'low' ? 1.15 : 1.1;
+    if (this.fx) this.fx.setQuality(q);
     this.resize();
   }
 
@@ -822,11 +827,15 @@ export class GameRenderer {
       if (!mesh) {
         const cfg = this.config.heroes[h.heroId] || Object.values(this.config.heroes)[0];
         mesh = createHeroMesh(h, cfg, h.id === myId);
+        polishHeroMesh(mesh, h, cfg, h.id === myId);
         this.scene.add(mesh);
         this.heroMeshes.set(h.id, mesh);
       }
       mesh.visible = h.alive;
-      if (h.alive) updateHeroMesh(mesh, h, timeSec);
+      if (h.alive) {
+        updateHeroMesh(mesh, h, timeSec);
+        updateHeroPolish(mesh, h, timeSec, this._fxDt);
+      }
     }
     for (const [id, mesh] of this.heroMeshes.entries()) {
       if (!activeHeroIds.has(id)) {
@@ -1265,6 +1274,7 @@ export class GameRenderer {
       this.camTarget.z += (myHero.y - this.camTarget.z) * camK;
     }
 
+    this._fxDt = this._lastRenderT !== undefined ? Math.min(0.1, Math.max(0, timeSec - this._lastRenderT)) : 0;
     this._lastRenderT = timeSec;
 
     // Đặt camera cố định góc nghiêng LoL / Liên Quân
@@ -1287,6 +1297,7 @@ export class GameRenderer {
     }
 
     this._syncDynamicObjects(state, myId, timeSec);
+    this.fx.update(state, myId, this.heroMeshes, this._fxDt, this.camera, this.renderer);
     this.renderer.render(this.scene, this.camera);
 
     // Vẽ thanh máu 2D sắc nét & Minimap lên hudCanvas
@@ -1341,6 +1352,10 @@ export class GameRenderer {
       ctx.textAlign = 'center';
       ctx.fillText(`Lv.${h.level} ${h.name}`, pos.x, pos.y - 4);
     }
+
+    // Số sát thương / hồi máu nổi lên
+    if (!this._w2s) this._w2s = (x, y, z) => this._worldToScreen(x, y, z);
+    this.fx.drawHud(ctx, this._w2s);
 
     // Minimap vuông góc dưới phải
     this._drawMinimap(ctx, state, myId, vw, vh);

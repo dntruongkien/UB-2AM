@@ -1,0 +1,297 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// Hậu xử lý model tướng sau khi animator dựng xong:
+//  1) Gộp các khối tĩnh dùng chung vật liệu -> giảm mạnh draw call (kể cả pass đổ bóng).
+//  2) Viền sáng (rim light) theo màu đội + chớp trắng khi trúng đòn, chèn thẳng vào shader
+//     MeshStandardMaterial nên không tốn thêm draw call nào.
+//  3) Vòng sáng dưới chân theo cấp độ (Lv 6 / 11 / 15).
+
+const TEAM_RIM = { blue: new THREE.Color(0x60a5fa), red: new THREE.Color(0xf87171) };
+const SELF_RIM = new THREE.Color(0x86efac);
+
+function collectProtected(userData, out, depth = 0) {
+  if (!userData || depth > 4) return;
+  const visit = (v) => {
+    if (!v) return;
+    if (v.isObject3D) {
+      if (out.has(v)) return;
+      out.add(v);
+      collectProtected(v.userData, out, depth + 1);
+    } else if (Array.isArray(v)) {
+      v.forEach(visit);
+    } else if (typeof v === 'object' && !v.isMaterial && !v.isTexture && !v.isBufferGeometry) {
+      for (const k of Object.keys(v)) visit(v[k]);
+    }
+  };
+  for (const k of Object.keys(userData)) visit(userData[k]);
+}
+
+const KEEP_ATTRS = ['position', 'normal', 'uv'];
+
+// Vật liệu Standard đơn giản (không texture, không trong suốt) có thể gộp chung một
+// "uber material": màu/roughness/metalness/emissive được nướng vào thuộc tính đỉnh.
+function isUberEligible(mat) {
+  if (!mat || !mat.isMeshStandardMaterial) return false;
+  if (mat.transparent || mat.opacity < 1 || mat.alphaTest > 0 || mat.wireframe || mat.vertexColors) return false;
+  if (mat.map || mat.normalMap || mat.bumpMap || mat.emissiveMap || mat.roughnessMap || mat.metalnessMap || mat.alphaMap || mat.aoMap || mat.envMap || mat.lightMap || mat.displacementMap) return false;
+  if (mat.isMeshPhysicalMaterial && (mat.transmission > 0 || mat.clearcoat > 0 || mat.sheen > 0 || mat.iridescence > 0)) return false;
+  return true;
+}
+
+function makeUberMaterial(side, flatShading) {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, side, flatShading, roughness: 1, metalness: 1 });
+  mat.userData.uber = true;
+  return mat;
+}
+
+function bakeUberAttrs(g, mat) {
+  const count = g.attributes.position.count;
+  const col = new Float32Array(count * 3);
+  const rm = new Float32Array(count * 2);
+  const em = new Float32Array(count * 3);
+  const c = mat.color;
+  const e = mat.emissive;
+  const ei = mat.emissiveIntensity ?? 1;
+  for (let i = 0; i < count; i++) {
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    rm[i * 2] = mat.roughness; rm[i * 2 + 1] = mat.metalness;
+    em[i * 3] = e.r * ei; em[i * 3 + 1] = e.g * ei; em[i * 3 + 2] = e.b * ei;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('aRM', new THREE.BufferAttribute(rm, 2));
+  g.setAttribute('aEm', new THREE.BufferAttribute(em, 3));
+}
+
+function normalizeGeometry(mesh, matrix) {
+  const src = mesh.geometry;
+  if (!src || !src.isBufferGeometry || src.morphAttributes.position) return null;
+  for (const name of Object.keys(src.attributes)) {
+    if (!KEEP_ATTRS.includes(name)) return null;
+  }
+  if (!src.attributes.position || !src.attributes.normal) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', src.attributes.position.clone());
+  g.setAttribute('normal', src.attributes.normal.clone());
+  const count = src.attributes.position.count;
+  g.setAttribute('uv', src.attributes.uv ? src.attributes.uv.clone() : new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+  if (src.index) {
+    g.setIndex(src.index.clone());
+  } else {
+    const idx = new (count > 65535 ? Uint32Array : Uint16Array)(count);
+    for (let i = 0; i < count; i++) idx[i] = i;
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+  }
+  g.applyMatrix4(matrix);
+  // Ma trận lật (scale âm) làm đảo chiều tam giác -> đảo lại thứ tự index
+  if (matrix.determinant() < 0) {
+    const ia = g.index.array;
+    for (let i = 0; i < ia.length; i += 3) {
+      const t = ia[i + 1];
+      ia[i + 1] = ia[i + 2];
+      ia[i + 2] = t;
+    }
+  }
+  return g;
+}
+
+// Gộp tất cả mesh tĩnh nằm dưới một "neo" (node có animation) vào chính neo đó.
+function mergeStaticMeshes(root) {
+  const protectedSet = new Set();
+  collectProtected(root.userData, protectedSet);
+  protectedSet.add(root);
+  root.updateMatrixWorld(true);
+  // Đối tượng có tên/userData riêng có thể được code khác tham chiếu -> giữ nguyên
+  root.traverse((o) => {
+    if (o !== root && o.userData && Object.keys(o.userData).length) protectedSet.add(o);
+  });
+
+  const anchors = [root, ...[...protectedSet].filter((o) => o !== root)];
+  const tmp = new THREE.Matrix4();
+  const uberMats = new Map();
+  let removed = 0;
+
+  for (const anchor of anchors) {
+    const buckets = new Map();
+    const walk = (node, matrix) => {
+      for (const child of node.children) {
+        if (protectedSet.has(child) || !child.visible) continue;
+        const m = tmp.clone().multiplyMatrices(matrix, child.matrix);
+        if (child.isMesh && !child.isInstancedMesh && !child.isSkinnedMesh && !Array.isArray(child.material)) {
+          const mat = child.material;
+          const uber = isUberEligible(mat);
+          const matKey = uber ? `uber${mat.side}${mat.flatShading ? 1 : 0}` : mat.uuid;
+          const key = `${matKey}|${child.castShadow ? 1 : 0}|${child.receiveShadow ? 1 : 0}|${child.renderOrder}`;
+          let b = buckets.get(key);
+          if (!b) {
+            b = { material: mat, uber, castShadow: child.castShadow, receiveShadow: child.receiveShadow, renderOrder: child.renderOrder, items: [] };
+            buckets.set(key, b);
+          }
+          b.items.push({ mesh: child, matrix: m });
+        }
+        if (!child.isMesh || child.children.length) walk(child, m);
+      }
+    };
+    anchor.updateMatrix();
+    walk(anchor, new THREE.Matrix4());
+
+    for (const b of buckets.values()) {
+      // Chỉ gộp mesh lá (không có con) để không làm mất node con
+      const items = b.items.filter((it) => it.mesh.children.length === 0);
+      if (items.length < 2) continue;
+      const geos = [];
+      const used = [];
+      for (const it of items) {
+        it.mesh.updateMatrix();
+        const g = normalizeGeometry(it.mesh, it.matrix);
+        if (g && b.uber) bakeUberAttrs(g, it.mesh.material);
+        if (g) {
+          geos.push(g);
+          used.push(it.mesh);
+        }
+      }
+      if (geos.length < 2) continue;
+      const merged = mergeGeometries(geos, false);
+      geos.forEach((g) => g.dispose());
+      if (!merged) continue;
+      merged.computeBoundingSphere();
+      let material = b.material;
+      if (b.uber) {
+        const key = `${b.material.side}|${b.material.flatShading ? 1 : 0}`;
+        material = uberMats.get(key);
+        if (!material) {
+          material = makeUberMaterial(b.material.side, b.material.flatShading);
+          uberMats.set(key, material);
+        }
+      }
+      const mesh = new THREE.Mesh(merged, material);
+      mesh.castShadow = b.castShadow;
+      mesh.receiveShadow = b.receiveShadow;
+      mesh.renderOrder = b.renderOrder;
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      for (const old of used) old.parent.remove(old);
+      anchor.add(mesh);
+      removed += used.length - 1;
+    }
+  }
+
+  // Group rỗng còn sót lại sau khi gộp: bỏ đi cho scene graph gọn hơn
+  const empties = [];
+  root.traverse((o) => {
+    if (o !== root && !o.isMesh && o.children.length === 0 && !protectedSet.has(o) && o.type === 'Group') empties.push(o);
+  });
+  empties.forEach((o) => o.parent && o.parent.remove(o));
+  // Cho phép hiệu ứng tàng hình/bụi cỏ làm mờ cả vật liệu gộp
+  const states = root.userData.visualMaterialStates;
+  if (states) {
+    for (const m of uberMats.values()) states.push({ material: m, opacity: 1, transparent: false, depthWrite: true });
+  }
+  return removed;
+}
+
+function installRim(material, uniforms) {
+  if (!material.isMeshStandardMaterial || material.userData.heroRim) return;
+  material.userData.heroRim = true;
+  const uber = Boolean(material.userData.uber);
+  material.onBeforeCompile = (shader) => {
+    if (uber) {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec2 aRM;\nattribute vec3 aEm;\nvarying vec2 vRM;\nvarying vec3 vEm;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRM = aRM;\nvEm = aEm;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vRM;\nvarying vec3 vEm;')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRM.x;')
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRM.y;')
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vEm;');
+    }
+    shader.uniforms.uRimColor = uniforms.uRimColor;
+    shader.uniforms.uRimStrength = uniforms.uRimStrength;
+    shader.uniforms.uFlash = uniforms.uFlash;
+    shader.uniforms.uFlashColor = uniforms.uFlashColor;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uRimColor;\nuniform float uRimStrength;\nuniform float uFlash;\nuniform vec3 uFlashColor;')
+      .replace('#include <opaque_fragment>', `
+        {
+          float rimDot = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+          float rim = rimDot * rimDot;
+          rim = rim * rim * smoothstep(0.0, 0.6, normal.y * 0.5 + 0.5);
+          outgoingLight += uRimColor * (rim * uRimStrength);
+          outgoingLight = mix(outgoingLight, uFlashColor, uFlash * (0.35 + 0.65 * rimDot));
+        }
+        #include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => (uber ? 'heroRimUber1' : 'heroRim1');
+  material.needsUpdate = true;
+}
+
+const tierGeo = new THREE.RingGeometry(0.62, 1.0, 40, 1);
+tierGeo.rotateX(-Math.PI / 2);
+const TIER_COLORS = [0x000000, 0x93c5fd, 0xc084fc, 0xfbbf24];
+
+export function polishHeroMesh(root, hero, heroCfg, isSelf) {
+  const merged = mergeStaticMeshes(root);
+
+  const uniforms = {
+    uRimColor: { value: (isSelf ? SELF_RIM : (TEAM_RIM[hero.team] || TEAM_RIM.blue)).clone() },
+    uRimStrength: { value: 0.35 },
+    uFlash: { value: 0 },
+    uFlashColor: { value: new THREE.Color(0xffffff) },
+  };
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    mats.forEach((m) => installRim(m, uniforms));
+  });
+
+  // Vòng cấp độ (chỉ 1 mesh, additive) — hiện từ Lv 6
+  const r = (heroCfg.radius || 20) * 1.55;
+  const tierMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const tierRing = new THREE.Mesh(tierGeo, tierMat);
+  tierRing.scale.setScalar(r);
+  tierRing.position.y = 1.6;
+  tierRing.visible = false;
+  root.add(tierRing);
+
+  root.userData.polish = { uniforms, tierRing, tier: 0, flash: 0, flashColor: uniforms.uFlashColor.value, mergedCount: merged };
+  return root;
+}
+
+// Gọi mỗi khung hình sau updateHeroMesh
+export function updateHeroPolish(root, hero, timeSec, dt) {
+  const p = root.userData.polish;
+  if (!p) return;
+  if (p.flash > 0) {
+    p.flash = Math.max(0, p.flash - dt * 6.5);
+  }
+  p.uniforms.uFlash.value = p.flash * p.flash * 0.85;
+  // Tàng hình/bụi cỏ: tắt viền sáng để không lộ vị trí
+  const hidden = hero.stealth || hero.inBush;
+  p.uniforms.uRimStrength.value = hidden ? 0.0 : 0.35 + Math.sin(timeSec * 2.2) * 0.04;
+
+  const lv = hero.level || 1;
+  const tier = lv >= 15 ? 3 : lv >= 11 ? 2 : lv >= 6 ? 1 : 0;
+  if (tier !== p.tier) {
+    p.tier = tier;
+    p.tierRing.visible = tier > 0;
+    p.tierRing.material.color.setHex(TIER_COLORS[tier]);
+  }
+  if (p.tier > 0) {
+    p.tierRing.rotation.y = timeSec * 0.8;
+    p.tierRing.material.opacity = hidden ? 0 : (0.28 + 0.1 * p.tier) * (0.75 + 0.25 * Math.sin(timeSec * 3.0));
+  }
+}
+
+export function flashHero(root, intensity = 1, color = 0xffffff) {
+  const p = root && root.userData.polish;
+  if (!p) return;
+  p.flash = Math.min(1, Math.max(p.flash, intensity));
+  p.flashColor.setHex(color);
+}
