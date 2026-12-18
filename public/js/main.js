@@ -66,6 +66,7 @@ async function init() {
   const urlRoom = params.get('room');
   if (urlRoom) {
     document.getElementById('room-code-input').value = urlRoom.toUpperCase();
+    setHomeView('play');
   }
 
   connectWS();
@@ -176,7 +177,65 @@ function leaveMatch() {
   resetToHome();
 }
 
+function setHomeView(view) {
+  const mainEl = document.getElementById('home-view-main');
+  const playEl = document.getElementById('home-view-play');
+  if (mainEl) mainEl.classList.toggle('active', view === 'main');
+  if (playEl) playEl.classList.toggle('active', view === 'play');
+}
+
+function syncPlayerBadge() {
+  const nameInput = document.getElementById('player-name');
+  const val = (nameInput?.value || 'Kien').trim() || 'Kien';
+  const initial = val.charAt(0).toUpperCase();
+  const topBadge = document.getElementById('home-player-badge');
+  const topAvatar = document.getElementById('topbar-avatar');
+  const playAvatar = document.getElementById('play-avatar-letter');
+  if (topBadge) topBadge.textContent = val;
+  if (topAvatar) topAvatar.textContent = initial;
+  if (playAvatar) playAvatar.textContent = initial;
+}
+
 function bindUI() {
+  const menuPlayBtn = document.getElementById('btn-menu-play');
+  const menuCharBtn = document.getElementById('btn-menu-character');
+  const playBackBtn = document.getElementById('btn-play-back');
+  const playerChip = document.getElementById('home-player-chip');
+  const playerNameInput = document.getElementById('player-name');
+  const roomCodeInput = document.getElementById('room-code-input');
+
+  if (menuPlayBtn) {
+    menuPlayBtn.onclick = () => {
+      document.getElementById('home-error').textContent = '';
+      setHomeView('play');
+    };
+  }
+  if (playBackBtn) {
+    playBackBtn.onclick = () => {
+      document.getElementById('home-error').textContent = '';
+      setHomeView('main');
+    };
+  }
+  if (playerChip) {
+    playerChip.onclick = () => {
+      setHomeView('play');
+      setTimeout(() => playerNameInput?.focus(), 60);
+    };
+  }
+  if (playerNameInput) {
+    playerNameInput.addEventListener('input', syncPlayerBadge);
+    syncPlayerBadge();
+  }
+  if (menuCharBtn) {
+    menuCharBtn.onclick = () => {
+      const rosterModal = document.getElementById('roster-modal');
+      if (!rosterModal) return;
+      const me = currentRoom?.players.find((p) => p.id === myId);
+      rosterModal.classList.remove('hidden');
+      renderRosterModal(me?.heroId);
+    };
+  }
+
   document.getElementById('btn-create-room').onclick = () => {
     document.getElementById('home-error').textContent = '';
     const name = document.getElementById('player-name').value;
@@ -188,6 +247,11 @@ function bindUI() {
     const code = document.getElementById('room-code-input').value;
     send({ type: 'join_room', code, name });
   };
+  if (roomCodeInput) {
+    roomCodeInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('btn-join-room')?.click();
+    });
+  }
   document.getElementById('btn-copy-link').onclick = () => {
     if (!currentRoom) return;
     const url = `${location.origin}/?room=${currentRoom.code}`;
@@ -347,7 +411,7 @@ function startRosterPreview(hero) {
   }
   scene.add(holder);
 
-  let yaw = 0.55;
+  let yaw = 0;
   let dragging = false;
   let lastX = 0;
 
@@ -368,15 +432,11 @@ function startRosterPreview(hero) {
     dragging = false;
   };
 
-  let lastTime = performance.now();
   const state = { renderer: previewRenderer, rafId: 0 };
   rosterPreview = state;
 
-  const tick = (now) => {
+  const tick = () => {
     if (rosterPreview !== state) return;
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
-    lastTime = now;
-    if (!dragging) yaw += dt * 0.7;
     holder.rotation.y = yaw;
     previewRenderer.render(scene, camera);
     state.rafId = requestAnimationFrame(tick);
@@ -637,39 +697,195 @@ function handleRoomState(room) {
     const me = room.players.find((p) => p.id === myId);
     document.getElementById('btn-ready').textContent = me?.ready ? 'Hủy sẵn sàng' : 'Sẵn sàng';
 
+    const heroList = Object.values(config.heroes || {});
+    const activeHeroId = selectedPreviewHeroId && config.heroes[selectedPreviewHeroId]
+      ? selectedPreviewHeroId
+      : (me?.heroId && config.heroes[me.heroId] ? me.heroId : heroList[0]?.id);
+    selectedPreviewHeroId = activeHeroId;
+
+    // Cột trái (Đội 1 / Xanh) và Cột phải (Đội 2 / Đỏ)
+    const renderSelectTeam = (listElId, countElId, teamPlayers) => {
+      const listEl = document.getElementById(listElId);
+      const countEl = document.getElementById(countElId);
+      if (countEl) countEl.textContent = `${teamPlayers.length}/5`;
+      if (!listEl) return;
+      listEl.innerHTML = '';
+
+      for (let i = 0; i < 5; i++) {
+        const p = teamPlayers[i];
+        const li = document.createElement('li');
+        if (!p) {
+          li.className = 'select-slot empty';
+          li.textContent = 'Trống';
+          listEl.appendChild(li);
+          continue;
+        }
+        const h = config.heroes[p.heroId];
+        const imgUrl = h ? getHeroPortrait(h) : '';
+        li.className = `select-slot${p.id === myId ? ' is-me' : ''}${p.ready ? ' ready' : ''}`;
+        const hName = h?.name || p.heroId || 'Chưa chọn';
+        li.innerHTML = `
+          ${imgUrl
+            ? `<img class="select-slot-avatar" src="${imgUrl}" alt="${escapeHtml(hName)}" />`
+            : `<div class="select-slot-avatar hero-portrait-fallback">${escapeHtml(hName.charAt(0).toUpperCase())}</div>`
+          }
+          <div class="select-slot-info">
+            <div class="select-slot-player">${escapeHtml(p.name)}${p.id === room.hostId ? ' 👑' : ''}</div>
+            <div class="select-slot-hero">${escapeHtml(hName)}</div>
+            <div class="select-slot-status ${p.ready ? 'ok' : 'wait'}">${p.ready ? '✓ Sẵn sàng' : 'Đang chọn...'}</div>
+          </div>
+        `;
+        listEl.appendChild(li);
+      }
+    };
+
+    renderSelectTeam('select-team-blue', 'select-blue-count', room.players.filter((p) => p.team === 'blue'));
+    renderSelectTeam('select-team-red', 'select-red-count', room.players.filter((p) => p.team === 'red'));
+
+    // Ở giữa: Bảng chọn tướng (chỉ ảnh nhân vật + tên tướng)
     const grid = document.getElementById('hero-grid');
     grid.innerHTML = '';
-    Object.values(config.heroes).forEach((h) => {
-      const card = document.createElement('div');
-      card.className = `hero-card ${me?.heroId === h.id ? 'selected' : ''}`;
+    heroList.forEach((h) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      const isSelected = activeHeroId === h.id;
+      card.className = `hero-card${isSelected ? ' selected' : ''}`;
+      const imgUrl = getHeroPortrait(h);
       card.innerHTML = `
-        <h3>${h.title ? `${h.name} — ${h.title}` : h.name}</h3>
-        <div class="hero-role">${h.role}</div>
-        ${h.heightCm && h.weightKg ? `<div class="hero-role">${(h.heightCm / 100).toFixed(2)} m • ${h.weightKg} kg</div>` : ''}
-        <div class="hero-skills-mini">
-          <b>Q:</b> ${h.skills?.Q?.name || 'Đang cập nhật'}<br/>
-          <b>E:</b> ${h.skills?.E?.name || 'Đang cập nhật'}<br/>
-          <b>R:</b> ${h.skills?.R?.name || 'Đang cập nhật'}
+        <div class="hero-portrait-wrap">
+          ${imgUrl
+            ? `<img class="hero-portrait-img" src="${imgUrl}" alt="${escapeHtml(h.name)}" />`
+            : `<span class="hero-portrait-fallback">${escapeHtml((h.name || '?').charAt(0).toUpperCase())}</span>`
+          }
         </div>
+        <div class="hero-card-name">${escapeHtml(h.name)}</div>
       `;
-      card.onclick = () => send({ type: 'select_hero', heroId: h.id });
+      card.onclick = () => {
+        selectedPreviewHeroId = h.id;
+        grid.querySelectorAll('.hero-card').forEach((el) => el.classList.remove('selected'));
+        card.classList.add('selected');
+        renderSelectSkillSummary(h);
+        send({ type: 'select_hero', heroId: h.id });
+      };
       grid.appendChild(card);
     });
 
-    const sp = document.getElementById('select-players');
-    sp.innerHTML = '';
-    room.players.forEach((p) => {
-      const chip = document.createElement('div');
-      chip.className = `select-chip ${p.team}`;
-      const hName = config.heroes[p.heroId]?.name || p.heroId;
-      chip.textContent = `${p.name}: ${hName} ${p.ready ? '✅' : '⏳'}`;
-      sp.appendChild(chip);
-    });
+    // Bên phải bảng chọn tướng: Tóm tắt bộ kỹ năng
+    renderSelectSkillSummary(config.heroes[activeHeroId]);
   } else if (room.state === 'playing' && prevState !== 'playing') {
     showScreen('game');
     if (renderer) renderer.resize();
     lastLevel = 1;
   }
+}
+
+let selectedPreviewHeroId = null;
+const heroPortraitCache = new Map();
+
+function getHeroPortrait(hero) {
+  if (!hero?.id) return '';
+  if (heroPortraitCache.has(hero.id)) return heroPortraitCache.get(hero.id);
+
+  try {
+    const size = 160;
+    const offCanvas = document.createElement('canvas');
+    offCanvas.width = size;
+    offCanvas.height = size;
+    const r = new THREE.WebGLRenderer({ canvas: offCanvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
+    r.setPixelRatio(1);
+    r.setSize(size, size, false);
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.18;
+
+    const scene = new THREE.Scene();
+    const cam = new THREE.PerspectiveCamera(32, 1, 1, 500);
+    cam.position.set(0, 46, 86);
+    cam.lookAt(0, 39, 0);
+
+    scene.add(new THREE.AmbientLight(0xf8fafc, 0.95));
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.95));
+    const key = new THREE.DirectionalLight(0xffffff, 1.35);
+    key.position.set(45, 90, 90);
+    scene.add(key);
+    const rim = new THREE.DirectionalLight(hero.visualRig?.accentColor || 0x38bdf8, 0.9);
+    rim.position.set(-55, 50, -50);
+    scene.add(rim);
+
+    const mesh = createHeroMesh({ team: 'blue', heroId: hero.id }, hero, false);
+    const root = mesh?.root || mesh;
+    if (mesh?.heldSword) mesh.heldSword.visible = true;
+    if (root) {
+      root.rotation.y = -Math.PI / 2;
+      scene.add(root);
+    }
+
+    r.render(scene, cam);
+    const dataUrl = offCanvas.toDataURL('image/png');
+    r.dispose();
+    heroPortraitCache.set(hero.id, dataUrl);
+    return dataUrl;
+  } catch (err) {
+    console.warn('Không tạo được ảnh chân dung tướng:', hero.id, err);
+    heroPortraitCache.set(hero.id, '');
+    return '';
+  }
+}
+
+function renderSelectSkillSummary(hero) {
+  const box = document.getElementById('select-skill-summary');
+  if (!box) return;
+  if (!hero) {
+    box.innerHTML = '<div class="summary-empty">Bấm vào một tướng để xem tóm tắt bộ kỹ năng Q / E / R.</div>';
+    return;
+  }
+  const imgUrl = getHeroPortrait(hero);
+  const bodySpecs = [];
+  if (hero.heightCm) bodySpecs.push(`${(hero.heightCm / 100).toFixed(2)}m`);
+  if (hero.weightKg) bodySpecs.push(`${hero.weightKg}kg`);
+
+  const skillItems = ['Q', 'E', 'R'].map((k) => {
+    const sk = hero.skills?.[k];
+    if (!sk) return '';
+    const metaParts = [];
+    if (sk.cooldown != null) metaParts.push(`CD ${sk.cooldown}s`);
+    if (sk.manaCost != null) metaParts.push(`${sk.manaCost} MP`);
+    return `
+      <div class="summary-skill-item">
+        <div class="summary-skill-top">
+          <span class="summary-skill-key">${k}</span>
+          <span class="summary-skill-name">${escapeHtml(sk.name || 'Chưa cập nhật')}</span>
+          ${metaParts.length ? `<span class="summary-skill-meta">${escapeHtml(metaParts.join(' • '))}</span>` : ''}
+        </div>
+        <div class="summary-skill-desc">${escapeHtml(sk.description || 'Đang cập nhật mô tả kỹ năng.')}</div>
+      </div>
+    `;
+  }).join('');
+
+  box.innerHTML = `
+    <div class="select-panel-title">Tóm tắt bộ kỹ năng</div>
+    <div class="summary-hero-head">
+      ${imgUrl
+        ? `<img class="summary-portrait" src="${imgUrl}" alt="${escapeHtml(hero.name)}" />`
+        : `<div class="summary-portrait hero-portrait-fallback">${escapeHtml((hero.name || '?').charAt(0).toUpperCase())}</div>`
+      }
+      <div class="summary-hero-meta">
+        <h3>${escapeHtml(hero.name)}</h3>
+        ${hero.title ? `<div class="summary-hero-title">${escapeHtml(hero.title)}</div>` : ''}
+        <div class="summary-badges">
+          <span class="summary-badge">${escapeHtml(hero.role || 'Tướng')}</span>
+          ${bodySpecs.length ? `<span class="summary-badge">${escapeHtml(bodySpecs.join(' • '))}</span>` : ''}
+        </div>
+      </div>
+    </div>
+    <div class="summary-stats-row">
+      <div class="summary-stat"><span>HP</span><strong>${hero.baseHp ?? '-'}</strong></div>
+      <div class="summary-stat"><span>MP</span><strong>${hero.baseMana ?? '-'}</strong></div>
+      <div class="summary-stat"><span>Công</span><strong>${hero.baseDamage ?? '-'}</strong></div>
+      <div class="summary-stat"><span>Tầm</span><strong>${hero.attackRange ?? '-'}</strong></div>
+      <div class="summary-stat"><span>Tốc</span><strong>${hero.speed ?? '-'}</strong></div>
+    </div>
+    <div class="summary-skills-list">${skillItems}</div>
+  `;
 }
 
 // Gửi input 60Hz lên server
@@ -748,10 +964,24 @@ function renderLoop(now) {
   }
 }
 
+let lastHudHeroId = null;
+
 function updateHUD(snap) {
   const mins = String(Math.floor(snap.t / 60)).padStart(2, '0');
   const secs = String(Math.floor(snap.t % 60)).padStart(2, '0');
   document.getElementById('hud-time').textContent = `${mins}:${secs}`;
+
+  // Tổng mạng hạ gục 2 phe trên thanh tỉ số
+  let blueKills = 0;
+  let redKills = 0;
+  for (const h of snap.heroes) {
+    if (h.team === 'blue') blueKills += (h.kills || 0);
+    else if (h.team === 'red') redKills += (h.kills || 0);
+  }
+  const sbBlue = document.getElementById('hud-score-blue');
+  const sbRed = document.getElementById('hud-score-red');
+  if (sbBlue) sbBlue.textContent = blueKills;
+  if (sbRed) sbRed.textContent = redKills;
 
   const me = snap.heroes.find((h) => h.id === myId);
   if (me) {
@@ -761,15 +991,50 @@ function updateHUD(snap) {
     }
     document.getElementById('hud-level').textContent = me.level;
     document.getElementById('hud-kda').textContent = `${me.kills} / ${me.deaths} / ${me.assists}`;
-    document.getElementById('hud-hp-fill').style.width = `${(me.hp / me.maxHp) * 100}%`;
+    const hpPct = me.maxHp > 0 ? Math.max(0, Math.min(100, (me.hp / me.maxHp) * 100)) : 0;
+    document.getElementById('hud-hp-fill').style.width = `${hpPct}%`;
     document.getElementById('hud-hp-text').textContent = `${Math.ceil(me.hp)}/${Math.ceil(me.maxHp)}`;
-    document.getElementById('hud-mana-fill').style.width = `${(me.mana / me.maxMana) * 100}%`;
+    document.getElementById('hud-hp-bar')?.classList.toggle('low', hpPct > 0 && hpPct < 25);
+
+    const manaPct = me.maxMana > 0 ? Math.max(0, Math.min(100, (me.mana / me.maxMana) * 100)) : 0;
+    document.getElementById('hud-mana-fill').style.width = `${manaPct}%`;
     document.getElementById('hud-mana-text').textContent = `${Math.ceil(me.mana)}/${Math.ceil(me.maxMana)}`;
 
     const curBaseExp = config.expTable[me.level - 1] || 0;
     const nextExp = config.expTable[me.level] || curBaseExp + 1;
     const expPct = me.level >= 15 ? 100 : Math.min(100, ((me.exp - curBaseExp) / (nextExp - curBaseExp)) * 100);
     document.getElementById('hud-exp-fill').style.width = `${expPct}%`;
+
+    // Cập nhật ảnh chân dung, tên tướng & tên chiêu Q/E/R chỉ khi đổi tướng hoặc đổi phe
+    const hudHeroKey = `${me.heroId}:${me.team}`;
+    if (lastHudHeroId !== hudHeroKey) {
+      lastHudHeroId = hudHeroKey;
+      const hCfg = config.heroes?.[me.heroId];
+      const portraitEl = document.getElementById('hud-hero-portrait');
+      const fallbackEl = document.getElementById('hud-hero-portrait-fallback');
+      const wrapEl = document.getElementById('hud-portrait-wrap');
+      if (wrapEl) wrapEl.classList.toggle('red', me.team === 'red');
+      if (hCfg) {
+        const url = getHeroPortrait(hCfg);
+        if (url && portraitEl) {
+          portraitEl.src = url;
+          portraitEl.classList.remove('hidden');
+          fallbackEl?.classList.add('hidden');
+        } else if (fallbackEl) {
+          fallbackEl.textContent = (hCfg.name || '?').charAt(0).toUpperCase();
+          fallbackEl.classList.remove('hidden');
+          portraitEl?.classList.add('hidden');
+        }
+        const nameEl = document.getElementById('hud-hero-name');
+        const roleEl = document.getElementById('hud-hero-role');
+        if (nameEl) nameEl.textContent = hCfg.name || me.heroId;
+        if (roleEl) roleEl.textContent = hCfg.role || '5v5';
+        ['Q', 'E', 'R'].forEach((k) => {
+          const skNameEl = document.getElementById(`name-${k}`);
+          if (skNameEl) skNameEl.textContent = hCfg.skills?.[k]?.name || k;
+        });
+      }
+    }
 
     setCd('cd-Q', me.cdQ);
     setCd('cd-E', me.cdE);
@@ -791,7 +1056,11 @@ function updateHUD(snap) {
   if (input.showScoreboard) {
     const tbody = document.querySelector('#scoreboard-table tbody');
     tbody.innerHTML = snap.heroes
-      .map((h) => `<tr><td>${h.name}</td><td style="color:${h.team === 'blue' ? '#60a5fa' : '#f87171'}">${h.team.toUpperCase()}</td><td>${h.heroId}</td><td>${h.level}</td><td>${h.kills}/${h.deaths}/${h.assists}</td></tr>`)
+      .map((h) => {
+        const hName = config.heroes?.[h.heroId]?.name || h.heroId;
+        const isMe = h.id === myId;
+        return `<tr class="${isMe ? 'is-me' : ''}"><td>${escapeHtml(h.name)}${isMe ? ' (Bạn)' : ''}</td><td style="color:${h.team === 'blue' ? '#60a5fa' : '#f87171'};font-weight:700">${h.team === 'blue' ? 'XANH' : 'ĐỎ'}</td><td>${escapeHtml(hName)}</td><td>Lv.${h.level}</td><td>${h.kills} / ${h.deaths} / ${h.assists}</td></tr>`;
+      })
       .join('');
   }
 

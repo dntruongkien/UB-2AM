@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UB-2AM — MOBA 2D (5v5)</title>
+  <title>UB-2AM — MOBA 3D (5v5)</title>
   <link rel="stylesheet" href="/css/style.css" />
   <script type="importmap">
     {
@@ -15,36 +15,168 @@
   </script>
 </head>
 <body>
-  <!-- Màn hình Trang chủ -->
+  <!-- Màn hình Sảnh ngoài (Outer Lobby / Main Menu) -->
   <section id="screen-home" class="screen active">
-    <div class="ambient-glow ambient-1"></div>
-    <div class="ambient-glow ambient-2"></div>
-    <div class="card home-card">
-      <div class="badge">60Hz Server • 3D WebGL • 5v5</div>
-      <h1 class="brand-title">UB-2AM</h1>
-      <p class="subtitle">MOBA 3D đối kháng 1 đường • Tạo phòng tự do cùng bạn bè</p>
-      <div class="form-group">
-        <label for="player-name">Tên hiển thị của bạn</label>
-        <input id="player-name" type="text" maxlength="16" placeholder="Nhập tên (vd: Kien)" value="Kien" />
+    <div class="arena-bg" aria-hidden="true">
+      <div class="arena-grid"></div>
+      <div class="arena-vignette"></div>
+      <div class="ambient-glow ambient-1"></div>
+      <div class="ambient-glow ambient-2"></div>
+      <div class="ambient-glow ambient-3"></div>
+      <div class="arena-scanline"></div>
+      <div class="menu-particles">
+        <span></span><span></span><span></span><span></span><span></span>
+        <span></span><span></span><span></span><span></span><span></span>
+        <span></span><span></span>
       </div>
-      <div class="actions-row">
-        <button id="btn-create-room" class="btn primary glow-btn">Tạo phòng mới</button>
-      </div>
-      <div class="divider"><span>hoặc vào phòng bạn bè</span></div>
-      <div class="join-row">
-        <input id="room-code-input" type="text" maxlength="6" placeholder="Mã phòng (6 ký tự)" />
-        <button id="btn-join-room" class="btn secondary">Vào phòng</button>
-      </div>
-      <div class="quality-row">
-        <span class="quality-label">Cấu hình đồ họa</span>
-        <div class="quality-switcher" role="group" aria-label="Chọn cấu hình đồ họa">
-          <button type="button" class="quality-btn" data-quality="low">Thấp</button>
-          <button type="button" class="quality-btn" data-quality="medium">Vừa</button>
-          <button type="button" class="quality-btn active" data-quality="high">Cao</button>
+    </div>
+
+    <!-- Top Navigation Bar -->
+    <header class="menu-topbar">
+      <div class="topbar-brand">
+        <img src="/images/logo.jpg" alt="Logo" class="topbar-logo" />
+        <div class="topbar-brand-text">
+          <span class="topbar-name">UB-2AM</span>
+          <span class="topbar-status"><i class="live-dot"></i>60Hz Live Server</span>
         </div>
       </div>
-      <p id="home-error" class="error-text"></p>
+
+      <div class="topbar-controls">
+        <div class="topbar-player-chip" id="home-player-chip" title="Bấm để đổi tên hiển thị">
+          <span class="topbar-avatar" id="topbar-avatar">K</span>
+          <span id="home-player-badge">Kien</span>
+        </div>
+        <div class="quality-switcher compact" role="group" aria-label="Chọn cấu hình đồ họa">
+          <button type="button" class="quality-btn" data-quality="low" title="Tắt bóng đổ, ưu tiên FPS">Thấp</button>
+          <button type="button" class="quality-btn" data-quality="medium" title="Cân bằng đồ họa và FPS">Vừa</button>
+          <button type="button" class="quality-btn active" data-quality="high" title="Bóng đổ sắc nét, đầy đủ hiệu ứng">Cao</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- View 1: Sảnh ngoài cùng (Logo + Play + Character) -->
+    <div id="home-view-main" class="home-stage active">
+      <div class="hero-showcase">
+        <div class="logo-emblem-wrap">
+          <div class="emblem-halo"></div>
+          <div class="emblem-ring ring-outer"></div>
+          <div class="emblem-ring ring-inner"></div>
+          <div class="emblem-core">
+            <img src="/images/logo.jpg" alt="UB-2AM 1966 Logo" class="home-logo-img" />
+          </div>
+          <div class="emblem-est">EST. 1966</div>
+        </div>
+
+        <div class="hero-brand-copy">
+          <div class="hero-kicker">
+            <span class="kicker-line"></span>
+            <span>ARENA 3D • 1 LANE • 5v5</span>
+            <span class="kicker-line"></span>
+          </div>
+          <h1 class="brand-title hero-display">UB-2AM</h1>
+          <p class="hero-tagline">Đấu trường đối kháng tốc độ cao cùng bạn bè — Không Bot AI, kỹ năng định đoạt trận đấu.</p>
+        </div>
+      </div>
+
+      <nav class="main-menu-actions" aria-label="Menu chính">
+        <button id="btn-menu-play" type="button" class="menu-cta play-cta">
+          <span class="cta-bg-sheen"></span>
+          <span class="cta-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="28" height="28">
+              <path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14z"/>
+            </svg>
+          </span>
+          <span class="cta-text">
+            <strong>PLAY</strong>
+            <small>Tạo phòng hoặc nhập mã tham gia</small>
+          </span>
+          <span class="cta-arrow" aria-hidden="true">›</span>
+        </button>
+
+        <button id="btn-menu-character" type="button" class="menu-cta char-cta">
+          <span class="cta-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="26" height="26">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+              <circle cx="9" cy="7" r="4"/>
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+          </span>
+          <span class="cta-text">
+            <strong>CHARACTER</strong>
+            <small>Xem tướng 3D, chỉ số &amp; bộ chiêu Q/E/R</small>
+          </span>
+          <span class="cta-arrow" aria-hidden="true">›</span>
+        </button>
+      </nav>
     </div>
+
+    <!-- View 2: Menu PLAY (Tạo phòng / Nhập mã vào phòng) -->
+    <div id="home-view-play" class="play-stage">
+      <div class="card play-hub-card">
+        <div class="play-hub-header">
+          <button id="btn-play-back" type="button" class="btn-back-menu">
+            <span aria-hidden="true">←</span> Quay lại sảnh
+          </button>
+          <div class="play-hub-title">
+            <span class="room-tag">CHẾ ĐỘ ĐỐI KHÁNG 5v5</span>
+            <h2>Chọn phòng chiến đấu</h2>
+          </div>
+        </div>
+
+        <div class="play-profile-bar">
+          <div class="profile-avatar-lg" id="play-avatar-letter">K</div>
+          <div class="profile-input-wrap">
+            <label for="player-name">Tên hiển thị của bạn</label>
+            <input id="player-name" type="text" maxlength="16" placeholder="Nhập tên (vd: Kien)" value="Kien" />
+          </div>
+        </div>
+
+        <div class="play-options-grid">
+          <div class="play-option-card create-card">
+            <div class="option-icon create" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="24" height="24">
+                <line x1="12" y1="5" x2="12" y2="19"/>
+                <line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+            </div>
+            <h3>Tạo phòng mới</h3>
+            <p>Khởi tạo sảnh riêng tư tối đa 10 người chơi (5v5) và gửi link mời cho bạn bè.</p>
+            <button id="btn-create-room" class="btn primary glow-btn option-btn">Tạo phòng mới</button>
+          </div>
+
+          <div class="play-option-card join-card">
+            <div class="option-icon join" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="24" height="24">
+                <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+                <polyline points="10 17 15 12 10 7"/>
+                <line x1="15" y1="12" x2="3" y2="12"/>
+              </svg>
+            </div>
+            <h3>Nhập mã vào phòng</h3>
+            <p>Có mã phòng 6 ký tự từ bạn bè? Nhập ngay bên dưới để tham gia sảnh.</p>
+            <div class="join-row">
+              <input id="room-code-input" type="text" maxlength="6" placeholder="VD: AB12CD" autocomplete="off" />
+              <button id="btn-join-room" class="btn secondary option-join-btn">Vào phòng</button>
+            </div>
+          </div>
+        </div>
+
+        <p id="home-error" class="error-text"></p>
+      </div>
+    </div>
+
+    <!-- Bottom Controls Hint Strip -->
+    <footer class="menu-footer">
+      <div class="footer-hints">
+        <span><kbd>WASD</kbd> Di chuyển</span>
+        <span><kbd>Chuột trái</kbd> Đánh thường</span>
+        <span><kbd>Q</kbd><kbd>E</kbd><kbd>R</kbd> Kỹ năng</span>
+        <span><kbd>Space</kbd> Tốc biến</span>
+        <span><kbd>Tab</kbd> Bảng điểm</span>
+      </div>
+      <div class="footer-version">UB-2AM • 3D WebGL Arena</div>
+    </footer>
   </section>
 
   <!-- Màn hình Sảnh chờ (Lobby) -->
@@ -124,19 +256,51 @@
 
   <!-- Màn hình Chọn tướng -->
   <section id="screen-select" class="screen">
-    <div class="card select-card">
-      <div class="lobby-header">
+    <div class="ambient-glow ambient-1"></div>
+    <div class="ambient-glow ambient-2"></div>
+    <div class="card select-shell">
+      <div class="select-topbar">
         <div>
-          <h2>Chọn Tướng — Phòng <span id="select-code" class="code-pill">------</span></h2>
-          <p class="muted">Điều khiển: <b>WASD</b> di chuyển • <b>Chuột trái</b> bắn/đánh • <b>Q / E / R</b> kỹ năng • <b>Space</b> Tốc biến</p>
+          <div class="lobby-meta-row">
+            <span class="room-tag">CHỌN TƯỚNG</span>
+            <span class="select-code-wrap">Phòng <span id="select-code" class="code-pill code-sm">------</span></span>
+          </div>
+          <p class="muted select-controls-hint"><b>WASD</b> di chuyển • <b>Chuột trái</b> bắn/đánh • <b>Q / E / R</b> kỹ năng • <b>Space</b> Tốc biến</p>
         </div>
         <div class="lobby-actions">
           <button id="btn-ready" class="btn secondary">Sẵn sàng</button>
-          <button id="btn-start-match" class="btn primary hidden">Bắt đầu trận</button>
+          <button id="btn-start-match" class="btn primary glow-btn hidden">Bắt đầu trận</button>
         </div>
       </div>
-      <div id="hero-grid" class="hero-grid"></div>
-      <div id="select-players" class="select-players"></div>
+
+      <div class="select-stage">
+        <!-- Cột trái: Đội 1 (Đội Xanh) -->
+        <aside class="select-team-col blue">
+          <div class="select-team-header">
+            <span class="team-label"><span class="team-dot blue"></span>ĐỘI 1 • XANH</span>
+            <span class="team-count-chip" id="select-blue-count">0/5</span>
+          </div>
+          <ul id="select-team-blue" class="select-team-list"></ul>
+        </aside>
+
+        <!-- Ở giữa: Bảng chọn tướng + Tóm tắt bộ kỹ năng bên phải -->
+        <div class="select-center-panel">
+          <div class="select-picker-col">
+            <div class="select-panel-title">Bảng chọn tướng</div>
+            <div id="hero-grid" class="hero-grid"></div>
+          </div>
+          <div id="select-skill-summary" class="select-skill-summary"></div>
+        </div>
+
+        <!-- Cột phải: Đội 2 (Đội Đỏ) -->
+        <aside class="select-team-col red">
+          <div class="select-team-header">
+            <span class="team-count-chip" id="select-red-count">0/5</span>
+            <span class="team-label">ĐỘI 2 • ĐỎ<span class="team-dot red"></span></span>
+          </div>
+          <ul id="select-team-red" class="select-team-list"></ul>
+        </aside>
+      </div>
     </div>
   </section>
 
@@ -145,40 +309,94 @@
     <canvas id="game-canvas"></canvas>
     <canvas id="hud-canvas"></canvas>
 
-    <!-- Top Right Stats -->
+    <!-- Top Center Match Score & Clock -->
+    <div id="hud-match-bar" class="hud-match-bar" aria-label="Tỉ số trận đấu">
+      <div class="match-side blue">
+        <span class="match-dot blue"></span>
+        <span class="match-label">XANH</span>
+        <strong id="hud-score-blue">0</strong>
+      </div>
+      <div class="match-clock">
+        <span id="hud-time">00:00</span>
+      </div>
+      <div class="match-side red">
+        <strong id="hud-score-red">0</strong>
+        <span class="match-label">ĐỎ</span>
+        <span class="match-dot red"></span>
+      </div>
+    </div>
+
+    <!-- Top Right Telemetry -->
     <div id="hud-top">
-      <span id="hud-time">00:00</span>
-      <span id="hud-kda">0 / 0 / 0</span>
+      <div class="hud-stat-chip kda">
+        <span class="chip-label">KDA</span>
+        <span id="hud-kda">0 / 0 / 0</span>
+      </div>
+      <div class="hud-divider"></div>
       <span id="hud-fps">0 FPS</span>
       <button id="btn-mute" class="btn-icon" title="Bật/Tắt âm thanh">🔊</button>
       <button id="btn-leave-match" class="btn-icon btn-leave" title="Thoát trận (Esc)">🚪</button>
     </div>
 
-    <!-- Bottom Center Skills & Bars -->
+    <!-- Bottom Center Command Console -->
     <div id="hud-bottom">
-      <div class="hero-lv-badge">Lv.<span id="hud-level">1</span></div>
-      <div class="bars-wrap">
-        <div class="bar hp-bar"><div id="hud-hp-fill" class="fill"></div><span id="hud-hp-text">0/0</span></div>
-        <div class="bar mana-bar"><div id="hud-mana-fill" class="fill"></div><span id="hud-mana-text">0/0</span></div>
-        <div class="bar exp-bar"><div id="hud-exp-fill" class="fill"></div></div>
+      <div class="hud-portrait-wrap" id="hud-portrait-wrap">
+        <img id="hud-hero-portrait" class="hud-hero-portrait hidden" alt="Tướng" />
+        <div id="hud-hero-portrait-fallback" class="hud-portrait-fallback">?</div>
+        <div class="hero-lv-badge"><span id="hud-level">1</span></div>
       </div>
-      <div class="skills-wrap">
-        <div class="skill-slot locked" data-key="Q">
-          <button class="skill-up hidden" id="up-Q" data-up="Q" title="Nâng chiêu Q (Ctrl+Q / 1)">+</button>
-          <span class="key">Q</span><span class="cd" id="cd-Q"></span>
-          <div class="skill-pips" id="pips-Q"></div>
+
+      <div class="hud-center-col">
+        <div class="hud-skills-row">
+          <div class="skills-wrap">
+            <div class="skill-slot locked" data-key="Q">
+              <button class="skill-up hidden" id="up-Q" data-up="Q" title="Nâng chiêu Q (Ctrl+Q / 1)">+</button>
+              <span class="key-badge">Q</span>
+              <span class="skill-title" id="name-Q">Q</span>
+              <span class="cd" id="cd-Q"></span>
+              <div class="skill-pips" id="pips-Q"></div>
+            </div>
+            <div class="skill-slot locked" data-key="E">
+              <button class="skill-up hidden" id="up-E" data-up="E" title="Nâng chiêu E (Ctrl+E / 2)">+</button>
+              <span class="key-badge">E</span>
+              <span class="skill-title" id="name-E">E</span>
+              <span class="cd" id="cd-E"></span>
+              <div class="skill-pips" id="pips-E"></div>
+            </div>
+            <div class="skill-slot ult locked" data-key="R">
+              <button class="skill-up hidden" id="up-R" data-up="R" title="Nâng chiêu R (Ctrl+R / 3)">+</button>
+              <span class="key-badge ult">R</span>
+              <span class="skill-title" id="name-R">R</span>
+              <span class="cd" id="cd-R"></span>
+              <div class="skill-pips" id="pips-R"></div>
+            </div>
+            <div class="skill-slot flash" data-key="Space" title="Tốc biến (Space)">
+              <span class="key-badge flash">SPC</span>
+              <span class="skill-icon">⚡</span>
+              <span class="cd" id="cd-Flash"></span>
+            </div>
+          </div>
         </div>
-        <div class="skill-slot locked" data-key="E">
-          <button class="skill-up hidden" id="up-E" data-up="E" title="Nâng chiêu E (Ctrl+E / 2)">+</button>
-          <span class="key">E</span><span class="cd" id="cd-E"></span>
-          <div class="skill-pips" id="pips-E"></div>
+
+        <div class="bars-wrap">
+          <div class="bar hp-bar" id="hud-hp-bar">
+            <div id="hud-hp-fill" class="fill"></div>
+            <span id="hud-hp-text">0/0</span>
+          </div>
+          <div class="bar mana-bar">
+            <div id="hud-mana-fill" class="fill"></div>
+            <span id="hud-mana-text">0/0</span>
+          </div>
+          <div class="bar exp-bar" title="Kinh nghiệm (EXP)">
+            <div id="hud-exp-fill" class="fill"></div>
+          </div>
         </div>
-        <div class="skill-slot locked" data-key="R">
-          <button class="skill-up hidden" id="up-R" data-up="R" title="Nâng chiêu R (Ctrl+R / 3)">+</button>
-          <span class="key">R</span><span class="cd" id="cd-R"></span>
-          <div class="skill-pips" id="pips-R"></div>
-        </div>
-        <div class="skill-slot flash" data-key="Space"><span class="key">⚡</span><span class="cd" id="cd-Flash"></span></div>
+      </div>
+
+      <div class="hud-hero-meta">
+        <div id="hud-hero-name" class="hud-hero-name">—</div>
+        <div id="hud-hero-role" class="hud-hero-role">5v5</div>
+        <div class="hud-hint-tag"><kbd>Tab</kbd> Bảng điểm</div>
       </div>
     </div>
 
@@ -187,7 +405,10 @@
 
     <!-- Tab Scoreboard -->
     <div id="scoreboard" class="hidden">
-      <h3>Bảng Chỉ Số Trận Đấu (Tab)</h3>
+      <div class="scoreboard-head">
+        <h3>Bảng Chỉ Số Trận Đấu</h3>
+        <span class="scoreboard-hint">Giữ phím <kbd>Tab</kbd></span>
+      </div>
       <table id="scoreboard-table">
         <thead><tr><th>Người chơi</th><th>Phe</th><th>Tướng</th><th>Cấp</th><th>K / D / A</th></tr></thead>
         <tbody></tbody>
@@ -209,9 +430,11 @@
     <!-- Victory / Defeat Overlay -->
     <div id="end-overlay" class="hidden">
       <div class="card end-card">
+        <div class="end-badge">KẾT THÚC TRẬN ĐẤU</div>
         <h1 id="end-title">CHIẾN THẮNG!</h1>
         <p id="end-subtitle"></p>
-        <button id="btn-back-lobby" class="btn primary hidden">Quay lại phòng</button>
+        <button id="btn-back-lobby" class="btn primary glow-btn hidden">Quay lại phòng</button>
+        <button id="btn-end-leave" class="btn secondary">Rời phòng</button>
       </div>
     </div>
   </section>
