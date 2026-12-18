@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { createHeroMesh } from './animator.js';
+import { createHeroMesh, updateHeroMesh } from './animator.js';
+import { polishHeroMesh, updateHeroPolish } from './heroPolish.js';
 import { InputHandler } from './input.js';
 import { GameRenderer } from './renderer.js';
 import { SoundFX } from './audio.js';
@@ -398,8 +399,7 @@ function startRosterPreview(hero) {
   scene.add(disc);
 
   const holder = new THREE.Group();
-  const fakeHero = { team: 'blue', heroId: hero.id };
-  const mesh = createHeroMesh(fakeHero, hero, false);
+  const mesh = buildMenuHeroMesh(hero);
   const heroRoot = mesh?.root || mesh;
   if (mesh?.heldSword) {
     mesh.heldSword.visible = true;
@@ -782,6 +782,27 @@ function handleRoomState(room) {
 let selectedPreviewHeroId = null;
 const heroPortraitCache = new Map();
 
+// Model tướng cho menu (ảnh chân dung + xem 3D): dựng giống hệt trong trận
+// (vóc dáng, bo tròn khối, vật liệu gộp) rồi đặt về tư thế đứng yên.
+function buildMenuHeroMesh(hero) {
+  const fake = {
+    id: `menu_${hero.id}`, heroId: hero.id, team: 'blue', x: 0, y: 0,
+    aimAngle: 0, anim: 'idle', alive: true, level: 1, combo: 0,
+    hp: hero.baseHp || 1, maxHp: hero.baseHp || 1,
+  };
+  const root = createHeroMesh(fake, hero, false);
+  if (!root) return root;
+  try {
+    polishHeroMesh(root, fake, hero, false);
+    updateHeroMesh(root, fake, 0);
+    updateHeroPolish(root, fake, 0, 0);
+    root.position.set(0, 0, 0);
+  } catch (err) {
+    console.warn('Không áp được tạo hình trong trận cho model menu:', hero.id, err);
+  }
+  return root;
+}
+
 function getHeroPortrait(hero) {
   if (!hero?.id) return '';
   if (heroPortraitCache.has(hero.id)) return heroPortraitCache.get(hero.id);
@@ -811,7 +832,7 @@ function getHeroPortrait(hero) {
     rim.position.set(-55, 50, -50);
     scene.add(rim);
 
-    const mesh = createHeroMesh({ team: 'blue', heroId: hero.id }, hero, false);
+    const mesh = buildMenuHeroMesh(hero);
     const root = mesh?.root || mesh;
     if (mesh?.heldSword) mesh.heldSword.visible = true;
     if (root) {
@@ -848,7 +869,8 @@ function renderSelectSkillSummary(hero) {
     if (!sk) return '';
     const metaParts = [];
     if (sk.cooldown != null) metaParts.push(`CD ${sk.cooldown}s`);
-    if (sk.manaCost != null) metaParts.push(`${sk.manaCost} MP`);
+    const mana = sk.mana ?? sk.manaCost;
+    if (mana != null) metaParts.push(`${mana} MP`);
     return `
       <div class="summary-skill-item">
         <div class="summary-skill-top">
@@ -856,7 +878,7 @@ function renderSelectSkillSummary(hero) {
           <span class="summary-skill-name">${escapeHtml(sk.name || 'Chưa cập nhật')}</span>
           ${metaParts.length ? `<span class="summary-skill-meta">${escapeHtml(metaParts.join(' • '))}</span>` : ''}
         </div>
-        <div class="summary-skill-desc">${escapeHtml(sk.description || 'Đang cập nhật mô tả kỹ năng.')}</div>
+        <div class="summary-skill-desc">${escapeHtml(sk.desc || sk.description || 'Đang cập nhật mô tả kỹ năng.')}</div>
       </div>
     `;
   }).join('');
