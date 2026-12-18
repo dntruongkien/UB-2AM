@@ -23,8 +23,11 @@ clients = {}  # player_id -> web.WebSocketResponse
 
 
 async def send_json(ws: web.WebSocketResponse, payload: dict):
-    if not ws.closed:
-        await ws.send_str(json.dumps(payload, separators=(",", ":")))
+    try:
+        if not ws.closed:
+            await ws.send_str(json.dumps(payload, separators=(",", ":")))
+    except Exception:
+        pass
 
 
 async def broadcast_room(room):
@@ -81,7 +84,7 @@ async def ws_handler(request: web.Request):
                         p.ready = False
                     await broadcast_room(room)
             elif mtype == "select_hero":
-                room = room_manager.set_hero(player_id, data.get("heroId", "kai"))
+                room = room_manager.set_hero(player_id, data.get("heroId", "kien"))
                 if room:
                     await broadcast_room(room)
             elif mtype == "set_ready":
@@ -110,6 +113,10 @@ async def ws_handler(request: web.Request):
                 room = room_manager.get_room_by_player(player_id)
                 if room and room.state == "playing" and room.engine:
                     room.engine.set_input(player_id, data.get("input", {}))
+            elif mtype == "upgrade_skill":
+                room = room_manager.get_room_by_player(player_id)
+                if room and room.state == "playing" and room.engine:
+                    room.engine.upgrade_skill(player_id, str(data.get("key", "")).upper())
             elif mtype == "chat":
                 room = room_manager.get_room_by_player(player_id)
                 if room and player_id in room.players:
@@ -150,15 +157,18 @@ async def game_loop():
             next_tick = time.perf_counter() + dt
 
         for room in list(room_manager.rooms.values()):
-            if room.state == "playing" and room.engine:
-                room.engine.step(dt)
-                snap_blue = room.engine.get_snapshot_for_team("blue")
-                snap_red = room.engine.get_snapshot_for_team("red")
-                for pid, slot in list(room.players.items()):
-                    ws = clients.get(pid)
-                    if ws and not ws.closed:
-                        snap = snap_blue if slot.team == "blue" else snap_red
-                        await send_json(ws, {"type": "state", "state": snap})
+            try:
+                if room.state == "playing" and room.engine:
+                    room.engine.step(dt)
+                    snap_blue = room.engine.get_snapshot_for_team("blue")
+                    snap_red = room.engine.get_snapshot_for_team("red")
+                    for pid, slot in list(room.players.items()):
+                        ws = clients.get(pid)
+                        if ws and not ws.closed:
+                            snap = snap_blue if slot.team == "blue" else snap_red
+                            await send_json(ws, {"type": "state", "state": snap})
+            except Exception as exc:
+                print(f"[game_loop error] {exc}", flush=True)
 
 
 async def on_startup(app: web.Application):

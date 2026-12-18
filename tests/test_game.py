@@ -47,8 +47,8 @@ class TestRoomManager(unittest.TestCase):
 class TestGameEngine(unittest.TestCase):
     def _make_engine(self):
         players = [
-            {"id": "p1", "name": "Blue1", "team": "blue", "hero_id": "kai"},
-            {"id": "p2", "name": "Red1", "team": "red", "hero_id": "lyra"},
+            {"id": "p1", "name": "Blue1", "team": "blue", "hero_id": "kien"},
+            {"id": "p2", "name": "Red1", "team": "red", "hero_id": "bach"},
         ]
         return GameEngine(players)
 
@@ -82,7 +82,7 @@ class TestGameEngine(unittest.TestCase):
         engine.damage_structure("red_t2", 500)
         self.assertEqual(red_t2["hp"], hp_before - 500)
 
-        # Không thể đánh red_nexus khi red_t2 còn sống
+        # Không thể đánh red_nexus khi red_inhib / red_nt1 / red_nt2 còn sống
         red_nexus = engine.structures["red_nexus"]
         nexus_hp = red_nexus["hp"]
         engine.damage_structure("red_nexus", 500)
@@ -118,11 +118,136 @@ class TestGameEngine(unittest.TestCase):
         self.assertGreaterEqual(p1["level"], 2)
         self.assertGreater(p1["maxHp"], base_max_hp)
 
-        # Phá red_t1, red_t2, rồi red_nexus -> blue thắng
-        engine.structures["red_t1"]["hp"] = 0
-        engine.structures["red_t2"]["hp"] = 0
+        # Phá toàn bộ lớp công trình ngoài -> mới phá được red_nexus -> blue thắng
+        for sid in ("red_t1", "red_t2", "red_inhib", "red_nt1", "red_nt2"):
+            engine.structures[sid]["hp"] = 0
         engine.damage_structure("red_nexus", 99999)
         self.assertEqual(engine.winner, "blue")
+
+    def test_kien_skills_shunshin_chidori_susanoo_and_amaterasu(self):
+        engine = GameEngine([
+            {"id": "k1", "name": "Kien", "team": "blue", "hero_id": "kien"},
+            {"id": "e1", "name": "Enemy", "team": "red", "hero_id": "dat_trinh"},
+        ])
+        k1 = engine.heroes["k1"]
+        e1 = engine.heroes["e1"]
+        k1["x"], k1["y"] = 1800.0, 1400.0
+        e1["x"], e1["y"] = 1880.0, 1400.0
+
+        # Chiêu bắt đầu ở cấp 0 (chưa mở khóa), R cần cấp 4 mới nâng được như Liên Quân
+        self.assertEqual(k1["skillPoints"], 1)
+        self.assertFalse(engine.upgrade_skill("k1", "R"))
+        self.assertTrue(engine.upgrade_skill("k1", "Q"))
+        engine.grant_exp("k1", 600)
+        self.assertGreaterEqual(k1["level"], 4)
+        self.assertTrue(engine.upgrade_skill("k1", "E"))
+        self.assertTrue(engine.upgrade_skill("k1", "R"))
+
+        # 1. Q (Thuấn Di Thuật): chặn đòn đánh thường -> ẩn thân, giảm 75% CD Chidori, tái kích hoạt choáng
+        k1["cdE"] = 4.0
+        engine.set_input("k1", {"skillQ": True, "aimAngle": 0.0})
+        engine.step(1.0 / 60.0)
+        self.assertGreater(k1["dodgeUntil"], engine.time)
+
+        hp_before = k1["hp"]
+        engine._apply_damage_to_hero(k1, 60.0, attacker_id="e1", is_basic=True)
+        self.assertEqual(k1["hp"], hp_before)
+        self.assertGreater(k1["stealthUntil"], engine.time)
+        self.assertLessEqual(k1["cdE"], 1.1)
+        self.assertEqual(k1["counterTarget"], "e1")
+
+        # Tái kích hoạt Q -> hủy ẩn thân, dịch chuyển, gây sát thương & choáng
+        engine.set_input("k1", {"skillQ": True, "aimAngle": 0.0})
+        engine.step(1.0 / 60.0)
+        self.assertLessEqual(k1["stealthUntil"], engine.time)
+        self.assertGreater(e1["stunUntil"], engine.time)
+        self.assertGreater(e1["amaterasuUntil"], engine.time)
+
+        # 2. R (Susanoo) -> E (Chidori) -> gây choáng nhờ dấu ấn Susanoo & hồi máu
+        e1["stunUntil"] = 0.0
+        k1["cdE"] = 0.0
+        k1["hp"] = 300.0
+        k1["mana"] = 250.0
+        engine.set_input("k1", {"skillR": True, "aimAngle": 0.0})
+        engine.step(1.0 / 60.0)
+        self.assertGreater(k1["susanooUntil"], engine.time)
+        self.assertTrue(k1["indraReady"])
+        self.assertGreater(e1["susanooMarkUntil"], engine.time)
+
+        k1["x"], k1["y"] = 1750.0, 1400.0
+        e1["x"], e1["y"] = 1860.0, 1400.0
+        engine.set_input("k1", {"skillE": True, "aimAngle": 0.0})
+        engine.step(1.0 / 60.0)
+        self.assertGreater(k1["chidoriChargeUntil"], engine.time)
+        self.assertEqual(k1["hp"], 300.0)
+        engine.set_input("k1", {"aimAngle": 0.0})
+        for _ in range(32):
+            engine.step(1.0 / 60.0)
+        self.assertGreater(k1["hp"], 300.0)
+        self.assertGreater(e1["stunUntil"], engine.time)
+
+        # 3. Tái kích hoạt R -> Mũi Tên Indra (chờ 1s rơi xuống mới gây sát thương)
+        e1_hp_before = e1["hp"]
+        engine.set_input("k1", {"skillR": True, "aimAngle": 0.0, "aimX": e1["x"], "aimY": e1["y"]})
+        engine.step(1.0 / 60.0)
+        self.assertFalse(k1["indraReady"])
+        self.assertGreater(k1["cdR"], 0.0)
+        self.assertEqual(e1["hp"], e1_hp_before)
+        engine.set_input("k1", {})
+        for _ in range(60):
+            engine.step(1.0 / 60.0)
+        self.assertLess(e1["hp"], e1_hp_before)
+
+    def test_the_anh_sh_ride_and_bearhug_throw(self):
+        engine = GameEngine([
+            {"id": "t1", "name": "The Anh", "team": "blue", "hero_id": "the_anh"},
+            {"id": "e1", "name": "Enemy", "team": "red", "hero_id": "dat_trinh"},
+        ])
+        t1, e1 = engine.heroes["t1"], engine.heroes["e1"]
+        t1["level"] = 4
+        t1["skillPoints"] = 2
+        self.assertFalse(engine.upgrade_skill("t1", "Q"))
+        self.assertTrue(engine.upgrade_skill("t1", "E"))
+        self.assertTrue(engine.upgrade_skill("t1", "R"))
+
+        # 1. Chiêu E: lái SH 2022 tăng tốc trong 3s, va vào địch -> xoay đáp đất, choáng 0.3s
+        t1["x"], t1["y"] = 1700.0, 1400.0
+        e1["x"], e1["y"] = 1900.0, 1400.0
+        engine.set_input("t1", {"skillE": True, "aimAngle": 0.0})
+        engine.step(1.0 / 60.0)
+        self.assertGreater(t1["shRideUntil"], engine.time)
+        self.assertGreater(t1["speedBoostUntil"], engine.time)
+        hp_before = t1["hp"]
+        engine._apply_damage_to_hero(t1, 100.0)
+        self.assertAlmostEqual(hp_before - t1["hp"], 70.0, places=1)
+
+        # Va chạm địch -> tắt SH, bật xoay 1 vòng, làm choáng 0.3s
+        t1["x"], t1["y"] = 1860.0, 1400.0
+        engine.set_input("t1", {"aimAngle": 0.0})
+        engine.step(1.0 / 60.0)
+        self.assertEqual(t1["shRideUntil"], 0.0)
+        self.assertGreater(t1["shSpinUntil"], engine.time)
+        self.assertGreater(e1["stunUntil"], engine.time)
+
+        # 2. Chiêu R: tụ lực 1s, ôm hết địch trong vòng tròn ném bay 0.5s về vị trí con trỏ
+        e1["stunUntil"] = 0.0
+        t1["x"], t1["y"] = 1700.0, 1400.0
+        e1["x"], e1["y"] = 1780.0, 1400.0
+        e1_x_before = e1["x"]
+        engine.set_input("t1", {"skillR": True, "aimAngle": 0.0, "aimX": 2240.0, "aimY": 1400.0})
+        engine.step(1.0 / 60.0)
+        self.assertGreater(t1["rChargeUntil"], engine.time)
+        self.assertEqual(e1["x"], e1_x_before)
+        engine.set_input("t1", {"aimAngle": 0.0, "aimX": 2240.0, "aimY": 1400.0})
+        for _ in range(62):
+            engine.step(1.0 / 60.0)
+        # Bắt đầu bay 0.7s tới con trỏ (chưa chạm đất ngay)
+        self.assertGreater(e1["knockbackUntil"], engine.time)
+        self.assertLess(e1["x"], 2240.0)
+        for _ in range(44):
+            engine.step(1.0 / 60.0)
+        self.assertAlmostEqual(e1["x"], 2240.0, delta=2.0)
+        self.assertGreater(e1["stunUntil"], engine.time)
 
 
 if __name__ == "__main__":

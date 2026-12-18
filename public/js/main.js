@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+import { createHeroMesh } from './animator.js';
 import { InputHandler } from './input.js';
 import { GameRenderer } from './renderer.js';
 import { SoundFX } from './audio.js';
@@ -30,11 +32,30 @@ const sound = new SoundFX();
 const input = new InputHandler(canvas);
 let renderer = null;
 
+function applyQuality(level) {
+  const q = (level === 'low' || level === 'medium' || level === 'high') ? level : 'high';
+  try { localStorage.setItem('ub2am_quality', q); } catch (_) {}
+  document.querySelectorAll('.quality-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.quality === q);
+  });
+  if (renderer) renderer.setQuality(q);
+}
+
 async function init() {
   const res = await fetch('/shared/game_config.json');
   config = await res.json();
   renderer = new GameRenderer(canvas, config);
-  renderer.resize();
+  let savedQuality = 'high';
+  try { savedQuality = localStorage.getItem('ub2am_quality') || 'high'; } catch (_) {}
+  applyQuality(savedQuality);
+  input.onZoom = (d) => renderer.adjustZoom(d);
+  input.onUpgradeSkill = (key) => send({ type: 'upgrade_skill', key });
+  document.querySelectorAll('.skill-up').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      send({ type: 'upgrade_skill', key: btn.dataset.up });
+    });
+  });
   window.addEventListener('resize', () => renderer.resize());
 
   const params = new URLSearchParams(window.location.search);
@@ -95,6 +116,23 @@ function bindUI() {
     btn.textContent = 'Đã copy link!';
     setTimeout(() => (btn.textContent = 'Copy link mời'), 1500);
   };
+  const lobbyCodeEl = document.getElementById('lobby-code');
+  if (lobbyCodeEl) {
+    lobbyCodeEl.onclick = () => {
+      if (!currentRoom) return;
+      navigator.clipboard.writeText(currentRoom.code).catch(() => {});
+      const prev = currentRoom.code;
+      lobbyCodeEl.textContent = 'ĐÃ COPY';
+      setTimeout(() => {
+        if (currentRoom && currentRoom.code === prev) lobbyCodeEl.textContent = prev;
+      }, 900);
+    };
+  }
+  document.querySelectorAll('.quality-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyQuality(btn.dataset.quality);
+    });
+  });
   document.getElementById('btn-join-blue').onclick = () => send({ type: 'switch_team', team: 'blue' });
   document.getElementById('btn-join-red').onclick = () => send({ type: 'switch_team', team: 'red' });
   document.getElementById('btn-goto-select').onclick = () => send({ type: 'goto_select' });
@@ -121,6 +159,300 @@ function bindUI() {
     const muted = sound.toggleMute();
     document.getElementById('btn-mute').textContent = muted ? '🔇' : '🔊';
   };
+
+  const rosterModal = document.getElementById('roster-modal');
+  const openRosterBtn = document.getElementById('btn-open-roster');
+  const closeRosterBtn = document.getElementById('btn-close-roster');
+  const closeRoster = () => {
+    rosterModal?.classList.add('hidden');
+    stopRosterPreview();
+  };
+  if (openRosterBtn && rosterModal) {
+    openRosterBtn.onclick = () => {
+      const me = currentRoom?.players.find((p) => p.id === myId);
+      rosterModal.classList.remove('hidden');
+      renderRosterModal(me?.heroId);
+    };
+  }
+  if (closeRosterBtn && rosterModal) {
+    closeRosterBtn.onclick = closeRoster;
+  }
+  if (rosterModal) {
+    rosterModal.addEventListener('click', (e) => {
+      if (e.target === rosterModal) closeRoster();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && rosterModal && !rosterModal.classList.contains('hidden')) {
+      closeRoster();
+    }
+  });
+}
+
+let rosterPreview = null;
+
+function stopRosterPreview() {
+  if (!rosterPreview) return;
+  cancelAnimationFrame(rosterPreview.rafId);
+  rosterPreview.renderer.dispose();
+  rosterPreview = null;
+}
+
+function startRosterPreview(hero) {
+  stopRosterPreview();
+  const canvasEl = document.getElementById('roster-preview-canvas');
+  const boxEl = canvasEl?.parentElement;
+  if (!canvasEl || !boxEl || !hero) return;
+
+  const w = Math.max(180, boxEl.clientWidth || 220);
+  const h = Math.max(180, boxEl.clientHeight || 220);
+
+  const previewRenderer = new THREE.WebGLRenderer({ canvas: canvasEl, alpha: true, antialias: true });
+  previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  previewRenderer.setSize(w, h, false);
+  previewRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+  previewRenderer.toneMappingExposure = 1.15;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(38, w / h, 1, 1000);
+  camera.position.set(0, 56, 128);
+  camera.lookAt(0, 32, 0);
+
+  // Studio lighting
+  scene.add(new THREE.AmbientLight(0xf8fafc, 0.85));
+  scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.9));
+  const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+  keyLight.position.set(80, 120, 100);
+  scene.add(keyLight);
+  const rimLight = new THREE.DirectionalLight(hero.visualRig?.accentColor || 0x60a5fa, 0.9);
+  rimLight.position.set(-80, 60, -70);
+  scene.add(rimLight);
+
+  // Subtle glowing pedestal
+  const disc = new THREE.Mesh(
+    new THREE.CylinderGeometry(34, 38, 3, 36),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.35 })
+  );
+  disc.position.y = -1.6;
+  scene.add(disc);
+
+  const holder = new THREE.Group();
+  const fakeHero = { team: 'blue', heroId: hero.id };
+  const mesh = createHeroMesh(fakeHero, hero, false);
+  const heroRoot = mesh?.root || mesh;
+  if (mesh?.heldSword) {
+    mesh.heldSword.visible = true;
+  }
+  if (heroRoot) {
+    // Rotate hero so front (+X in game world) faces camera (+Z)
+    heroRoot.rotation.y = -Math.PI / 2;
+    holder.add(heroRoot);
+  }
+  scene.add(holder);
+
+  let yaw = 0.55;
+  let dragging = false;
+  let lastX = 0;
+
+  boxEl.onpointerdown = (e) => {
+    dragging = true;
+    lastX = e.clientX;
+    boxEl.setPointerCapture?.(e.pointerId);
+  };
+  boxEl.onpointermove = (e) => {
+    if (!dragging) return;
+    yaw += (e.clientX - lastX) * 0.012;
+    lastX = e.clientX;
+  };
+  boxEl.onpointerup = () => {
+    dragging = false;
+  };
+  boxEl.onpointercancel = () => {
+    dragging = false;
+  };
+
+  let lastTime = performance.now();
+  const state = { renderer: previewRenderer, rafId: 0 };
+  rosterPreview = state;
+
+  const tick = (now) => {
+    if (rosterPreview !== state) return;
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    if (!dragging) yaw += dt * 0.7;
+    holder.rotation.y = yaw;
+    previewRenderer.render(scene, camera);
+    state.rafId = requestAnimationFrame(tick);
+  };
+  state.rafId = requestAnimationFrame(tick);
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderRosterModal(initialHeroId) {
+  const listEl = document.getElementById('roster-list');
+  const detailEl = document.getElementById('roster-detail');
+  if (!listEl || !detailEl || !config?.heroes) return;
+
+  const heroes = Object.values(config.heroes);
+  if (!heroes.length) {
+    listEl.innerHTML = '';
+    detailEl.innerHTML = '<p class="roster-empty">Chưa có dữ liệu tướng.</p>';
+    return;
+  }
+
+  const activeId = heroes.some((h) => h.id === initialHeroId) ? initialHeroId : heroes[0].id;
+  listEl.innerHTML = '';
+
+  heroes.forEach((hero) => {
+    const color = hero.visualRig?.bodyColor || '#3b82f6';
+    const accent = hero.visualRig?.accentColor || '#60a5fa';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'roster-hero-btn' + (hero.id === activeId ? ' active' : '');
+    btn.dataset.heroId = hero.id;
+    btn.style.setProperty('--hero-accent', accent);
+    btn.innerHTML = `
+      <span class="roster-dot" style="background:${escapeHtml(color)};color:${escapeHtml(color)}"></span>
+      <span class="roster-hero-meta">
+        <span class="roster-hero-name" style="display:block">${escapeHtml(hero.name)}</span>
+        <span class="roster-hero-role" style="display:block">${escapeHtml(hero.role || 'Chưa rõ vai trò')}</span>
+      </span>
+    `;
+    btn.onclick = () => {
+      listEl.querySelectorAll('.roster-hero-btn').forEach((el) => el.classList.remove('active'));
+      btn.classList.add('active');
+      renderRosterDetail(hero.id);
+    };
+    listEl.appendChild(btn);
+  });
+
+  renderRosterDetail(activeId);
+}
+
+function renderRosterDetail(heroId) {
+  const detailEl = document.getElementById('roster-detail');
+  const hero = config?.heroes?.[heroId];
+  if (!detailEl || !hero) return;
+
+  const color = hero.visualRig?.bodyColor || '#3b82f6';
+  const accent = hero.visualRig?.accentColor || '#93c5fd';
+  const initial = (hero.name || '?').trim().charAt(0).toUpperCase();
+  const titleText = hero.title ? `${hero.title}` : '';
+  const bodySpecs = [];
+  if (hero.heightCm) bodySpecs.push(`${hero.heightCm} cm`);
+  if (hero.weightKg) bodySpecs.push(`${hero.weightKg} kg`);
+
+  const stats = [
+    { label: 'Máu (HP)', val: hero.baseHp, sub: hero.hpPerLevel ? `+${hero.hpPerLevel} / cấp` : '' },
+    { label: 'Năng lượng', val: hero.baseMana, sub: hero.manaPerLevel ? `+${hero.manaPerLevel} / cấp` : '' },
+    { label: 'Sát thương', val: hero.baseDamage, sub: hero.damagePerLevel ? `+${hero.damagePerLevel} / cấp` : '' },
+    { label: 'Tầm đánh', val: hero.attackRange, sub: hero.attackCooldown ? `${hero.attackCooldown}s / đòn` : '' },
+    { label: 'Tốc chạy', val: hero.speed, sub: hero.projectileSpeed ? `Đạn ${hero.projectileSpeed}` : '' },
+  ];
+
+  const skillKeys = ['Q', 'E', 'R'];
+  const skillsHtml = skillKeys.map((key) => {
+    const sk = hero.skills?.[key];
+    if (!sk || !sk.name) {
+      return `
+        <div class="roster-skill-card">
+          <div class="roster-skill-key">${key}</div>
+          <div class="roster-skill-body">
+            <div class="roster-skill-head">
+              <span class="roster-skill-name roster-empty">Đang cập nhật</span>
+            </div>
+            <p class="roster-skill-desc roster-empty">Kỹ năng này chưa được cấu hình.</p>
+          </div>
+        </div>
+      `;
+    }
+
+    const tags = [];
+    if (sk.damage) tags.push(`Sát thương: ${sk.damage}`);
+    if (sk.heal) tags.push(`Hồi máu: ${sk.heal}`);
+    if (sk.healPerSecond) tags.push(`Hồi máu: ${sk.healPerSecond}/giây`);
+    if (sk.shield) tags.push(`Giáp: ${sk.shield}`);
+    if (sk.range) tags.push(`Tầm: ${sk.range}`);
+    if (sk.radius) tags.push(`Phạm vi: ${sk.radius}`);
+    if (sk.duration) tags.push(`Thời lượng: ${sk.duration}s`);
+    if (sk.stunDuration || sk.stun) tags.push(`Choáng: ${sk.stunDuration || sk.stun}s`);
+    if (sk.slow) tags.push(`Làm chậm: ${Math.round(sk.slow * 100)}%`);
+    if (sk.throwDistance) tags.push(`Ném xa: ${sk.throwDistance}`);
+    if (sk.airborneDuration) tags.push(`Thời gian bay: ${sk.airborneDuration}s`);
+    if (sk.flightTime) tags.push(`Thời gian bay: ${sk.flightTime}s`);
+    if (sk.stealthDuration) tags.push(`Tàng hình: ${sk.stealthDuration}s`);
+    if (sk.damageReduction) tags.push(`Giảm sát thương: ${Math.round(sk.damageReduction * 100)}%`);
+
+    return `
+      <div class="roster-skill-card">
+        <div class="roster-skill-key" style="border-color:${escapeHtml(accent)};color:${escapeHtml(accent)}">${key}</div>
+        <div class="roster-skill-body">
+          <div class="roster-skill-head">
+            <span class="roster-skill-name">${escapeHtml(sk.name)}</span>
+            <div class="roster-skill-costs">
+              ${sk.mana != null ? `<span class="roster-cost-pill mana">Mana: ${sk.mana}</span>` : ''}
+              ${sk.cooldown != null ? `<span class="roster-cost-pill cd">Hồi chiêu: ${sk.cooldown}s</span>` : ''}
+            </div>
+          </div>
+          <p class="roster-skill-desc">${escapeHtml(sk.desc || 'Đang cập nhật mô tả.')}</p>
+          ${tags.length ? `<div class="roster-skill-tags">${tags.map((t) => `<span class="roster-skill-tag">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  detailEl.innerHTML = `
+    <div class="roster-detail-top">
+      <div class="roster-preview-box">
+        <canvas id="roster-preview-canvas"></canvas>
+        <div class="roster-preview-hint">Kéo để xoay 3D</div>
+      </div>
+      <div class="roster-hero-summary">
+        <div class="roster-detail-heading">
+          <div class="roster-detail-title">
+            <div class="roster-avatar" style="background:${escapeHtml(color)}">${escapeHtml(initial)}</div>
+            <div>
+              <h4>${escapeHtml(hero.name)}</h4>
+              <div class="roster-detail-sub">${escapeHtml(titleText || hero.role || 'Tướng đấu trường')}</div>
+            </div>
+          </div>
+          <div class="roster-badges">
+            <span class="roster-badge" style="border-color:${escapeHtml(accent)};color:${escapeHtml(accent)}">${escapeHtml(hero.role || 'Đa dụng')}</span>
+            ${bodySpecs.length ? `<span class="roster-badge">${escapeHtml(bodySpecs.join(' • '))}</span>` : ''}
+          </div>
+        </div>
+
+        <div>
+          <h5 class="roster-section-title">Chỉ số cơ bản</h5>
+          <div class="roster-stats-grid">
+            ${stats.map((s) => `
+              <div class="roster-stat-tile">
+                <div class="roster-stat-label">${s.label}</div>
+                <div class="roster-stat-val">${s.val ?? '-'}</div>
+                ${s.sub ? `<div class="roster-stat-sub">${escapeHtml(s.sub)}</div>` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h5 class="roster-section-title">Bộ kỹ năng (Q / E / R)</h5>
+      <div class="roster-skills-list">
+        ${skillsHtml}
+      </div>
+    </div>
+  `;
+
+  startRosterPreview(hero);
 }
 
 function appendChat(msg) {
@@ -152,17 +484,53 @@ function handleRoomState(room) {
     const reds = room.players.filter((p) => p.team === 'red');
     document.getElementById('blue-count').textContent = blues.length;
     document.getElementById('red-count').textContent = reds.length;
+    const totalEl = document.getElementById('lobby-total-count');
+    if (totalEl) totalEl.textContent = `${room.players.length}/10`;
 
-    for (const p of blues) {
-      const li = document.createElement('li');
-      li.textContent = `${p.name}${p.id === room.hostId ? ' 👑' : ''}${p.id === myId ? ' (Bạn)' : ''}`;
-      blueList.appendChild(li);
-    }
-    for (const p of reds) {
-      const li = document.createElement('li');
-      li.textContent = `${p.name}${p.id === room.hostId ? ' 👑' : ''}${p.id === myId ? ' (Bạn)' : ''}`;
-      redList.appendChild(li);
-    }
+    const renderTeamList = (el, list, team) => {
+      if (!list.length) {
+        const empty = document.createElement('li');
+        empty.className = 'empty-slot';
+        empty.textContent = 'Chưa có người chơi';
+        el.appendChild(empty);
+        return;
+      }
+      for (const p of list) {
+        const li = document.createElement('li');
+        const isHostPlayer = p.id === room.hostId;
+        const isMe = p.id === myId;
+        if (isMe) li.classList.add('is-me');
+
+        const main = document.createElement('div');
+        main.className = 'player-main';
+        const avatar = document.createElement('span');
+        avatar.className = `player-avatar ${team}`;
+        avatar.textContent = (p.name || '?').trim().charAt(0).toUpperCase();
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'player-name-text';
+        nameSpan.textContent = p.name;
+        main.append(avatar, nameSpan);
+
+        const tags = document.createElement('div');
+        tags.className = 'player-tags';
+        if (isHostPlayer) {
+          const b = document.createElement('span');
+          b.className = 'p-badge host';
+          b.textContent = 'Chủ phòng';
+          tags.appendChild(b);
+        }
+        if (isMe) {
+          const b = document.createElement('span');
+          b.className = 'p-badge me';
+          b.textContent = 'Bạn';
+          tags.appendChild(b);
+        }
+        li.append(main, tags);
+        el.appendChild(li);
+      }
+    };
+    renderTeamList(blueList, blues, 'blue');
+    renderTeamList(redList, reds, 'red');
   } else if (room.state === 'select') {
     showScreen('select');
     document.getElementById('select-code').textContent = room.code;
@@ -177,12 +545,13 @@ function handleRoomState(room) {
       const card = document.createElement('div');
       card.className = `hero-card ${me?.heroId === h.id ? 'selected' : ''}`;
       card.innerHTML = `
-        <h3>${h.name} — ${h.title}</h3>
+        <h3>${h.title ? `${h.name} — ${h.title}` : h.name}</h3>
         <div class="hero-role">${h.role}</div>
+        ${h.heightCm && h.weightKg ? `<div class="hero-role">${(h.heightCm / 100).toFixed(2)} m • ${h.weightKg} kg</div>` : ''}
         <div class="hero-skills-mini">
-          <b>Q:</b> ${h.skills.Q.name}<br/>
-          <b>E:</b> ${h.skills.E.name}<br/>
-          <b>R:</b> ${h.skills.R.name}
+          <b>Q:</b> ${h.skills?.Q?.name || 'Đang cập nhật'}<br/>
+          <b>E:</b> ${h.skills?.E?.name || 'Đang cập nhật'}<br/>
+          <b>R:</b> ${h.skills?.R?.name || 'Đang cập nhật'}
         </div>
       `;
       card.onclick = () => send({ type: 'select_hero', heroId: h.id });
@@ -200,6 +569,7 @@ function handleRoomState(room) {
     });
   } else if (room.state === 'playing') {
     showScreen('game');
+    if (renderer) renderer.resize();
     lastLevel = 1;
   }
 }
@@ -209,7 +579,8 @@ setInterval(() => {
   if (currentRoom?.state === 'playing' && currSnap && renderer) {
     const me = currSnap.heroes.find((h) => h.id === myId);
     if (me) {
-      const pkt = input.buildInputPacket(renderer.cameraX, renderer.cameraY, me.x, me.y);
+      renderer.viewerTeam = me.team || renderer.viewerTeam;
+      const pkt = input.buildInputPacket(renderer, me.x, me.y);
       send({ type: 'input', input: pkt });
       const now = performance.now();
       if (pkt.attack && now - lastAttackTime > 380 && me.alive) {
@@ -236,7 +607,13 @@ function renderLoop(now) {
     fpsLast = now;
   }
 
-  if (currentRoom?.state !== 'playing' || !currSnap || !renderer) return;
+  if (currentRoom?.state !== 'playing' || !renderer) return;
+  if (!currSnap) {
+    const rb = document.getElementById('respawn-banner');
+    rb.classList.remove('hidden');
+    rb.textContent = 'Đang chờ dữ liệu 60Hz từ server...';
+    return;
+  }
 
   // Nội suy mượt giữa prevSnap và currSnap
   const tickMs = 1000 / (config.map.tickRate || 60);
@@ -264,8 +641,15 @@ function renderLoop(now) {
     }),
   };
 
-  renderer.render(interpSnap, myId, now / 1000);
-  updateHUD(currSnap);
+  try {
+    renderer.render(interpSnap, myId, now / 1000);
+    updateHUD(currSnap);
+  } catch (err) {
+    console.error('Render error:', err);
+    const rb = document.getElementById('respawn-banner');
+    rb.classList.remove('hidden');
+    rb.textContent = 'Lỗi 3D: ' + (err?.message || err);
+  }
 }
 
 function updateHUD(snap) {
@@ -296,9 +680,13 @@ function updateHUD(snap) {
     setCd('cd-R', me.cdR);
     setCd('cd-Flash', me.cdFlash);
 
+    setRecastRing('Q', me.recastQ, me.recastQMax);
+    setRecastRing('R', me.recastR, me.recastRMax);
+    updateSkillUpgradeUI(me);
+
     const rb = document.getElementById('respawn-banner');
     rb.classList.toggle('hidden', me.alive);
-    if (!me.alive) document.getElementById('respawn-sec').textContent = Math.ceil(me.respawn);
+    if (!me.alive) rb.textContent = `Đang hồi sinh: ${Math.ceil(me.respawn)}s`;
   }
 
   // Bảng Tab
@@ -329,6 +717,42 @@ function setCd(id, val) {
     el.classList.add('active');
   } else {
     el.classList.remove('active');
+  }
+}
+
+function setRecastRing(key, remain, maxDur) {
+  const slot = document.querySelector(`.skill-slot[data-key="${key}"]`);
+  if (!slot) return;
+  if (remain > 0.05 && maxDur > 0) {
+    const deg = Math.max(0, Math.min(360, (remain / maxDur) * 360));
+    slot.classList.add('recast-active');
+    slot.style.setProperty('--recast-deg', `${deg.toFixed(1)}deg`);
+  } else {
+    slot.classList.remove('recast-active');
+    slot.style.removeProperty('--recast-deg');
+  }
+}
+
+function updateSkillUpgradeUI(me) {
+  const pts = me.skillPoints || 0;
+  const lvs = me.skillLevels || { Q: 0, E: 0, R: 0 };
+  const availableSkills = config.heroes[me.heroId]?.skills || {};
+  for (const key of ['Q', 'E', 'R']) {
+    const lv = lvs[key] || 0;
+    const maxLv = key === 'R' ? 3 : 6;
+    const canUp = pts > 0 && Boolean(availableSkills[key]) && lv < maxLv && (key !== 'R' || me.level >= (lv + 1) * 4);
+    const slot = document.querySelector(`.skill-slot[data-key="${key}"]`);
+    const upBtn = document.getElementById(`up-${key}`);
+    const pipsEl = document.getElementById(`pips-${key}`);
+    if (slot) slot.classList.toggle('locked', lv <= 0);
+    if (upBtn) upBtn.classList.toggle('hidden', !canUp);
+    if (pipsEl) {
+      let html = '';
+      for (let i = 1; i <= maxLv; i++) {
+        html += `<span class="skill-pip ${i <= lv ? 'on' : ''}"></span>`;
+      }
+      pipsEl.innerHTML = html;
+    }
   }
 }
 

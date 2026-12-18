@@ -5,25 +5,43 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>UB-2AM — MOBA 2D (5v5)</title>
   <link rel="stylesheet" href="/css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
   <!-- Màn hình Trang chủ -->
   <section id="screen-home" class="screen active">
+    <div class="ambient-glow ambient-1"></div>
+    <div class="ambient-glow ambient-2"></div>
     <div class="card home-card">
-      <div class="badge">60Hz Server • Unlocked FPS</div>
-      <h1>UB-2AM</h1>
-      <p class="subtitle">MOBA 2D đối kháng 1 đường (Tối đa 5v5 • Tạo phòng tự do)</p>
+      <div class="badge">60Hz Server • 3D WebGL • 5v5</div>
+      <h1 class="brand-title">UB-2AM</h1>
+      <p class="subtitle">MOBA 3D đối kháng 1 đường • Tạo phòng tự do cùng bạn bè</p>
       <div class="form-group">
         <label for="player-name">Tên hiển thị của bạn</label>
         <input id="player-name" type="text" maxlength="16" placeholder="Nhập tên (vd: Kien)" value="Kien" />
       </div>
       <div class="actions-row">
-        <button id="btn-create-room" class="btn primary">Tạo phòng mới</button>
+        <button id="btn-create-room" class="btn primary glow-btn">Tạo phòng mới</button>
       </div>
       <div class="divider"><span>hoặc vào phòng bạn bè</span></div>
       <div class="join-row">
         <input id="room-code-input" type="text" maxlength="6" placeholder="Mã phòng (6 ký tự)" />
         <button id="btn-join-room" class="btn secondary">Vào phòng</button>
+      </div>
+      <div class="quality-row">
+        <span class="quality-label">Cấu hình đồ họa</span>
+        <div class="quality-switcher" role="group" aria-label="Chọn cấu hình đồ họa">
+          <button type="button" class="quality-btn" data-quality="low">Thấp</button>
+          <button type="button" class="quality-btn" data-quality="medium">Vừa</button>
+          <button type="button" class="quality-btn active" data-quality="high">Cao</button>
+        </div>
       </div>
       <p id="home-error" class="error-text"></p>
     </div>
@@ -31,44 +49,78 @@
 
   <!-- Màn hình Sảnh chờ (Lobby) -->
   <section id="screen-lobby" class="screen">
+    <div class="ambient-glow ambient-1"></div>
+    <div class="ambient-glow ambient-2"></div>
     <div class="card lobby-card">
       <div class="lobby-header">
-        <div>
-          <h2>Phòng: <span id="lobby-code" class="code-pill">------</span></h2>
+        <div class="lobby-title-block">
+          <div class="lobby-meta-row">
+            <span class="room-tag">SẢNH CHỜ</span>
+            <span class="count-pill"><span id="lobby-total-count">0/10</span> người chơi</span>
+          </div>
+          <h2>
+            Phòng:
+            <span id="lobby-code" class="code-pill" title="Bấm để sao chép mã phòng">------</span>
+          </h2>
           <p class="muted">Chia sẻ link mời cho bạn bè để vào chung phòng (tối đa 5v5, không Bot AI)</p>
         </div>
         <div class="lobby-actions">
+          <div class="quality-switcher compact" role="group" aria-label="Chọn cấu hình đồ họa">
+            <button type="button" class="quality-btn" data-quality="low" title="Tắt bóng đổ, ưu tiên FPS">Thấp</button>
+            <button type="button" class="quality-btn" data-quality="medium" title="Cân bằng đồ họa và FPS">Vừa</button>
+            <button type="button" class="quality-btn active" data-quality="high" title="Bóng đổ sắc nét, đầy đủ hiệu ứng">Cao</button>
+          </div>
+          <button id="btn-open-roster" class="btn secondary">Danh sách Tướng</button>
           <button id="btn-copy-link" class="btn secondary">Copy link mời</button>
-          <button id="btn-goto-select" class="btn primary hidden">Chọn tướng</button>
+          <button id="btn-goto-select" class="btn primary glow-btn hidden">Chọn tướng</button>
         </div>
       </div>
 
       <div class="teams-grid">
         <div class="team-box blue">
           <div class="team-title">
-            <span>ĐỘI XANH (<span id="blue-count">0</span>/5)</span>
-            <button id="btn-join-blue" class="btn small">Sang Đội Xanh</button>
+            <span class="team-label"><span class="team-dot blue"></span>ĐỘI XANH <span class="team-count-chip"><span id="blue-count">0</span>/5</span></span>
+            <button id="btn-join-blue" class="btn small team-btn blue">Sang Đội Xanh</button>
           </div>
           <ul id="blue-list" class="player-list"></ul>
         </div>
+        <div class="vs-badge" aria-hidden="true">VS</div>
         <div class="team-box red">
           <div class="team-title">
-            <span>ĐỘI ĐỎ (<span id="red-count">0</span>/5)</span>
-            <button id="btn-join-red" class="btn small">Sang Đội Đỏ</button>
+            <span class="team-label"><span class="team-dot red"></span>ĐỘI ĐỎ <span class="team-count-chip"><span id="red-count">0</span>/5</span></span>
+            <button id="btn-join-red" class="btn small team-btn red">Sang Đội Đỏ</button>
           </div>
           <ul id="red-list" class="player-list"></ul>
         </div>
       </div>
 
       <div class="chat-box">
+        <div class="chat-header">Trò chuyện phòng</div>
         <div id="lobby-chat-log" class="chat-log"></div>
         <div class="chat-input-row">
           <input id="lobby-chat-input" type="text" maxlength="120" placeholder="Nhắn tin với mọi người trong phòng..." />
-          <button id="btn-lobby-send" class="btn small">Gửi</button>
+          <button id="btn-lobby-send" class="btn small primary">Gửi</button>
         </div>
       </div>
     </div>
   </section>
+
+  <!-- HUD Danh sách Tướng & Kỹ năng (Lobby) -->
+  <div id="roster-modal" class="roster-modal hidden" role="dialog" aria-modal="true" aria-labelledby="roster-title">
+    <div class="roster-dialog">
+      <div class="roster-header">
+        <div>
+          <h3 id="roster-title">Danh sách Tướng &amp; Kỹ năng</h3>
+          <p class="muted">Xem chỉ số cơ bản, thông tin và bộ chiêu Q / E / R của từng nhân vật</p>
+        </div>
+        <button id="btn-close-roster" class="btn small secondary" aria-label="Đóng">✕ Đóng</button>
+      </div>
+      <div class="roster-body">
+        <aside id="roster-list" class="roster-sidebar"></aside>
+        <div id="roster-detail" class="roster-detail"></div>
+      </div>
+    </div>
+  </div>
 
   <!-- Màn hình Chọn tướng -->
   <section id="screen-select" class="screen">
@@ -91,6 +143,7 @@
   <!-- Màn hình Trong trận -->
   <section id="screen-game" class="screen">
     <canvas id="game-canvas"></canvas>
+    <canvas id="hud-canvas"></canvas>
 
     <!-- Top Right Stats -->
     <div id="hud-top">
@@ -109,9 +162,21 @@
         <div class="bar exp-bar"><div id="hud-exp-fill" class="fill"></div></div>
       </div>
       <div class="skills-wrap">
-        <div class="skill-slot" data-key="Q"><span class="key">Q</span><span class="cd" id="cd-Q"></span></div>
-        <div class="skill-slot" data-key="E"><span class="key">E</span><span class="cd" id="cd-E"></span></div>
-        <div class="skill-slot" data-key="R"><span class="key">R</span><span class="cd" id="cd-R"></span></div>
+        <div class="skill-slot locked" data-key="Q">
+          <button class="skill-up hidden" id="up-Q" data-up="Q" title="Nâng chiêu Q (Ctrl+Q / 1)">+</button>
+          <span class="key">Q</span><span class="cd" id="cd-Q"></span>
+          <div class="skill-pips" id="pips-Q"></div>
+        </div>
+        <div class="skill-slot locked" data-key="E">
+          <button class="skill-up hidden" id="up-E" data-up="E" title="Nâng chiêu E (Ctrl+E / 2)">+</button>
+          <span class="key">E</span><span class="cd" id="cd-E"></span>
+          <div class="skill-pips" id="pips-E"></div>
+        </div>
+        <div class="skill-slot locked" data-key="R">
+          <button class="skill-up hidden" id="up-R" data-up="R" title="Nâng chiêu R (Ctrl+R / 3)">+</button>
+          <span class="key">R</span><span class="cd" id="cd-R"></span>
+          <div class="skill-pips" id="pips-R"></div>
+        </div>
         <div class="skill-slot flash" data-key="Space"><span class="key">⚡</span><span class="cd" id="cd-Flash"></span></div>
       </div>
     </div>

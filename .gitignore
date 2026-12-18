@@ -7,3 +7,9 @@ npm-debug.log*
 Thumbs.db
 coverage/
 dist/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/

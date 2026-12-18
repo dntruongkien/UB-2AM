@@ -9,7 +9,7 @@ class PlayerSlot:
     id: str
     name: str
     team: str  # "blue" | "red"
-    hero_id: str = "kai"
+    hero_id: str = "kien"
     ready: bool = False
     is_bot: bool = False
 

@@ -34,20 +34,40 @@ class GameEngine:
             st["aggroUntil"] = 0.0
             self.structures[st["id"]] = st
 
+        bs = self.map_cfg["bridgeStart"]
+        be = self.map_cfg["bridgeEnd"]
+        self.bridge_start = bs
+        self.bridge_len = math.hypot(be["x"] - bs["x"], be["y"] - bs["y"])
+        self.ux = (be["x"] - bs["x"]) / self.bridge_len
+        self.uy = (be["y"] - bs["y"]) / self.bridge_len
+        self.nx = -self.uy
+        self.ny = self.ux
+        self.bridge_angle_blue = math.atan2(self.uy, self.ux)
+        self.bridge_half_w = float(self.map_cfg.get("bridgeHalfWidth", 225))
+
+        self.relics = [
+            {"id": r["id"], "x": float(r["x"]), "y": float(r["y"]), "radius": float(r["radius"]), "cooldown": float(r["cooldown"]), "active": True, "timer": 0.0}
+            for r in self.config.get("relics", [])
+        ]
+
         self.heroes: Dict[str, dict] = {}
         self.inputs: Dict[str, dict] = {}
+        default_hero = next(iter(self.config["heroes"].values()))
         blue_idx = 0
         red_idx = 0
         for p in player_specs:
-            hero_tpl = self.config["heroes"].get(p.get("hero_id", "kai"), self.config["heroes"]["kai"])
+            hero_tpl = self.config["heroes"].get(p.get("hero_id")) or default_hero
             team = p["team"]
+            f = self.config["fountains"][team]
             if team == "blue":
-                sx = 120.0
-                sy = 390.0 + (blue_idx % 5) * 30.0
+                offset = (blue_idx - 2) * 26.0
+                sx = float(f["x"]) + self.nx * offset
+                sy = float(f["y"]) + self.ny * offset
                 blue_idx += 1
             else:
-                sx = float(self.map_cfg["width"] - 120)
-                sy = 390.0 + (red_idx % 5) * 30.0
+                offset = (red_idx - 2) * 26.0
+                sx = float(f["x"]) + self.nx * offset
+                sy = float(f["y"]) + self.ny * offset
                 red_idx += 1
 
             self.heroes[p["id"]] = {
@@ -59,7 +79,7 @@ class GameEngine:
                 "y": sy,
                 "vx": 0.0,
                 "vy": 0.0,
-                "aimAngle": 0.0 if team == "blue" else math.pi,
+                "aimAngle": self.bridge_angle_blue if team == "blue" else (self.bridge_angle_blue + math.pi),
                 "radius": hero_tpl["radius"],
                 "level": 1,
                 "exp": 0,
@@ -77,6 +97,8 @@ class GameEngine:
                 "cdE": 0.0,
                 "cdR": 0.0,
                 "cdFlash": 0.0,
+                "skillPoints": 1,
+                "skillLevels": {"Q": 0, "E": 0, "R": 0},
                 "shield": 0.0,
                 "shieldUntil": 0.0,
                 "slowFactor": 0.0,
@@ -91,12 +113,109 @@ class GameEngine:
                 "lastHitTime": -10.0,
                 "animState": "idle",
                 "animActionUntil": 0.0,
+                "stunUntil": 0.0,
+                "speedBoostUntil": 0.0,
+                "speedBoostFactor": 0.0,
+                "stealthUntil": 0.0,
+                "dodgeUntil": 0.0,
+                "qPendingCd": False,
+                "counterTarget": None,
+                "counterUntil": 0.0,
+                "chidoriChargeUntil": 0.0,
+                "chidoriDashUntil": 0.0,
+                "chidoriDamage": 0.0,
+                "chidoriHeal": 0.0,
+                "chidoriRange": 0.0,
+                "chidoriAngle": 0.0,
+                "shRideUntil": 0.0,
+                "shSpinUntil": 0.0,
+                "shDamage": 0.0,
+                "shStun": 0.3,
+                "shRadius": 105.0,
+                "rChargeUntil": 0.0,
+                "rChargeDamage": 0.0,
+                "rChargeRadius": 135.0,
+                "rChargeThrowDist": 540.0,
+                "rChargeStun": 0.6,
+                "knockbackStartX": 0.0,
+                "knockbackStartY": 0.0,
+                "knockbackEndX": 0.0,
+                "knockbackEndY": 0.0,
+                "knockbackStartTime": 0.0,
+                "knockbackUntil": 0.0,
+                "knockbackDuration": 0.7,
+                "knockbackDamage": 0.0,
+                "knockbackStun": 0.0,
+                "knockbackAttacker": None,
+                "susanooUntil": 0.0,
+                "susanooShootUntil": 0.0,
+                "indraReady": False,
+                "susanooMarkUntil": 0.0,
+                "amaterasuUntil": 0.0,
+                "amaterasuSource": None,
+                "amaterasuSpreadUntil": 0.0,
+                "amaterasuTickTimer": 0.0,
+                "batonUntil": 0.0,
+                "batonRange": 135.0,
+                "batonLifesteal": 0.22,
+                "batonSlow": 0.35,
+                "batonSlowDuration": 1.2,
+                "minhAuraUntil": 0.0,
+                "minhAuraNextHeal": 0.0,
+                "minhAuraRadius": 0.0,
+                "minhAuraHeal": 0.0,
+                "minhJumpUntil": 0.0,
+                "minhJumpStartX": 0.0,
+                "minhJumpStartY": 0.0,
+                "minhJumpEndX": 0.0,
+                "minhJumpEndY": 0.0,
+                "minhJumpStartTime": 0.0,
+                "minhJumpDuration": 0.5,
+                "minhJumpLandingRadius": 105.0,
+                "minhJumpLandingHeal": 48.0,
+                "minhJumpStealthDuration": 2.0,
+                "chainChargeUntil": 0.0,
+                "chainAngle": 0.0,
+                "chainRange": 360.0,
+                "chainDamage": 120.0,
+                "chainStun": 0.5,
+                "chainFlyTime": 0.5,
+                "chainDashTime": 0.5,
+                "chainDashUntil": 0.0,
+                "chainDashStartX": 0.0,
+                "chainDashStartY": 0.0,
+                "chainDashEndX": 0.0,
+                "chainDashEndY": 0.0,
+                "chainDashStartTime": 0.0,
+                "chainDashDuration": 0.5,
+                "prisonId": None,
+                "attackCombo": 0,
             }
             self.inputs[p["id"]] = {}
 
         self.minions: Dict[str, dict] = {}
         self.projectiles: List[dict] = []
         self.effects: List[dict] = []
+        self.delayed_strikes: List[dict] = []
+        self.prisons: Dict[str, dict] = {}
+
+    def upgrade_skill(self, hero_id: str, key: str) -> bool:
+        h = self.heroes.get(hero_id)
+        if not h or key not in ("Q", "E", "R") or h["skillPoints"] <= 0:
+            return False
+        hero_tpl = self.config["heroes"].get(h["heroId"], {})
+        if key not in hero_tpl.get("skills", {}):
+            return False
+        cur_lv = h["skillLevels"].get(key, 0)
+        if key in ("Q", "E"):
+            if cur_lv >= 6:
+                return False
+        else:
+            if cur_lv >= 3 or h["level"] < (cur_lv + 1) * 4:
+                return False
+        h["skillLevels"][key] = cur_lv + 1
+        h["skillPoints"] -= 1
+        return True
 
     def _gen_id(self, prefix: str) -> str:
         eid = f"{prefix}_{self._next_id}"
@@ -111,7 +230,10 @@ class GameEngine:
         if st["hp"] <= 0:
             return False
         req = st.get("requires")
-        if req and self.structures[req]["hp"] > 0:
+        if isinstance(req, list):
+            if any(self.structures[r]["hp"] > 0 for r in req):
+                return False
+        elif req and self.structures[req]["hp"] > 0:
             return False
         return True
 
@@ -143,6 +265,7 @@ class GameEngine:
         tpl = self.config["heroes"][h["heroId"]]
         while h["level"] < 15 and h["exp"] >= exp_table[h["level"]]:
             h["level"] += 1
+            h["skillPoints"] += 1
             old_max_hp = h["maxHp"]
             h["maxHp"] = float(tpl["baseHp"] + tpl["hpPerLevel"] * (h["level"] - 1))
             h["hp"] = min(h["maxHp"], h["hp"] + (h["maxHp"] - old_max_hp) + 40)
@@ -158,9 +281,48 @@ class GameEngine:
                 "ttl": 0.7,
             })
 
-    def _apply_damage_to_hero(self, target: dict, amount: float, attacker_id: Optional[str] = None):
+    def _apply_amaterasu(self, target: dict, source_id: Optional[str], can_spread: bool = True):
+        if not target["alive"]:
+            return
+        target["amaterasuUntil"] = self.time + 4.0
+        target["amaterasuSource"] = source_id
+        if can_spread and self.time >= target["amaterasuSpreadUntil"]:
+            target["amaterasuSpreadUntil"] = self.time + 12.0
+        self.effects.append({
+            "type": "amaterasu",
+            "x": target["x"],
+            "y": target["y"],
+            "radius": target["radius"] + 14,
+            "color": "#18181b",
+            "ttl": 0.35,
+        })
+
+    def _apply_damage_to_hero(self, target: dict, amount: float, attacker_id: Optional[str] = None, is_basic: bool = False):
         if not target["alive"] or amount <= 0:
             return
+
+        if is_basic and self.time < target["dodgeUntil"] and attacker_id and attacker_id in self.heroes:
+            target["dodgeUntil"] = 0.0
+            target["stealthUntil"] = self.time + 2.5
+            target["cdE"] = target["cdE"] * 0.25
+            target["counterTarget"] = attacker_id
+            target["counterUntil"] = self.time + 3.5
+            target["cdQ"] = 0.0
+            self.effects.append({
+                "type": "clone",
+                "x": target["x"],
+                "y": target["y"],
+                "radius": 38,
+                "color": "#c084fc",
+                "ttl": 0.55,
+            })
+            return
+
+        if self.time < target["susanooUntil"]:
+            amount *= 0.75
+        if self.time < target["shRideUntil"]:
+            amount *= 0.70
+
         if target["shield"] > 0 and self.time < target["shieldUntil"]:
             absorbed = min(target["shield"], amount)
             target["shield"] -= absorbed
@@ -173,6 +335,8 @@ class GameEngine:
             target["lastHitBy"] = attacker_id
             target["lastHitTime"] = self.time
             attacker = self.heroes[attacker_id]
+            if is_basic and self.time < attacker["susanooUntil"]:
+                self._apply_amaterasu(target, attacker_id, can_spread=True)
             # Kích hoạt aggro trụ nếu đánh tướng đồng minh trong tầm trụ
             for st in self.structures.values():
                 if st["hp"] > 0 and st["team"] == target["team"] and st["type"] == "turret":
@@ -213,33 +377,65 @@ class GameEngine:
 
     def _spawn_minion_wave(self):
         for team in ("blue", "red"):
-            sx = 410.0 if team == "blue" else float(self.map_cfg["width"] - 410)
-            offsets = [-55, 0, 55, 0]
+            along = 560.0 if team == "blue" else (self.bridge_len - 560.0)
+            offsets = [-55.0, 0.0, 55.0, 0.0]
             for i in range(4):
                 is_ranged = i == 3
+                a = along + (-32.0 if (is_ranged and team == "blue") else (32.0 if is_ranged else 0.0))
+                mx = self.bridge_start["x"] + self.ux * a + self.nx * offsets[i]
+                my = self.bridge_start["y"] + self.uy * a + self.ny * offsets[i]
                 mid = self._gen_id("m")
                 self.minions[mid] = {
                     "id": mid,
                     "team": team,
                     "kind": "ranged" if is_ranged else "melee",
-                    "x": sx + (-35 if (is_ranged and team == "blue") else (35 if is_ranged else 0)),
-                    "y": self.map_cfg["laneY"] + offsets[i],
+                    "x": mx,
+                    "y": my,
                     "radius": 13 if is_ranged else 15,
                     "hp": 220.0 if is_ranged else 340.0,
                     "maxHp": 220.0 if is_ranged else 340.0,
                     "damage": 24.0 if is_ranged else 18.0,
                     "range": 210.0 if is_ranged else 42.0,
-                    "speed": 135.0,
+                    "speed": 100.0,
                     "atkTimer": 0.0,
                     "cooldown": 1.0,
                 }
 
+    def _release_prison(self, prison_id: str):
+        p = self.prisons.pop(prison_id, None)
+        if not p:
+            return
+        for role_id, ox_key, oy_key in (
+            (p["casterId"], "casterOrigX", "casterOrigY"),
+            (p["targetId"], "targetOrigX", "targetOrigY"),
+        ):
+            h = self.heroes.get(role_id)
+            if h:
+                h["prisonId"] = None
+                h["chainDashUntil"] = 0.0
+                if h["alive"]:
+                    h["x"] = p[ox_key]
+                    h["y"] = p[oy_key]
+                    self._clamp_to_map(h)
+                    self.effects.append({"type": "flash", "x": h["x"], "y": h["y"], "radius": 44, "color": "#64748b", "ttl": 0.4})
+
     def _clamp_to_map(self, ent: dict):
         r = ent["radius"]
-        top = self.map_cfg["laneY"] - self.map_cfg["laneHalfHeight"] + r
-        bot = self.map_cfg["laneY"] + self.map_cfg["laneHalfHeight"] - r
-        ent["x"] = max(r, min(self.map_cfg["width"] - r, ent["x"]))
-        ent["y"] = max(top, min(bot, ent["y"]))
+        pid = ent.get("prisonId")
+        if pid and pid in self.prisons:
+            p = self.prisons[pid]
+            hs = p["halfSize"] - r
+            ent["x"] = max(p["cx"] - hs, min(p["cx"] + hs, ent["x"]))
+            ent["y"] = max(p["cy"] - hs, min(p["cy"] + hs, ent["y"]))
+            return
+        dx_b = ent["x"] - self.bridge_start["x"]
+        dy_b = ent["y"] - self.bridge_start["y"]
+        along = dx_b * self.ux + dy_b * self.uy
+        across = dx_b * self.nx + dy_b * self.ny
+        along = max(r, min(self.bridge_len - r, along))
+        across = max(-self.bridge_half_w + r, min(self.bridge_half_w - r, across))
+        ent["x"] = self.bridge_start["x"] + self.ux * along + self.nx * across
+        ent["y"] = self.bridge_start["y"] + self.uy * along + self.ny * across
 
         # Va chạm cứng với công trình còn sống
         for st in self.structures.values():
@@ -270,21 +466,248 @@ class GameEngine:
 
         cd_field = f"cd{key}"
         skill = tpl["skills"].get(key)
-        if not skill or h[cd_field] > 0 or h["mana"] < skill["mana"]:
+        rank = h["skillLevels"].get(key, 0)
+        if not skill or rank <= 0:
             return
 
+        stype = skill["type"]
+        ang = float(inp.get("aimAngle", h["aimAngle"]))
+        dmg_scale = 1.0 + (0.22 if key == "R" else 0.14) * (rank - 1)
+        dmg = skill.get("damage", 0) * dmg_scale + h["level"] * 12
+        base_cd = float(skill["cooldown"])
+        skill_cd = max(base_cd * 0.65, base_cd - (2.0 if key == "R" else 0.4) * (rank - 1))
+
+        if stype == "shunshin_counter" and h["counterTarget"] and self.time < h["counterUntil"]:
+            h["stealthUntil"] = 0.0
+            target = self.heroes.get(h["counterTarget"])
+            h["counterTarget"] = None
+            h["counterUntil"] = 0.0
+            h["qPendingCd"] = False
+            h[cd_field] = skill_cd
+            h["lastAttackTime"] = self.time
+            h["animState"] = "skill"
+            h["animActionUntil"] = self.time + 0.32
+            h["attackCombo"] = (h["attackCombo"] + 1) % 2
+
+            if target and target["alive"]:
+                ang_t = math.atan2(target["y"] - h["y"], target["x"] - h["x"])
+                h["x"] = target["x"] + math.cos(ang_t) * (target["radius"] + h["radius"] + 12)
+                h["y"] = target["y"] + math.sin(ang_t) * (target["radius"] + h["radius"] + 12)
+                self._clamp_to_map(h)
+                h["aimAngle"] = math.atan2(target["y"] - h["y"], target["x"] - h["x"])
+                self._apply_damage_to_hero(target, dmg, h["id"])
+                self._apply_amaterasu(target, h["id"])
+                target["stunUntil"] = max(target["stunUntil"], self.time + 1.0)
+                self.effects.append({"type": "slash", "x": target["x"], "y": target["y"], "angle": h["aimAngle"], "radius": 85, "color": "#a855f7", "ttl": 0.28})
+
+            h["shield"] = max(h["shield"], 120.0 * dmg_scale + h["level"] * 15.0)
+            h["shieldUntil"] = max(h["shieldUntil"], self.time + 3.0)
+            h["speedBoostFactor"] = 0.45
+            h["speedBoostUntil"] = self.time + 3.0
+            h["mana"] = min(h["maxMana"], h["mana"] + 30.0)
+            return
+
+        if stype == "shunshin_counter" and h["qPendingCd"]:
+            return
+
+        if stype == "susanoo_form" and h["indraReady"] and self.time < h["susanooUntil"]:
+            h["indraReady"] = False
+            h[cd_field] = skill_cd
+            h["stealthUntil"] = 0.0
+            h["susanooShootUntil"] = self.time + 0.55
+            h["lastAttackTime"] = self.time
+            h["animState"] = "skill"
+            h["animActionUntil"] = self.time + 0.32
+            h["attackCombo"] = (h["attackCombo"] + 1) % 2
+
+            aim_x = float(inp.get("aimX", h["x"] + math.cos(ang) * 260))
+            aim_y = float(inp.get("aimY", h["y"] + math.sin(ang) * 260))
+            d = dist(h["x"], h["y"], aim_x, aim_y)
+            max_r = float(skill.get("range", 480))
+            if d > max_r and d > 0:
+                tx = h["x"] + ((aim_x - h["x"]) / d) * max_r
+                ty = h["y"] + ((aim_y - h["y"]) / d) * max_r
+            else:
+                tx, ty = aim_x, aim_y
+
+            rad = 165.0
+            indra_dmg = float(skill.get("indraDamage", 240)) * dmg_scale + h["level"] * 15
+            self.effects.append({"type": "indra_warn", "x": tx, "y": ty, "radius": rad, "color": "#a855f7", "ttl": 1.0, "maxTtl": 1.0})
+            self.delayed_strikes.append({
+                "triggerAt": self.time + 1.0,
+                "ownerId": h["id"],
+                "team": h["team"],
+                "x": tx,
+                "y": ty,
+                "radius": rad,
+                "damage": indra_dmg,
+            })
+            return
+
+        if h[cd_field] > 0 or h["mana"] < skill["mana"]:
+            return
+
+        h["stealthUntil"] = 0.0
         h["mana"] -= skill["mana"]
-        h[cd_field] = float(skill["cooldown"])
+        if stype not in ("shunshin_counter", "susanoo_form"):
+            h[cd_field] = skill_cd
         h["lastAttackTime"] = self.time
         h["animState"] = "skill"
         h["animActionUntil"] = self.time + 0.28
+        h["attackCombo"] = (h["attackCombo"] + 1) % 2
 
-        ang = float(inp.get("aimAngle", h["aimAngle"]))
-        dmg = skill.get("damage", 0) + h["level"] * 12
-        stype = skill["type"]
-
-        if stype == "shield":
-            h["shield"] = float(skill["shield"] + h["level"] * 20)
+        if stype == "shunshin_counter":
+            h["dodgeUntil"] = self.time + 4.0
+            h["qPendingCd"] = True
+            self.effects.append({"type": "clone", "x": h["x"], "y": h["y"], "radius": 34, "color": "#818cf8", "ttl": 0.4})
+        elif stype == "chidori_dash":
+            h["chidoriChargeUntil"] = self.time + 0.5
+            h["chidoriDamage"] = dmg
+            h["chidoriHeal"] = float(skill.get("heal", 75)) * dmg_scale + h["level"] * 8
+            h["chidoriRange"] = float(skill.get("range", 250))
+            h["chidoriAngle"] = ang
+            h["animState"] = "skill"
+            h["animActionUntil"] = self.time + 0.74
+        elif stype == "sh_ride":
+            dur = float(skill.get("duration", 3.0))
+            h["shRideUntil"] = self.time + dur
+            h["shSpinUntil"] = 0.0
+            h["shDamage"] = dmg
+            h["shStun"] = float(skill.get("stun", 0.3))
+            h["shRadius"] = float(skill.get("radius", 105.0))
+            h["speedBoostFactor"] = float(skill.get("speedBoost", 0.32))
+            h["speedBoostUntil"] = self.time + dur
+            h["animState"] = "walk"
+            self.effects.append({"type": "shield", "x": h["x"], "y": h["y"], "radius": 52, "color": "#be123c", "ttl": 0.35})
+        elif stype == "bearhug_throw":
+            charge_t = float(skill.get("chargeTime", 1.0))
+            h["rChargeUntil"] = self.time + charge_t
+            h["rChargeDamage"] = dmg
+            h["rChargeRadius"] = float(skill.get("radius", 135.0))
+            h["rChargeThrowDist"] = float(skill.get("throwDistance", 540.0))
+            h["rChargeStun"] = float(skill.get("stun", 0.6))
+            h["animState"] = "skill"
+            h["animActionUntil"] = self.time + charge_t + 0.25
+        elif stype == "police_baton":
+            dur = float(skill.get("duration", 5.0))
+            h["batonUntil"] = self.time + dur
+            h["batonRange"] = float(skill.get("range", 135.0))
+            h["batonLifesteal"] = float(skill.get("lifesteal", 0.22))
+            h["batonSlow"] = float(skill.get("slow", 0.35))
+            h["batonSlowDuration"] = float(skill.get("slowDuration", 1.2))
+            h["batonAttackSpeedBoost"] = float(skill.get("attackSpeedBoost", 0.25))
+            self.effects.append({"type": "shield", "x": h["x"], "y": h["y"], "radius": 44, "color": "#facc15", "ttl": 0.32})
+        elif stype == "chain_hook_dash":
+            charge_t = float(skill.get("chargeTime", 0.3))
+            h["chainChargeUntil"] = self.time + charge_t
+            h["chainAngle"] = ang
+            h["chainRange"] = float(skill.get("range", 360.0))
+            h["chainDamage"] = dmg
+            h["chainStun"] = float(skill.get("stun", 0.5))
+            h["chainFlyTime"] = float(skill.get("flyTime", 0.5))
+            h["chainDashTime"] = float(skill.get("dashTime", 0.5))
+            h["animState"] = "skill"
+            h["animActionUntil"] = self.time + charge_t + 0.2
+        elif stype == "prison_duel":
+            speed = float(skill.get("speed", 760.0))
+            rng = float(skill.get("range", 420.0))
+            self.projectiles.append({
+                "ownerId": h["id"],
+                "team": h["team"],
+                "prisonId": h.get("prisonId"),
+                "x": h["x"] + math.cos(ang) * (h["radius"] + 10),
+                "y": h["y"] + math.sin(ang) * (h["radius"] + 10),
+                "vx": math.cos(ang) * speed,
+                "vy": math.sin(ang) * speed,
+                "radius": 15,
+                "damage": dmg,
+                "rangeLeft": rng,
+                "color": "#e2e8f0",
+                "shape": "handcuffs",
+                "angle": round(ang, 3),
+                "isSkill": True,
+                "kind": "handcuffs",
+                "prisonDuration": float(skill.get("duration", 10.0)),
+                "prisonHalfSize": float(skill.get("radius", 390.0)) - 30.0,
+            })
+        elif stype == "ally_heal_projectile":
+            speed = float(skill.get("speed", 520.0))
+            self.projectiles.append({
+                "ownerId": h["id"],
+                "team": h["team"],
+                "prisonId": h.get("prisonId"),
+                "x": h["x"] + math.cos(ang) * (h["radius"] + 12),
+                "y": h["y"] + math.sin(ang) * (h["radius"] + 12),
+                "vx": math.cos(ang) * speed,
+                "vy": math.sin(ang) * speed,
+                "radius": float(skill.get("radius", 13.0)),
+                "damage": dmg,
+                "heal": float(skill.get("heal", 135.0)) * dmg_scale + h["level"] * 8.0,
+                "rangeLeft": float(skill.get("range", speed)),
+                "color": "#38bdf8",
+                "shape": "giant_syringe",
+                "angle": round(ang, 3),
+                "isSkill": True,
+                "kind": "healing_syringe",
+                "slow": float(skill.get("slow", 0.35)),
+                "slowDuration": float(skill.get("slowDuration", 1.5)),
+                "hitHeroIds": [],
+                "hitMinionIds": [],
+            })
+        elif stype == "heal_aura":
+            duration = float(skill.get("duration", 6.0))
+            h["minhAuraUntil"] = self.time + duration
+            h["minhAuraNextHeal"] = self.time
+            h["minhAuraRadius"] = float(skill.get("radius", 160.0))
+            h["minhAuraHeal"] = float(skill.get("healPerSecond", 34.0)) + h["level"] * 2.0 + (rank - 1) * 8.0
+            self.effects.append({
+                "type": "healing_aura",
+                "ownerId": h["id"],
+                "x": h["x"],
+                "y": h["y"],
+                "radius": h["minhAuraRadius"],
+                "color": "#4ade80",
+                "ttl": duration,
+            })
+        elif stype == "minh_rescue_jump":
+            duration = max(0.05, float(skill.get("duration", 0.5)))
+            aim_x = float(inp.get("aimX", h["x"] + math.cos(ang) * 300.0))
+            aim_y = float(inp.get("aimY", h["y"] + math.sin(ang) * 300.0))
+            jump_range = float(skill.get("range", 400.0))
+            aim_distance = dist(h["x"], h["y"], aim_x, aim_y)
+            if aim_distance > jump_range and aim_distance > 0:
+                aim_x = h["x"] + (aim_x - h["x"]) * jump_range / aim_distance
+                aim_y = h["y"] + (aim_y - h["y"]) * jump_range / aim_distance
+            destination = {"x": aim_x, "y": aim_y, "radius": h["radius"], "prisonId": h.get("prisonId")}
+            self._clamp_to_map(destination)
+            h["minhJumpStartX"], h["minhJumpStartY"] = h["x"], h["y"]
+            h["minhJumpEndX"], h["minhJumpEndY"] = destination["x"], destination["y"]
+            h["minhJumpStartTime"] = self.time
+            h["minhJumpDuration"] = duration
+            h["minhJumpUntil"] = self.time + duration
+            h["minhJumpLandingRadius"] = float(skill.get("radius", 105.0))
+            h["minhJumpLandingHeal"] = float(skill.get("heal", 48.0)) * dmg_scale + h["level"] * 4.0
+            h["minhJumpStealthDuration"] = float(skill.get("stealthDuration", 2.0))
+            h["animState"] = "skill"
+            h["animActionUntil"] = self.time + duration
+            self.effects.append({"type": "flash", "x": h["x"], "y": h["y"], "radius": 38, "color": "#7dd3fc", "ttl": 0.3})
+        elif stype == "susanoo_form":
+            h["susanooUntil"] = self.time + float(skill.get("duration", 8.0))
+            h["indraReady"] = True
+            rad = float(skill.get("radius", 185))
+            self.effects.append({"type": "indra", "x": h["x"], "y": h["y"], "radius": rad, "color": "#9333ea", "ttl": 0.5})
+            for other in self.heroes.values():
+                if other["team"] != h["team"] and other["alive"] and dist(h["x"], h["y"], other["x"], other["y"]) <= rad + other["radius"]:
+                    self._apply_damage_to_hero(other, dmg, h["id"])
+                    self._apply_amaterasu(other, h["id"])
+                    other["slowFactor"] = 0.45
+                    other["slowUntil"] = self.time + 2.5
+                    other["susanooMarkUntil"] = self.time + 3.0
+            for m in list(self.minions.values()):
+                if m["team"] != h["team"] and dist(h["x"], h["y"], m["x"], m["y"]) <= rad + m["radius"]:
+                    m["hp"] -= dmg
+        elif stype == "shield":
+            h["shield"] = float(skill["shield"] * dmg_scale + h["level"] * 20)
             h["shieldUntil"] = self.time + skill["duration"]
             self.effects.append({"type": "shield", "x": h["x"], "y": h["y"], "radius": h["radius"] + 16, "color": "#38bdf8", "ttl": 0.4})
         elif stype == "dash_damage":
@@ -327,7 +750,7 @@ class GameEngine:
                     tx, ty = aim_x, aim_y
 
             rad = float(skill["radius"])
-            self.effects.append({"type": "explosion", "x": tx, "y": ty, "radius": rad, "color": "#c084fc" if h["heroId"] == "zeph" else "#fb923c", "ttl": 0.45})
+            self.effects.append({"type": "explosion", "x": tx, "y": ty, "radius": rad, "color": "#fb923c", "ttl": 0.45})
             for other in self.heroes.values():
                 if other["team"] != h["team"] and other["alive"] and dist(tx, ty, other["x"], other["y"]) <= rad + other["radius"]:
                     self._apply_damage_to_hero(other, dmg, h["id"])
@@ -350,11 +773,64 @@ class GameEngine:
         self.effects = [e for e in self.effects if e["ttl"] > dt]
         for e in self.effects:
             e["ttl"] -= dt
+            if e.get("type") == "healing_aura":
+                owner = self.heroes.get(e.get("ownerId"))
+                if owner:
+                    e["x"], e["y"] = owner["x"], owner["y"]
+
+        for caster in self.heroes.values():
+            if caster["heroId"] != "minh" or not caster["alive"] or self.time >= caster["minhAuraUntil"]:
+                continue
+            if self.time >= caster["minhAuraNextHeal"]:
+                caster["minhAuraNextHeal"] += 1.0
+                for ally in self.heroes.values():
+                    if (ally["team"] == caster["team"] and ally["alive"] and
+                            ally.get("prisonId") == caster.get("prisonId") and
+                            dist(caster["x"], caster["y"], ally["x"], ally["y"]) <= caster["minhAuraRadius"] + ally["radius"]):
+                        old_hp = ally["hp"]
+                        ally["hp"] = min(ally["maxHp"], ally["hp"] + caster["minhAuraHeal"])
+                        if ally["hp"] > old_hp:
+                            self.effects.append({
+                                "type": "heal_pulse",
+                                "x": ally["x"],
+                                "y": ally["y"],
+                                "radius": ally["radius"] + 13.0,
+                                "color": "#86efac",
+                                "ttl": 0.55,
+                            })
+
+        # Kích hoạt đòn rơi trễ (Mũi Tên Indra sau 1s)
+        pending_strikes = []
+        for s in self.delayed_strikes:
+            if self.time >= s["triggerAt"]:
+                tx, ty, rad, indra_dmg = s["x"], s["y"], s["radius"], s["damage"]
+                self.effects.append({"type": "indra", "x": tx, "y": ty, "radius": rad, "color": "#a855f7", "ttl": 0.55, "maxTtl": 0.55})
+                for other in self.heroes.values():
+                    if other["team"] != s["team"] and other["alive"] and dist(tx, ty, other["x"], other["y"]) <= rad + other["radius"]:
+                        self._apply_damage_to_hero(other, indra_dmg, s["ownerId"])
+                        self._apply_amaterasu(other, s["ownerId"])
+                for m in list(self.minions.values()):
+                    if m["team"] != s["team"] and dist(tx, ty, m["x"], m["y"]) <= rad + m["radius"]:
+                        m["hp"] -= indra_dmg
+                for st_id, st in self.structures.items():
+                    if st["team"] != s["team"] and dist(tx, ty, st["x"], st["y"]) <= rad + st["radius"]:
+                        self.damage_structure(st_id, indra_dmg * 0.45, s["team"])
+            else:
+                pending_strikes.append(s)
+        self.delayed_strikes = pending_strikes
 
         # Sinh lính theo đợt
         if self.time >= self._next_wave_time:
             self._spawn_minion_wave()
             self._next_wave_time = self.time + self.map_cfg["minionWaveInterval"]
+
+        # Kiểm tra các Nhà Tù Không Gian đang hoạt động (hết 10s hoặc 1 người bị hạ -> trả về map chính)
+        for pid in list(self.prisons.keys()):
+            pr = self.prisons[pid]
+            c_hero = self.heroes.get(pr["casterId"])
+            t_hero = self.heroes.get(pr["targetId"])
+            if self.time >= pr["endAt"] or not c_hero or not t_hero or not c_hero["alive"] or not t_hero["alive"]:
+                self._release_prison(pid)
 
         # Cập nhật Tướng
         for hid, h in self.heroes.items():
@@ -364,8 +840,29 @@ class GameEngine:
                     h["alive"] = True
                     h["hp"] = h["maxHp"]
                     h["mana"] = h["maxMana"]
-                    h["x"] = 120.0 if h["team"] == "blue" else float(self.map_cfg["width"] - 120)
-                    h["y"] = float(self.map_cfg["laneY"])
+                    h["stunUntil"] = 0.0
+                    h["stealthUntil"] = 0.0
+                    h["dodgeUntil"] = 0.0
+                    h["qPendingCd"] = False
+                    h["counterTarget"] = None
+                    h["chidoriChargeUntil"] = 0.0
+                    h["chidoriDashUntil"] = 0.0
+                    h["shRideUntil"] = 0.0
+                    h["shSpinUntil"] = 0.0
+                    h["rChargeUntil"] = 0.0
+                    h["knockbackUntil"] = 0.0
+                    h["susanooUntil"] = 0.0
+                    h["indraReady"] = False
+                    h["amaterasuUntil"] = 0.0
+                    h["batonUntil"] = 0.0
+                    h["chainChargeUntil"] = 0.0
+                    h["chainDashUntil"] = 0.0
+                    h["minhJumpUntil"] = 0.0
+                    h["prisonId"] = None
+                    h["shield"] = 0.0
+                    f = self.config["fountains"][h["team"]]
+                    h["x"] = float(f["x"])
+                    h["y"] = float(f["y"])
                 continue
 
             h["mana"] = min(h["maxMana"], h["mana"] + 8.0 * dt)
@@ -375,7 +872,42 @@ class GameEngine:
             h["cdR"] = max(0.0, h["cdR"] - dt)
             h["cdFlash"] = max(0.0, h["cdFlash"] - dt)
 
-            # Tế đàn hồi máu & bảo vệ
+            if h["qPendingCd"]:
+                q_sk = self.config["heroes"][h["heroId"]]["skills"]["Q"]
+                q_cd = max(float(q_sk["cooldown"]) * 0.65, float(q_sk["cooldown"]) - 0.4 * max(0, h["skillLevels"]["Q"] - 1))
+                if h["counterTarget"] is None and self.time >= h["dodgeUntil"]:
+                    h["qPendingCd"] = False
+                    h["cdQ"] = q_cd
+                elif h["counterTarget"] is not None and self.time >= h["counterUntil"]:
+                    h["qPendingCd"] = False
+                    h["counterTarget"] = None
+                    h["cdQ"] = q_cd
+
+            if h["indraReady"] and self.time >= h["susanooUntil"]:
+                r_sk = self.config["heroes"][h["heroId"]]["skills"]["R"]
+                r_cd = max(float(r_sk["cooldown"]) * 0.65, float(r_sk["cooldown"]) - 2.0 * max(0, h["skillLevels"]["R"] - 1))
+                h["indraReady"] = False
+                h["cdR"] = r_cd
+
+            if self.time < h["amaterasuUntil"]:
+                h["amaterasuTickTimer"] += dt
+                if h["amaterasuTickTimer"] >= 0.5:
+                    h["amaterasuTickTimer"] -= 0.5
+                    src = self.heroes.get(h["amaterasuSource"])
+                    src_lv = src["level"] if src else 1
+                    dot_dmg = (24.0 + src_lv * 3.0) * 0.5
+                    self._apply_damage_to_hero(h, dot_dmg, h["amaterasuSource"])
+                    self.effects.append({"type": "amaterasu", "x": h["x"], "y": h["y"], "radius": h["radius"] + 10, "color": "#09090b", "ttl": 0.25})
+                    if not h["alive"]:
+                        continue
+                if self.time < h["amaterasuSpreadUntil"]:
+                    for other in self.heroes.values():
+                        if other["id"] != h["id"] and other["team"] == h["team"] and other["alive"] and dist(h["x"], h["y"], other["x"], other["y"]) <= 115.0:
+                            if self.time >= other["amaterasuUntil"]:
+                                other["amaterasuUntil"] = self.time + 4.0
+                                other["amaterasuSource"] = h["amaterasuSource"]
+                                other["amaterasuSpreadUntil"] = h["amaterasuSpreadUntil"]
+
             own_f = self.config["fountains"][h["team"]]
             if dist(h["x"], h["y"], own_f["x"], own_f["y"]) <= own_f["radius"]:
                 h["hp"] = min(h["maxHp"], h["hp"] + own_f["healPerSec"] * dt)
@@ -388,9 +920,217 @@ class GameEngine:
                     continue
 
             inp = self.inputs.get(hid, {})
-            h["aimAngle"] = float(inp.get("aimAngle", h["aimAngle"]))
+            if h["minhJumpUntil"] > 0.0:
+                duration = max(0.05, h["minhJumpDuration"])
+                progress = min(1.0, max(0.0, (self.time - h["minhJumpStartTime"]) / duration))
+                h["x"] = h["minhJumpStartX"] + (h["minhJumpEndX"] - h["minhJumpStartX"]) * progress
+                h["y"] = h["minhJumpStartY"] + (h["minhJumpEndY"] - h["minhJumpStartY"]) * progress
+                self._clamp_to_map(h)
+                h["vx"] = 0.0
+                h["vy"] = 0.0
+                h["animState"] = "skill"
+                if progress >= 1.0:
+                    h["minhJumpUntil"] = 0.0
+                    h["animState"] = "idle"
+                    h["animActionUntil"] = self.time
+                    radius = h["minhJumpLandingRadius"]
+                    self.effects.append({
+                        "type": "minh_landing",
+                        "x": h["x"],
+                        "y": h["y"],
+                        "radius": radius,
+                        "color": "#4ade80",
+                        "ttl": 0.75,
+                        "maxTtl": 0.75,
+                    })
+                    for ally in self.heroes.values():
+                        if (ally["team"] == h["team"] and ally["alive"] and
+                                ally.get("prisonId") == h.get("prisonId") and
+                                dist(h["x"], h["y"], ally["x"], ally["y"]) <= radius + ally["radius"]):
+                            ally["hp"] = min(ally["maxHp"], ally["hp"] + h["minhJumpLandingHeal"])
+                            ally["stealthUntil"] = max(ally["stealthUntil"], self.time + h["minhJumpStealthDuration"])
+                            self.effects.append({
+                                "type": "heal_pulse",
+                                "x": ally["x"],
+                                "y": ally["y"],
+                                "radius": ally["radius"] + 18.0,
+                                "color": "#86efac",
+                                "ttl": 0.7,
+                            })
+                continue
+            # Dũng chiêu E: hết 0.3s rặn -> phi xích thẳng theo hướng lúc thi triển trong 0.5s
+            if h["chainChargeUntil"] > 0.0 and self.time >= h["chainChargeUntil"]:
+                h["chainChargeUntil"] = 0.0
+                ang = h["chainAngle"]
+                fly_t = max(0.1, h["chainFlyTime"])
+                speed = h["chainRange"] / fly_t
+                sx = h["x"] + math.cos(ang) * (h["radius"] + 6)
+                sy = h["y"] + math.sin(ang) * (h["radius"] + 6)
+                self.projectiles.append({
+                    "ownerId": h["id"],
+                    "team": h["team"],
+                    "prisonId": h.get("prisonId"),
+                    "ox": h["x"],
+                    "oy": h["y"],
+                    "x": sx,
+                    "y": sy,
+                    "vx": math.cos(ang) * speed,
+                    "vy": math.sin(ang) * speed,
+                    "radius": 14,
+                    "damage": h["chainDamage"],
+                    "rangeLeft": h["chainRange"],
+                    "color": "#94a3b8",
+                    "shape": "chain",
+                    "angle": round(ang, 3),
+                    "isSkill": True,
+                    "kind": "chain",
+                    "stun": h["chainStun"],
+                    "dashTime": h["chainDashTime"],
+                })
 
-            # Di chuyển WASD chuẩn hóa
+            # Đang lao tới địch sau khi xích trúng (0.5s)
+            if h["chainDashUntil"] > 0.0:
+                dur = max(0.05, h["chainDashDuration"])
+                t_cd = min(1.0, max(0.0, (self.time - h["chainDashStartTime"]) / dur))
+                h["x"] = h["chainDashStartX"] + (h["chainDashEndX"] - h["chainDashStartX"]) * t_cd
+                h["y"] = h["chainDashStartY"] + (h["chainDashEndY"] - h["chainDashStartY"]) * t_cd
+                self._clamp_to_map(h)
+                h["vx"] = 0.0
+                h["vy"] = 0.0
+                if t_cd >= 1.0:
+                    h["chainDashUntil"] = 0.0
+                continue
+
+            if h["chidoriChargeUntil"] > 0.0 and self.time >= h["chidoriChargeUntil"]:
+                h["chidoriChargeUntil"] = 0.0
+                h["chidoriDashUntil"] = self.time + 0.24
+                ang = float(inp.get("aimAngle", h["chidoriAngle"]))
+                h["aimAngle"] = ang
+                sx, sy = h["x"], h["y"]
+                h["x"] += math.cos(ang) * h["chidoriRange"]
+                h["y"] += math.sin(ang) * h["chidoriRange"]
+                self._clamp_to_map(h)
+                ex, ey = h["x"], h["y"]
+                seg_dx, seg_dy = ex - sx, ey - sy
+                seg_len2 = seg_dx * seg_dx + seg_dy * seg_dy
+                c_dmg = h["chidoriDamage"]
+                for other in self.heroes.values():
+                    if other["team"] != h["team"] and other["alive"]:
+                        t_proj = 0.0 if seg_len2 <= 0 else max(0.0, min(1.0, ((other["x"] - sx) * seg_dx + (other["y"] - sy) * seg_dy) / seg_len2))
+                        cx, cy = sx + seg_dx * t_proj, sy + seg_dy * t_proj
+                        if dist(cx, cy, other["x"], other["y"]) <= 68 + other["radius"]:
+                            self._apply_damage_to_hero(other, c_dmg, h["id"])
+                            self._apply_amaterasu(other, h["id"])
+                            if self.time < other["susanooMarkUntil"]:
+                                other["stunUntil"] = max(other["stunUntil"], self.time + 1.0)
+                for m in list(self.minions.values()):
+                    if m["team"] != h["team"]:
+                        t_proj = 0.0 if seg_len2 <= 0 else max(0.0, min(1.0, ((m["x"] - sx) * seg_dx + (m["y"] - sy) * seg_dy) / seg_len2))
+                        cx, cy = sx + seg_dx * t_proj, sy + seg_dy * t_proj
+                        if dist(cx, cy, m["x"], m["y"]) <= 68 + m["radius"]:
+                            m["hp"] -= c_dmg
+                h["hp"] = min(h["maxHp"], h["hp"] + h["chidoriHeal"])
+                h["mana"] = min(h["maxMana"], h["mana"] + 20.0)
+
+            # Đang bay trên không do chiêu R (Ôm Ném) của The Anh (0.5s)
+            if h["knockbackUntil"] > 0.0:
+                dur = max(0.05, h["knockbackDuration"])
+                t_kb = min(1.0, max(0.0, (self.time - h["knockbackStartTime"]) / dur))
+                h["x"] = h["knockbackStartX"] + (h["knockbackEndX"] - h["knockbackStartX"]) * t_kb
+                h["y"] = h["knockbackStartY"] + (h["knockbackEndY"] - h["knockbackStartY"]) * t_kb
+                self._clamp_to_map(h)
+                h["vx"] = 0.0
+                h["vy"] = 0.0
+                if t_kb >= 1.0:
+                    h["knockbackUntil"] = 0.0
+                    self.effects.append({"type": "explosion", "x": h["x"], "y": h["y"], "radius": 68, "color": "#f97316", "ttl": 0.35})
+                    h["stunUntil"] = max(h["stunUntil"], self.time + h["knockbackStun"])
+                    self._apply_damage_to_hero(h, h["knockbackDamage"], h["knockbackAttacker"])
+                continue
+
+            # Hoàn tất tụ lực chiêu R của The Anh (Ôm Ném sau 1.0s -> bay tới con trỏ trong 0.5s)
+            if h["rChargeUntil"] > 0.0 and self.time >= h["rChargeUntil"]:
+                h["rChargeUntil"] = 0.0
+                ang = float(inp.get("aimAngle", h["aimAngle"]))
+                h["aimAngle"] = ang
+                rad = h["rChargeRadius"]
+                throw_d = h["rChargeThrowDist"]
+                if "aimX" in inp and "aimY" in inp:
+                    aim_x = float(inp["aimX"])
+                    aim_y = float(inp["aimY"])
+                    d_aim = dist(h["x"], h["y"], aim_x, aim_y)
+                    if d_aim > throw_d and d_aim > 0:
+                        tx = h["x"] + ((aim_x - h["x"]) / d_aim) * throw_d
+                        ty = h["y"] + ((aim_y - h["y"]) / d_aim) * throw_d
+                    elif d_aim > 0:
+                        tx, ty = aim_x, aim_y
+                    else:
+                        tx = h["x"] + math.cos(ang) * throw_d
+                        ty = h["y"] + math.sin(ang) * throw_d
+                else:
+                    tx = h["x"] + math.cos(ang) * throw_d
+                    ty = h["y"] + math.sin(ang) * throw_d
+                r_dmg = h["rChargeDamage"]
+                r_stun = h["rChargeStun"]
+                self.effects.append({"type": "explosion", "x": h["x"], "y": h["y"], "radius": rad, "color": "#f97316", "ttl": 0.45})
+                for other in self.heroes.values():
+                    if other["team"] != h["team"] and other["alive"] and dist(h["x"], h["y"], other["x"], other["y"]) <= rad + other["radius"]:
+                        other["chidoriChargeUntil"] = 0.0
+                        other["rChargeUntil"] = 0.0
+                        other["shRideUntil"] = 0.0
+                        other["knockbackStartX"] = other["x"]
+                        other["knockbackStartY"] = other["y"]
+                        other["knockbackEndX"] = tx
+                        other["knockbackEndY"] = ty
+                        other["knockbackStartTime"] = self.time
+                        other["knockbackDuration"] = 0.7
+                        other["knockbackUntil"] = self.time + 0.7
+                        other["knockbackDamage"] = r_dmg
+                        other["knockbackStun"] = r_stun
+                        other["knockbackAttacker"] = h["id"]
+                for m in list(self.minions.values()):
+                    if m["team"] != h["team"] and dist(h["x"], h["y"], m["x"], m["y"]) <= rad + m["radius"]:
+                        m["x"], m["y"] = tx, ty
+                        m["hp"] -= r_dmg
+
+            # Xe SH 2022 125i: va chạm tướng địch hoặc hết 3s -> xoay 1 vòng đáp đất làm choáng 0.3s
+            if h["shRideUntil"] > 0.0:
+                collided = any(
+                    other["team"] != h["team"] and other["alive"] and dist(h["x"], h["y"], other["x"], other["y"]) <= h["radius"] + other["radius"] + 16.0
+                    for other in self.heroes.values()
+                )
+                if collided or self.time >= h["shRideUntil"]:
+                    h["shRideUntil"] = 0.0
+                    h["speedBoostUntil"] = 0.0
+                    h["shSpinUntil"] = self.time + 0.45
+                    h["animState"] = "skill"
+                    h["animActionUntil"] = self.time + 0.45
+                    s_rad = h["shRadius"]
+                    self.effects.append({"type": "explosion", "x": h["x"], "y": h["y"], "radius": s_rad, "color": "#be123c", "ttl": 0.38})
+                    for other in self.heroes.values():
+                        if other["team"] != h["team"] and other["alive"] and dist(h["x"], h["y"], other["x"], other["y"]) <= s_rad + other["radius"]:
+                            self._apply_damage_to_hero(other, h["shDamage"], h["id"])
+                            other["stunUntil"] = max(other["stunUntil"], self.time + h["shStun"])
+                    for m in list(self.minions.values()):
+                        if m["team"] != h["team"] and dist(h["x"], h["y"], m["x"], m["y"]) <= s_rad + m["radius"]:
+                            m["hp"] -= h["shDamage"]
+
+            if self.time < h["stunUntil"]:
+                h["chidoriChargeUntil"] = 0.0
+                h["rChargeUntil"] = 0.0
+                h["vx"] = 0.0
+                h["vy"] = 0.0
+                if self.time >= h["animActionUntil"]:
+                    h["animState"] = "idle"
+                continue
+
+            h["aimAngle"] = float(inp.get("aimAngle", h["aimAngle"]))
+            if self.time < h["chidoriChargeUntil"] or self.time < h["rChargeUntil"]:
+                h["vx"] = 0.0
+                h["vy"] = 0.0
+                h["animState"] = "skill"
+                continue
+
             dx = (1.0 if inp.get("right") else 0.0) - (1.0 if inp.get("left") else 0.0)
             dy = (1.0 if inp.get("down") else 0.0) - (1.0 if inp.get("up") else 0.0)
             if dx != 0.0 or dy != 0.0:
@@ -398,7 +1138,8 @@ class GameEngine:
                 dx /= mag
                 dy /= mag
                 slow = h["slowFactor"] if self.time < h["slowUntil"] else 0.0
-                spd = h["speed"] * (1.0 - slow)
+                boost = h["speedBoostFactor"] if self.time < h["speedBoostUntil"] else 0.0
+                spd = h["speed"] * max(0.2, 1.0 - slow + boost)
                 h["vx"] = dx * spd
                 h["vy"] = dy * spd
                 h["x"] += h["vx"] * dt
@@ -412,7 +1153,6 @@ class GameEngine:
                 if self.time >= h["animActionUntil"]:
                     h["animState"] = "idle"
 
-            # Kỹ năng
             if inp.get("flash"):
                 self._cast_skill(h, "flash", inp)
             if inp.get("skillQ"):
@@ -422,32 +1162,82 @@ class GameEngine:
             if inp.get("skillR"):
                 self._cast_skill(h, "R", inp)
 
-            # Đánh thường
             if inp.get("attack") and h["atkTimer"] <= 0.0:
-                h["atkTimer"] = h["attackCooldown"]
+                is_baton = self.time < h["batonUntil"]
+                atk_spd_mult = (1.0 + float(h.get("batonAttackSpeedBoost", 0.25))) if is_baton else 1.0
+                h["atkTimer"] = h["attackCooldown"] / atk_spd_mult
                 h["lastAttackTime"] = self.time
+                h["stealthUntil"] = 0.0
                 h["animState"] = "attack"
-                h["animActionUntil"] = self.time + 0.22
+                h["animActionUntil"] = self.time + 0.24
+                h["attackCombo"] = (h["attackCombo"] + 1) % 2
                 ang = h["aimAngle"]
-                self.projectiles.append({
-                    "ownerId": h["id"],
-                    "team": h["team"],
-                    "x": h["x"] + math.cos(ang) * (h["radius"] + 6),
-                    "y": h["y"] + math.sin(ang) * (h["radius"] + 6),
-                    "vx": math.cos(ang) * h["projectileSpeed"],
-                    "vy": math.sin(ang) * h["projectileSpeed"],
-                    "radius": 7,
-                    "damage": h["damage"],
-                    "rangeLeft": h["attackRange"] + 25,
-                    "color": "#f8fafc",
-                    "isSkill": False,
-                })
+                tpl = self.config["heroes"][h["heroId"]]
 
-        # Lực tách mềm giữa các tướng tránh chồng đè
+                # Dũng chiêu Q: đang cầm gậy trắng công an -> vung gậy hình quạt phía trước, tăng tốc đánh, hút máu & làm chậm
+                if is_baton:
+                    b_rng = h["batonRange"]
+                    b_dmg = h["damage"] * 1.15
+                    total_dealt = 0.0
+                    self.effects.append({
+                        "type": "baton_fan",
+                        "x": h["x"],
+                        "y": h["y"],
+                        "angle": ang,
+                        "radius": b_rng,
+                        "color": "#f8fafc",
+                        "ttl": 0.24,
+                    })
+                    for other in self.heroes.values():
+                        if other["team"] != h["team"] and other["alive"] and other.get("prisonId") == h.get("prisonId"):
+                            d = dist(h["x"], h["y"], other["x"], other["y"])
+                            if d <= b_rng + other["radius"]:
+                                ang_to = math.atan2(other["y"] - h["y"], other["x"] - h["x"])
+                                diff = abs((ang_to - ang + math.pi) % (2.0 * math.pi) - math.pi)
+                                if diff <= 1.32:
+                                    self._apply_damage_to_hero(other, b_dmg, h["id"], is_basic=True)
+                                    other["slowFactor"] = max(other["slowFactor"], h["batonSlow"])
+                                    other["slowUntil"] = max(other["slowUntil"], self.time + h["batonSlowDuration"])
+                                    total_dealt += b_dmg
+                    if not h.get("prisonId"):
+                        for m in list(self.minions.values()):
+                            if m["team"] != h["team"] and m["hp"] > 0:
+                                d = dist(h["x"], h["y"], m["x"], m["y"])
+                                if d <= b_rng + m["radius"]:
+                                    ang_to = math.atan2(m["y"] - h["y"], m["x"] - h["x"])
+                                    diff = abs((ang_to - ang + math.pi) % (2.0 * math.pi) - math.pi)
+                                    if diff <= 1.32:
+                                        m["hp"] -= b_dmg
+                                        total_dealt += b_dmg
+                    if total_dealt > 0:
+                        heal = total_dealt * h["batonLifesteal"]
+                        h["hp"] = min(h["maxHp"], h["hp"] + heal)
+                else:
+                    atk_color = "#a855f7" if (tpl.get("attackShape") == "slash_arc" and self.time < h["susanooUntil"]) else tpl.get("attackColor", "#f8fafc")
+                    self.projectiles.append({
+                        "ownerId": h["id"],
+                        "team": h["team"],
+                        "prisonId": h.get("prisonId"),
+                        "x": h["x"] + math.cos(ang) * (h["radius"] + 6),
+                        "y": h["y"] + math.sin(ang) * (h["radius"] + 6),
+                        "vx": math.cos(ang) * h["projectileSpeed"],
+                        "vy": math.sin(ang) * h["projectileSpeed"],
+                        "radius": 12 if tpl.get("attackShape") == "slash_arc" else (10 if tpl.get("attackShape") == "basketball" else (9 if tpl.get("attackShape") == "billiard_ball" else (8 if tpl.get("attackShape") == "shuttlecock" else 7))),
+                        "damage": h["damage"],
+                        "rangeLeft": h["attackRange"] + 25,
+                        "color": atk_color,
+                        "shape": tpl.get("attackShape", "orb"),
+                        "angle": round(ang, 3),
+                        "isSkill": False,
+                    })
+
+        # Lực tách mềm giữa các tướng cùng không gian tránh chồng đè
         hero_list = [h for h in self.heroes.values() if h["alive"]]
         for i in range(len(hero_list)):
             for j in range(i + 1, len(hero_list)):
                 a, b = hero_list[i], hero_list[j]
+                if a.get("prisonId") != b.get("prisonId"):
+                    continue
                 dx, dy = b["x"] - a["x"], b["y"] - a["y"]
                 d = math.hypot(dx, dy)
                 min_d = a["radius"] + b["radius"]
@@ -515,7 +1305,7 @@ class GameEngine:
                 if target_pos:
                     ang = math.atan2(target_pos[1] - m["y"], target_pos[0] - m["x"])
                 else:
-                    ang = 0.0 if m["team"] == "blue" else math.pi
+                    ang = self.bridge_angle_blue if m["team"] == "blue" else (self.bridge_angle_blue + math.pi)
                 m["x"] += math.cos(ang) * m["speed"] * dt
                 m["y"] += math.sin(ang) * m["speed"] * dt
 
@@ -583,32 +1373,110 @@ class GameEngine:
             p["x"] += step_x
             p["y"] += step_y
             p["rangeLeft"] -= math.hypot(step_x, step_y)
+            if p.get("kind") == "chain":
+                owner = self.heroes.get(p["ownerId"])
+                if owner and owner["alive"]:
+                    p["ox"] = owner["x"]
+                    p["oy"] = owner["y"]
             if p["rangeLeft"] <= 0:
                 continue
 
             hit = False
-            # Trúng tướng địch
+            proj_prison = p.get("prisonId")
+            # Kim hồi phục có thể trúng đồng minh hoặc kẻ địch; đạn thường chỉ trúng địch.
+            support_syringe = p.get("kind") == "healing_syringe"
             for h in self.heroes.values():
-                if h["team"] != p["team"] and h["alive"]:
+                eligible_team = True if support_syringe else h["team"] != p["team"]
+                if eligible_team and h["id"] != p.get("ownerId") and h["alive"] and h.get("prisonId") == proj_prison:
                     if dist(p["x"], p["y"], h["x"], h["y"]) <= p["radius"] + h["radius"]:
-                        self._apply_damage_to_hero(h, p["damage"], p["ownerId"] if not p.get("isTurret") else None)
+                        if support_syringe:
+                            if h["id"] in p["hitHeroIds"]:
+                                continue
+                            p["hitHeroIds"].append(h["id"])
+                            if h["team"] == p["team"]:
+                                h["hp"] = min(h["maxHp"], h["hp"] + p.get("heal", 0.0))
+                                self.effects.append({"type": "heal_pulse", "x": h["x"], "y": h["y"], "radius": h["radius"] + 17.0, "color": "#86efac", "ttl": 0.65})
+                            else:
+                                self._apply_damage_to_hero(h, p["damage"], p["ownerId"], is_basic=False)
+                                h["slowFactor"] = max(h["slowFactor"], p.get("slow", 0.35))
+                                h["slowUntil"] = max(h["slowUntil"], self.time + p.get("slowDuration", 1.5))
+                                self.effects.append({"type": "explosion", "x": h["x"], "y": h["y"], "radius": h["radius"] + 20.0, "color": "#38bdf8", "ttl": 0.35})
+                            continue
+                        kind = p.get("kind")
+                        is_basic = not p.get("isSkill") and not p.get("isTurret")
+                        attacker_id = p["ownerId"] if not p.get("isTurret") else None
+                        self._apply_damage_to_hero(h, p["damage"], attacker_id, is_basic=is_basic)
+                        if kind == "chain":
+                            owner = self.heroes.get(p["ownerId"])
+                            stun_t = float(p.get("stun", 0.5))
+                            dash_t = float(p.get("dashTime", 0.5))
+                            h["stunUntil"] = max(h["stunUntil"], self.time + stun_t)
+                            if owner and owner["alive"] and owner.get("prisonId") == h.get("prisonId"):
+                                ang_to = math.atan2(h["y"] - owner["y"], h["x"] - owner["x"])
+                                owner["chainDashStartX"] = owner["x"]
+                                owner["chainDashStartY"] = owner["y"]
+                                owner["chainDashEndX"] = h["x"] - math.cos(ang_to) * (h["radius"] + owner["radius"] + 6)
+                                owner["chainDashEndY"] = h["y"] - math.sin(ang_to) * (h["radius"] + owner["radius"] + 6)
+                                owner["chainDashStartTime"] = self.time
+                                owner["chainDashDuration"] = dash_t
+                                owner["chainDashUntil"] = self.time + dash_t
+                                owner["aimAngle"] = ang_to
+                                self.effects.append({"type": "explosion", "x": h["x"], "y": h["y"], "radius": 44, "color": "#94a3b8", "ttl": 0.28})
+                        elif kind == "handcuffs":
+                            owner = self.heroes.get(p["ownerId"])
+                            if owner and owner["alive"] and h["alive"] and not owner.get("prisonId") and not h.get("prisonId"):
+                                pid = f"prison_{self._next_id}"
+                                self._next_id += 1
+                                cx, cy = 1800.0, -1200.0
+                                half_s = float(p.get("prisonHalfSize", 360.0))
+                                dur = float(p.get("prisonDuration", 10.0))
+                                self.prisons[pid] = {
+                                    "id": pid,
+                                    "casterId": owner["id"],
+                                    "targetId": h["id"],
+                                    "cx": cx,
+                                    "cy": cy,
+                                    "halfSize": half_s,
+                                    "endAt": self.time + dur,
+                                    "casterOrigX": owner["x"],
+                                    "casterOrigY": owner["y"],
+                                    "targetOrigX": h["x"],
+                                    "targetOrigY": h["y"],
+                                }
+                                owner["prisonId"] = pid
+                                h["prisonId"] = pid
+                                owner["chainDashUntil"] = 0.0
+                                h["chainDashUntil"] = 0.0
+                                owner["x"], owner["y"] = cx - 185.0, cy
+                                h["x"], h["y"] = cx + 185.0, cy
+                                owner["aimAngle"] = 0.0
+                                h["aimAngle"] = math.pi
+                                self.effects.append({"type": "indra", "x": cx, "y": cy, "radius": 180, "color": "#facc15", "ttl": 0.55})
                         hit = True
                         break
             if hit:
                 continue
 
-            # Trúng lính địch
-            for m in self.minions.values():
-                if m["team"] != p["team"] and m["hp"] > 0:
-                    if dist(p["x"], p["y"], m["x"], m["y"]) <= p["radius"] + m["radius"]:
-                        m["hp"] -= p["damage"]
-                        hit = True
-                        break
+            # Kim Q cũng gây sát thương lên lính địch.
+            if not proj_prison:
+                for m in self.minions.values():
+                    if m["team"] != p["team"] and m["hp"] > 0:
+                        if dist(p["x"], p["y"], m["x"], m["y"]) <= p["radius"] + m["radius"]:
+                            if support_syringe:
+                                if m["id"] in p["hitMinionIds"]:
+                                    continue
+                                p["hitMinionIds"].append(m["id"])
+                            m["hp"] -= p["damage"]
+                            if support_syringe:
+                                self.effects.append({"type": "explosion", "x": m["x"], "y": m["y"], "radius": m["radius"] + 20.0, "color": "#38bdf8", "ttl": 0.35})
+                                continue
+                            hit = True
+                            break
             if hit:
                 continue
 
-            # Trúng công trình địch
-            if not p.get("isTurret"):
+            # Trúng công trình địch (chỉ ngoài bản đồ chính)
+            if not p.get("isTurret") and not proj_prison and not support_syringe:
                 for st_id, st in self.structures.items():
                     if st["team"] != p["team"] and self._is_structure_vulnerable(st):
                         if dist(p["x"], p["y"], st["x"], st["y"]) <= p["radius"] + st["radius"]:
@@ -619,6 +1487,22 @@ class GameEngine:
             if not hit:
                 alive_proj.append(p)
         self.projectiles = alive_proj
+
+        # Cập nhật Health Relics (Hồi máu ARAM)
+        for r in self.relics:
+            if not r["active"]:
+                r["timer"] -= dt
+                if r["timer"] <= 0:
+                    r["active"] = True
+            else:
+                for h in self.heroes.values():
+                    if h["alive"] and dist(h["x"], h["y"], r["x"], r["y"]) <= r["radius"] + h["radius"]:
+                        r["active"] = False
+                        r["timer"] = r["cooldown"]
+                        h["hp"] = min(h["maxHp"], h["hp"] + 180.0 + h["level"] * 20.0)
+                        h["mana"] = min(h["maxMana"], h["mana"] + 110.0)
+                        self.effects.append({"type": "levelup", "x": r["x"], "y": r["y"], "radius": 44, "color": "#34d399", "ttl": 0.55})
+                        break
 
     def _on_minion_death(self, m: dict):
         # Chia EXP cho tướng phe đối địch đứng gần
@@ -646,9 +1530,15 @@ class GameEngine:
         reveal_dur = self.map_cfg.get("bushRevealDuration", 1.5)
         for h in self.heroes.values():
             if h["team"] != viewer_team and h["alive"]:
+                if self.time < h["stealthUntil"]:
+                    continue
                 b = self._bush_for_pos(h["x"], h["y"])
                 if b and b not in allied_bushes and (self.time - h["lastAttackTime"] > reveal_dur):
                     continue
+            knockback_t = max(0.0, min(1.0, (self.time - h["knockbackStartTime"]) / max(0.05, h["knockbackDuration"])))
+            jump_t = max(0.0, min(1.0, (self.time - h["minhJumpStartTime"]) / max(0.05, h["minhJumpDuration"])))
+            knockback_height = 4.0 * knockback_t * (1.0 - knockback_t) * 145.0 if self.time < h["knockbackUntil"] else 0.0
+            jump_height = 4.0 * jump_t * (1.0 - jump_t) * 72.0 if self.time < h["minhJumpUntil"] else 0.0
             visible_heroes.append({
                 "id": h["id"],
                 "name": h["name"],
@@ -670,10 +1560,36 @@ class GameEngine:
                 "cdE": round(h["cdE"], 1),
                 "cdR": round(h["cdR"], 1),
                 "cdFlash": round(h["cdFlash"], 1),
+                "skillPoints": h["skillPoints"],
+                "skillLevels": dict(h["skillLevels"]),
                 "kills": h["kills"],
                 "deaths": h["deaths"],
                 "assists": h["assists"],
                 "anim": h["animState"],
+                "combo": h["attackCombo"],
+                "susanoo": self.time < h["susanooUntil"],
+                "susanooShoot": self.time < h["susanooShootUntil"],
+                "chidoriCharge": self.time < h["chidoriChargeUntil"],
+                "chidoriDash": self.time < h["chidoriDashUntil"],
+                "shRide": self.time < h["shRideUntil"],
+                "shSpin": self.time < h["shSpinUntil"],
+                "minhJump": self.time < h["minhJumpUntil"],
+                "rCharge": round(max(0.0, h["rChargeUntil"] - self.time), 2) if self.time < h["rChargeUntil"] else 0.0,
+                "rChargeMax": 1.0,
+                "rChargeRadius": h["rChargeRadius"],
+                "airborneHeight": round(max(knockback_height, jump_height), 1),
+                "dodgeQ": round(max(0.0, h["dodgeUntil"] - self.time), 2) if self.time < h["dodgeUntil"] else 0.0,
+                "dodgeQMax": 4.0,
+                "baton": self.time < h["batonUntil"],
+                "chainCharge": self.time < h["chainChargeUntil"],
+                "prisonId": h.get("prisonId"),
+                "stealth": self.time < h["stealthUntil"],
+                "amaterasu": self.time < h["amaterasuUntil"],
+                "stunned": self.time < h["stunUntil"],
+                "recastQ": round(max(0.0, h["counterUntil"] - self.time), 2) if (h["counterTarget"] and self.time < h["counterUntil"]) else 0.0,
+                "recastQMax": 3.5,
+                "recastR": round(max(0.0, h["susanooUntil"] - self.time), 2) if (h["indraReady"] and self.time < h["susanooUntil"]) else 0.0,
+                "recastRMax": 8.0,
                 "inBush": bool(self._bush_for_pos(h["x"], h["y"])),
             })
 
@@ -681,6 +1597,16 @@ class GameEngine:
             "t": round(self.time, 2),
             "winner": self.winner,
             "heroes": visible_heroes,
+            "prisons": [
+                {
+                    "id": pr["id"],
+                    "cx": pr["cx"],
+                    "cy": pr["cy"],
+                    "halfSize": pr["halfSize"],
+                    "timeLeft": round(max(0.0, pr["endAt"] - self.time), 1),
+                }
+                for pr in self.prisons.values()
+            ],
             "minions": [
                 {
                     "id": m["id"],
@@ -701,8 +1627,12 @@ class GameEngine:
                 {
                     "x": round(p["x"], 1),
                     "y": round(p["y"], 1),
+                    "ox": round(p["ox"], 1) if "ox" in p else None,
+                    "oy": round(p["oy"], 1) if "oy" in p else None,
                     "r": p["radius"],
                     "color": p["color"],
+                    "shape": p.get("shape", "orb"),
+                    "angle": p.get("angle", 0),
                 }
                 for p in self.projectiles
             ],
@@ -715,7 +1645,12 @@ class GameEngine:
                     "angle": e.get("angle", 0),
                     "color": e.get("color", "#fff"),
                     "ttl": round(e["ttl"], 2),
+                    "maxTtl": round(e.get("maxTtl", e["ttl"]), 2),
                 }
                 for e in self.effects
+            ],
+            "relics": [
+                {"id": r["id"], "x": r["x"], "y": r["y"], "active": r["active"], "timer": round(r["timer"], 1)}
+                for r in self.relics
             ],
         }
