@@ -878,7 +878,7 @@ function renderSelectSkillSummary(hero) {
           <span class="summary-skill-name">${escapeHtml(sk.name || 'Chưa cập nhật')}</span>
           ${metaParts.length ? `<span class="summary-skill-meta">${escapeHtml(metaParts.join(' • '))}</span>` : ''}
         </div>
-        <div class="summary-skill-desc">${escapeHtml(sk.desc || sk.description || 'Đang cập nhật mô tả kỹ năng.')}</div>
+        <div class="summary-skill-desc">${escapeHtml(sk.short || sk.desc || sk.description || 'Đang cập nhật mô tả kỹ năng.')}</div>
       </div>
     `;
   }).join('');

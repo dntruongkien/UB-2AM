@@ -72,9 +72,9 @@
         "outfit": "white_school_shirt"
       },
       "skills": {
-        "Q": { "name": "Thuấn Di Thuật", "type": "shunshin_counter", "cooldown": 8.0, "mana": 45, "damage": 135, "desc": "Miễn 1 đòn đánh thường để ẩn thân, giảm 75% CD Chidori và tái kích hoạt dịch chuyển sau lưng gây choáng." },
-        "E": { "name": "Chidori", "type": "chidori_dash", "cooldown": 6.5, "mana": 50, "damage": 145, "range": 260, "heal": 75, "desc": "Xông lên với lôi điện gây sát thương, hồi máu/mana. Làm tê liệt địch bị đánh dấu Susanoo." },
-        "R": { "name": "Susanoo", "type": "susanoo_form", "cooldown": 20.0, "mana": 100, "damage": 160, "indraDamage": 240, "radius": 185, "range": 480, "duration": 8.0, "desc": "Bật Susanoo 8s (giảm 25% ST, đánh thường kèm Amaterasu). Tái kích hoạt bắn Mũi Tên Indra." }
+        "Q": { "name": "Thuấn Di Thuật", "short": "Né 1 đòn đánh để ẩn thân; tái kích hoạt dịch chuyển ra sau lưng địch gây choáng.", "type": "shunshin_counter", "cooldown": 8.0, "mana": 45, "damage": 135, "desc": "Miễn 1 đòn đánh thường để ẩn thân, giảm 75% CD Chidori và tái kích hoạt dịch chuyển sau lưng gây choáng." },
+        "E": { "name": "Chidori", "short": "Lao tới bằng lôi điện gây sát thương, hồi máu và mana.", "type": "chidori_dash", "cooldown": 6.5, "mana": 50, "damage": 145, "range": 260, "heal": 75, "desc": "Xông lên với lôi điện gây sát thương, hồi máu/mana. Làm tê liệt địch bị đánh dấu Susanoo." },
+        "R": { "name": "Susanoo", "short": "Hóa Susanoo 8s, đánh thường kèm Amaterasu; tái kích hoạt bắn Mũi Tên Indra.", "type": "susanoo_form", "cooldown": 20.0, "mana": 100, "damage": 160, "indraDamage": 240, "radius": 185, "range": 480, "duration": 8.0, "desc": "Bật Susanoo 8s (giảm 25% ST, đánh thường kèm Amaterasu). Tái kích hoạt bắn Mũi Tên Indra." }
       }
     },
     "bach": {
@@ -108,6 +108,7 @@
       "skills": {
         "Q": {
           "name": "Mắt Hư Không",
+          "short": "Ném con mắt nổ thành vùng tròn, gây sát thương và làm mù địch 1.5s.",
           "type": "void_eye",
           "cooldown": 11.0,
           "mana": 60,
@@ -120,6 +121,7 @@
         },
         "E": {
           "name": "Gió Lướt",
+          "short": "Tụ gió 1s, sau đó ấn lại để lướt về hướng con trỏ.",
           "type": "wind_dash",
           "cooldown": 12.0,
           "mana": 45,
@@ -131,6 +133,7 @@
         },
         "R": {
           "name": "Bão Kunai",
+          "short": "5 đòn đánh kế tiếp thành kunai khổng lồ xuyên qua mọi kẻ địch.",
           "type": "kunai_storm",
           "cooldown": 30.0,
           "mana": 100,
@@ -176,6 +179,7 @@
       "skills": {
         "E": {
           "name": "SH 2022 125i",
+          "short": "Lái xe SH tăng tốc, giảm sát thương nhận; va chạm làm choáng.",
           "type": "sh_ride",
           "cooldown": 11.0,
           "mana": 50,
@@ -188,6 +192,7 @@
         },
         "R": {
           "name": "Ôm Ném",
+          "short": "Tụ lực rồi ôm địch xung quanh, ném thật xa về hướng con trỏ.",
           "type": "bearhug_throw",
           "cooldown": 22.0,
           "mana": 95,
@@ -231,6 +236,7 @@
       "skills": {
         "Q": {
           "name": "Gậy Công An",
+          "short": "Cầm gậy 5s: đánh hình quạt, tăng tốc đánh, hút máu và làm chậm.",
           "type": "police_baton",
           "cooldown": 10.0,
           "mana": 45,
@@ -244,6 +250,7 @@
         },
         "E": {
           "name": "Xích Khống Chế",
+          "short": "Ném xích, trúng tướng địch thì làm choáng và lao tới.",
           "type": "chain_hook_dash",
           "cooldown": 11.0,
           "mana": 55,
@@ -257,6 +264,7 @@
         },
         "R": {
           "name": "Nhà Tù Không Gian",
+          "short": "Ném còng, kéo cả hai vào Nhà Tù Không Gian đấu tay đôi tối đa 10s.",
           "type": "prison_duel",
           "cooldown": 30.0,
           "mana": 100,
@@ -300,6 +308,7 @@
       "skills": {
         "Q": {
           "name": "Kim Tiêm Cứu Trợ",
+          "short": "Ném kim tiêm khổng lồ: hồi máu đồng minh, gây sát thương và làm chậm địch.",
           "type": "ally_heal_projectile",
           "cooldown": 7.5,
           "mana": 55,
@@ -315,6 +324,7 @@
         },
         "E": {
           "name": "Bước Nhảy Cấp Cứu",
+          "short": "Nhảy tới con trỏ, hồi máu đồng minh quanh điểm đáp và tàng hình.",
           "type": "minh_rescue_jump",
           "cooldown": 14.0,
           "mana": 55,
@@ -327,6 +337,7 @@
         },
         "R": {
           "name": "Khu Vực Cấp Cứu",
+          "short": "Tạo vùng hồi máu 6s cho đồng minh, kèm giáp lần đầu.",
           "type": "heal_aura",
           "cooldown": 24.0,
           "mana": 95,
@@ -398,6 +409,7 @@
       "skills": {
         "Q": {
           "name": "Gậy Xoay Hất Tung",
+          "short": "Vung gậy một vòng, gây sát thương và hất tung địch 0.6s.",
           "type": "cue_spin_knockup",
           "cooldown": 9.0,
           "mana": 50,
@@ -408,6 +420,7 @@
         },
         "E": {
           "name": "Bi Số 8",
+          "short": "Chọc bi số 8; ấn lại để dịch chuyển tới bi và gây sát thương xung quanh.",
           "type": "eight_ball_teleport",
           "cooldown": 10.0,
           "mana": 60,
@@ -420,6 +433,7 @@
         },
         "R": {
           "name": "Tam Thức Cơ Thủ",
+          "short": "3 thức liên tiếp: quét quạt hồi máu, chọc lướt, bắn 5 viên bi.",
           "type": "cue_three_forms",
           "cooldown": 24.0,
           "mana": 100,
