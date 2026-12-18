@@ -495,9 +495,59 @@ export function polishHeroMesh(root, hero, heroCfg, isSelf) {
 }
 
 // Gọi mỗi khung hình sau updateHeroMesh
+// Hoạt ảnh kỹ năng Đạt Trịnh, chạy sau updateHeroMesh để ghi đè tư thế mặc định
+function animateCueSkills(root, hero, p, timeSec) {
+  const ud = root.userData;
+  const { bodyGroup, weaponArm, heldCue } = ud;
+  if (!bodyGroup || !weaponArm) return;
+  const startOf = (flag, key) => {
+    if (flag && !p[key + 'On']) p[key + 'At'] = timeSec;
+    p[key + 'On'] = flag;
+    return flag ? timeSec - p[key + 'At'] : -1;
+  };
+  const spinT = startOf(Boolean(hero.cueSpin), 'spin');
+  const giantT = startOf(Boolean(hero.cueGiant), 'giant');
+  const thrustT = startOf(Boolean(hero.cueThrust), 'thrust');
+  // Gậy hóa to gấp đôi trong thức 1 (mượt khi phóng to / thu nhỏ)
+  if (heldCue) {
+    const target = giantT >= 0 ? 2 : 1;
+    const cur = heldCue.scale.x;
+    const next = cur + (target - cur) * 0.35;
+    heldCue.scale.setScalar(Math.abs(next - target) < 0.01 ? target : next);
+  }
+  if (spinT >= 0) {
+    // Q: xoay 1 vòng tròn, tay đưa gậy ngang tầm hông
+    const k = Math.min(1, spinT / 0.36);
+    const ease = 1 - Math.pow(1 - k, 2);
+    bodyGroup.rotation.y = -hero.aimAngle + ease * Math.PI * 2;
+    bodyGroup.rotation.z = -0.12;
+    weaponArm.rotation.set(0, 0.2, 0.95);
+    if (heldCue) heldCue.visible = true;
+  } else if (giantT >= 0) {
+    // R thức 1: vụt ngang từ phải sang trái qua vùng quạt phía trước
+    const k = Math.min(1, giantT / 0.3);
+    const ease = 1 - Math.pow(1 - k, 3);
+    bodyGroup.rotation.y = -hero.aimAngle + 1.15 - ease * 2.3;
+    bodyGroup.rotation.z = -0.16;
+    weaponArm.rotation.set(0, 0.15, 1.05);
+    if (heldCue) heldCue.visible = true;
+  } else if (thrustT >= 0) {
+    // R thức 2/3: chọc mạnh về trước, người nhoài theo
+    const k = Math.min(1, thrustT / 0.22);
+    bodyGroup.rotation.y = -hero.aimAngle;
+    bodyGroup.rotation.z = -0.28 - Math.sin(k * Math.PI) * 0.1;
+    weaponArm.rotation.set(0, 0.1, 0.05 + k * 0.25);
+    if (heldCue) {
+      heldCue.visible = true;
+      heldCue.position.x = Math.sin(Math.min(1, k * 1.4) * Math.PI * 0.5) * 9;
+    }
+  }
+}
+
 export function updateHeroPolish(root, hero, timeSec, dt) {
   const p = root.userData.polish;
   if (!p) return;
+  if (hero.heroId === 'dat_trinh') animateCueSkills(root, hero, p, timeSec);
   if (p.flash > 0) {
     p.flash = Math.max(0, p.flash - dt * 6.5);
   }

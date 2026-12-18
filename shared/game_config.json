@@ -357,7 +357,42 @@
         "headgear": "boy_hai_mai",
         "outfit": "hust_student_blazer"
       },
-      "skills": {}
+      "skills": {
+        "Q": {
+          "name": "Gậy Xoay Hất Tung",
+          "type": "cue_spin_knockup",
+          "cooldown": 9.0,
+          "mana": 50,
+          "damage": 95,
+          "radius": 150,
+          "knockup": 0.6,
+          "desc": "Vung gậy bi-a một vòng tròn quanh mình, gây sát thương và hất tung tướng địch trong phạm vi 150 lên trời (choáng) trong 0.6s."
+        },
+        "E": {
+          "name": "Bi Số 8",
+          "type": "eight_ball_teleport",
+          "cooldown": 10.0,
+          "mana": 60,
+          "damage": 110,
+          "range": 520,
+          "speed": 760,
+          "duration": 1.5,
+          "radius": 130,
+          "desc": "Chọc viên bi số 8 lăn về phía con trỏ (tối đa 520). Trong 1.5s, ấn E lần nữa để dịch chuyển ngay tới viên bi và gây sát thương quanh bản thân (bán kính 130)."
+        },
+        "R": {
+          "name": "Tam Thức Cơ Thủ",
+          "type": "cue_three_forms",
+          "cooldown": 24.0,
+          "mana": 100,
+          "damage": 150,
+          "window": 4.0,
+          "form1": { "radius": 250, "angle": 125, "damageScale": 1.0, "heal": 70, "slow": 0.35, "slowDuration": 1.5 },
+          "form2": { "length": 260, "width": 55, "dash": 170, "dashTime": 0.22, "damageScale": 0.9, "slow": 0.45, "slowDuration": 1.2 },
+          "form3": { "length": 330, "nearWidth": 60, "farWidth": 180, "damageScale": 1.2, "heal": 90 },
+          "desc": "3 thức, ấn R liên tiếp (mỗi thức cách nhau tối đa 4s). Thức 1: gậy hóa to gấp đôi vụt ngang hình quạt, gây sát thương, hồi máu và làm chậm. Thức 2: chọc thẳng và lướt theo một đoạn ngắn, gây sát thương và làm chậm. Thức 3: chọc ra 5 viên bi thành vùng tứ giác phía trước, gây sát thương và hồi máu."
+        }
+      }
     }
   }
 }

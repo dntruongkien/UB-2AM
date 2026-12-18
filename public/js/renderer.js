@@ -4,6 +4,46 @@ import { createHeroMesh, updateHeroMesh, createBasketball, createSyringe, create
 import { polishHeroMesh, updateHeroPolish } from './heroPolish.js';
 import { HeroFX } from './fx.js';
 
+// Bi số 8: cầu đen bóng, vòng tròn trắng có số 8, quầng tím mờ khi chờ dịch chuyển
+function createEightBall(radius) {
+  const g = new THREE.Group();
+  const sphere = new THREE.Mesh(
+    new THREE.SphereGeometry(radius, 20, 16),
+    new THREE.MeshStandardMaterial({ color: 0x0b0b0f, roughness: 0.18, metalness: 0.15 }),
+  );
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 64;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(32, 32, 30, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0b0b0f';
+  ctx.font = 'bold 44px Arial';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('8', 32, 35);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const label = new THREE.Mesh(
+    new THREE.CircleGeometry(radius * 0.48, 20),
+    new THREE.MeshBasicMaterial({ map: tex }),
+  );
+  label.position.y = radius * 0.99;
+  label.rotation.x = -Math.PI / 2;
+  const label2 = label.clone();
+  label2.position.y = -radius * 0.99;
+  label2.rotation.x = Math.PI / 2;
+  const glow = new THREE.Mesh(
+    new THREE.SphereGeometry(radius * 1.45, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }),
+  );
+  g.add(sphere, label, label2, glow);
+  g.userData.glow = glow;
+  sphere.castShadow = true;
+  return g;
+}
+
 export class GameRenderer {
   constructor(canvas, config) {
     this.canvas = canvas;
@@ -945,6 +985,9 @@ export class GameRenderer {
       ballGroup.visible = false;
       const billiardBallGroup = createBilliardBall(6.5);
       billiardBallGroup.visible = false;
+      // Bi số 8 (Đạt Trịnh chiêu E)
+      const eightBallGroup = createEightBall(8.5);
+      eightBallGroup.visible = false;
       const shuttlecockGroup = createShuttlecock();
       shuttlecockGroup.visible = false;
       const syringeGroup = createSyringe();
@@ -1019,8 +1062,8 @@ export class GameRenderer {
       cuffsGroup.add(cuffL, cuffR, cuffLink);
       cuffsGroup.visible = false;
 
-      grp.add(orb, arcGroup, flaskGroup, ballGroup, billiardBallGroup, shuttlecockGroup, syringeGroup, bulletGroup, chainGroup, cuffsGroup);
-      grp.userData = { orb, arcGroup, arcMain, arcRim, flaskGroup, ballGroup, billiardBallGroup, shuttlecockGroup, syringeGroup, bulletGroup, chainGroup, chainLine, chainHook, cuffsGroup };
+      grp.add(orb, arcGroup, flaskGroup, ballGroup, billiardBallGroup, eightBallGroup, shuttlecockGroup, syringeGroup, bulletGroup, chainGroup, cuffsGroup);
+      grp.userData = { orb, arcGroup, arcMain, arcRim, flaskGroup, ballGroup, billiardBallGroup, eightBallGroup, shuttlecockGroup, syringeGroup, bulletGroup, chainGroup, chainLine, chainHook, cuffsGroup };
       this.scene.add(grp);
       this.projMeshes.push(grp);
     }
@@ -1030,7 +1073,12 @@ export class GameRenderer {
         const p = state.projectiles[i];
         grp.visible = true;
         grp.position.set(p.x, 26, p.y);
-        const { orb, arcGroup, arcMain, arcRim, flaskGroup, ballGroup, billiardBallGroup, shuttlecockGroup, syringeGroup, bulletGroup, chainGroup, chainLine, chainHook, cuffsGroup } = grp.userData;
+        grp.userData.lastX = grp.userData.curX;
+        grp.userData.lastY = grp.userData.curY;
+        grp.userData.curX = p.x;
+        grp.userData.curY = p.y;
+        const { orb, arcGroup, arcMain, arcRim, flaskGroup, ballGroup, billiardBallGroup, eightBallGroup, shuttlecockGroup, syringeGroup, bulletGroup, chainGroup, chainLine, chainHook, cuffsGroup } = grp.userData;
+        eightBallGroup.visible = false;
         orb.visible = false;
         arcGroup.visible = false;
         flaskGroup.visible = false;
@@ -1063,6 +1111,14 @@ export class GameRenderer {
           billiardBallGroup.rotation.y = -(p.angle || 0);
           billiardBallGroup.rotation.x = timeSec * 8;
           billiardBallGroup.rotation.z = timeSec * 5;
+        } else if (p.shape === 'eight_ball') {
+          eightBallGroup.visible = true;
+          grp.position.y = 9;
+          // lăn theo hướng bay, chậm dần khi dừng (lắc nhẹ chờ dịch chuyển)
+          eightBallGroup.rotation.y = -(p.angle || 0);
+          const rolling = grp.userData.lastX !== undefined && Math.hypot(p.x - grp.userData.lastX, p.y - grp.userData.lastY) > 0.5;
+          if (rolling) eightBallGroup.rotation.z -= 0.35;
+          eightBallGroup.userData.glow.material.opacity = 0.35 + Math.sin(timeSec * 9) * 0.15;
         } else if (p.shape === 'shuttlecock') {
           shuttlecockGroup.visible = true;
           shuttlecockGroup.rotation.y = -(p.angle || 0);
@@ -1177,6 +1233,11 @@ export class GameRenderer {
       const grp = this.effectMeshes[i];
       if (i < state.effects.length) {
         const e = state.effects[i];
+        // Hiệu ứng chiêu Đạt Trịnh do fx.js vẽ (quạt, chọc thẳng, tứ giác, xoay vòng)
+        if (e.type && e.type.startsWith('cue_')) {
+          grp.visible = false;
+          continue;
+        }
         const { ring, fillDisc, core, arrowGroup, fanMesh, fanRim } = grp.userData;
         grp.visible = true;
         grp.position.set(e.x, 4, e.y);

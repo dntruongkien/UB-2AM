@@ -29,6 +29,7 @@ const PROJ_THEME = {
   shuttlecock: { color: 0xffffff, color2: 0x7dd3fc, kind: 'feather' },  // Minh Anh: cầu lông (trắng - xanh Argentina)
   billiard_ball: { color: 0xffffff, color2: 0x3b82f6, kind: 'chalk' },  // Đạt Trịnh: bi-a + phấn xanh
   handcuffs: { color: 0xe2e8f0, color2: 0x93c5fd, kind: 'spark' },      // Dũng R: còng tay
+  eight_ball: { color: 0xa855f7, color2: 0xf8fafc, kind: 'spark' },     // Đạt Trịnh E: bi số 8
 };
 const GOLD = 0xfde68a;
 const HEAL = 0x4ade80;
@@ -782,6 +783,91 @@ export class HeroFX {
         }
         break;
       }
+      // ----- Đạt Trịnh -----
+      case 'cue_spin': {
+        // Q: gậy quét trọn vòng tròn + bụi phấn tung lên
+        const a0 = Math.random() * Math.PI * 2;
+        for (let k = 0; k < 3; k++) this.swipe(e.x, e.y, a0 + k * 2.094, 0xfbbf24, r * 0.95, 1, 0.3, 18);
+        this.ring(e.x, e.y, 0xfde68a, r * 0.3, r * 1.05, 0.4);
+        const n = this._n(26);
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2;
+          this.particles.spawn(e.x + Math.cos(a) * r * 0.85, 6, e.y + Math.sin(a) * r * 0.85,
+            Math.cos(a) * 60, 120 + Math.random() * 80, Math.sin(a) * 60,
+            i % 2 ? 0x60a5fa : 0xfde68a, 6, 0.55, 260, 1.5, 0.6);
+        }
+        break;
+      }
+      case 'cue_fan': {
+        // R thức 1: gậy khổng lồ vụt ngang hình quạt
+        const a = e.angle || 0;
+        this.swipe(e.x, e.y, a, 0xef4444, r, 1, 0.34, 22);
+        this.swipe(e.x, e.y, a, 0xfde68a, r * 0.72, 1, 0.28, 24);
+        const n = this._n(30);
+        for (let i = 0; i < n; i++) {
+          const t = (i / (n - 1)) - 0.5;
+          const aa = a + t * 2.2;
+          const rr = r * (0.55 + Math.random() * 0.45);
+          this.particles.spawn(e.x + Math.cos(aa) * rr, 18, e.y + Math.sin(aa) * rr,
+            Math.cos(aa) * 90, 40, Math.sin(aa) * 90, i % 3 ? 0xef4444 : 0xffffff, 7, 0.45, 120, 2, 0);
+        }
+        this.ring(e.x, e.y, 0x4ade80, 10, 46, 0.4);
+        break;
+      }
+      case 'cue_thrust': {
+        // R thức 2 / chọc bi: vệt chọc thẳng sắc gọn
+        const a = e.angle || 0;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        const n = this._n(Math.max(6, Math.round(r / 10)));
+        for (let i = 0; i < n; i++) {
+          const d = (i / n) * r;
+          this.particles.spawn(e.x + ca * d, 22, e.y + sa * d, ca * 260, 0, sa * 260,
+            i % 3 ? col : 0xffffff, 6 - (i / n) * 3, 0.22 + (i / n) * 0.1, 0, 6, -0.3);
+        }
+        if (r > 120) {
+          this.ring(e.x + ca * r, e.y + sa * r, col, 8, 60, 0.35);
+          this.themed(PROJ_THEME.billiard_ball, e.x + ca * r, 22, e.y + sa * r, 10, 140, a);
+        }
+        break;
+      }
+      case 'cue_quad': {
+        // R thức 3: vẽ viền vùng tứ giác 5 viên bi quét qua
+        const a = e.angle || 0;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        const w0 = 60;
+        const w1 = 180;
+        const pt = (u, v) => [e.x + ca * u - sa * v, e.y + sa * u + ca * v];
+        const corners = [pt(0, -w0), pt(r, -w1), pt(r, w1), pt(0, w0)];
+        const n = this._n(16);
+        for (let c = 0; c < 4; c++) {
+          const [x0, z0] = corners[c];
+          const [x1, z1] = corners[(c + 1) % 4];
+          for (let i = 0; i < n; i++) {
+            const t = i / n;
+            this.particles.spawn(x0 + (x1 - x0) * t, 4, z0 + (z1 - z0) * t, 0, 30 + Math.random() * 20, 0,
+              c === 1 ? 0xffffff : col, 6, 0.55, 0, 1.5, 0.4);
+          }
+        }
+        for (let i = 0; i < this._n(14); i++) {
+          const u = Math.random() * r;
+          const half = w0 + (w1 - w0) * (u / r);
+          const [px, pz] = pt(u, (Math.random() * 2 - 1) * half);
+          this.particles.spawn(px, 6, pz, ca * 80, 50, sa * 80, 0x93c5fd, 5, 0.45, 100, 2, 0.8);
+        }
+        break;
+      }
+      case 'eight_tp':
+        this.burst(e.x, 24, e.y, 0xa855f7, 18, 160, 7, 0.4, { color2: 0xffffff, up: 0.7, grav: 0 });
+        this.ring(e.x, e.y, 0xa855f7, 40, 6, 0.3);
+        break;
+      case 'eight_burst':
+        this.ring(e.x, e.y, 0xa855f7, r * 0.15, r * 1.1, 0.45);
+        this.ring(e.x, e.y, 0xffffff, r * 0.1, r * 0.7, 0.3);
+        this.beam(e.x, e.y, 0xa855f7, 26, 160, 0.4);
+        this.burst(e.x, 14, e.y, 0xc084fc, 26, r * 2.2, 7, 0.5, { color2: 0xffffff, up: 0.6, grav: 220 });
+        break;
       case 'indra_warn':
       case 'healing_aura':
         this.ring(e.x, e.y, col, r * 0.1, r, 0.5);

@@ -1043,6 +1043,7 @@ function updateHUD(snap) {
 
     setRecastRing('Q', me.recastQ, me.recastQMax);
     setRecastRing('R', me.recastR, me.recastRMax);
+    setRecastRing('E', me.recastE, me.recastEMax);
     updateSkillUpgradeUI(me);
 
     const rb = document.getElementById('respawn-banner');

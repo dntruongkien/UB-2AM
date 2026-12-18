@@ -148,6 +148,27 @@ class GameEngine:
                 "knockbackDamage": 0.0,
                 "knockbackStun": 0.0,
                 "knockbackAttacker": None,
+                # Đạt Trịnh: Q vung gậy, E bi số 8, R tam thức
+                "cueSpinUntil": 0.0,
+                "cueGiantUntil": 0.0,
+                "cueThrustUntil": 0.0,
+                "eightBallUntil": 0.0,
+                "eightBallMax": 1.5,
+                "eightBallDamage": 0.0,
+                "eightBallRadius": 130.0,
+                "eightBallCd": 0.0,
+                "cueFormNext": 0,
+                "cueFormUntil": 0.0,
+                "cueFormLock": 0.0,
+                "cueFormCd": 0.0,
+                "cueFormWindow": 4.0,
+                "datDashUntil": 0.0,
+                "datDashStartTime": 0.0,
+                "datDashDuration": 0.2,
+                "datDashStartX": 0.0,
+                "datDashStartY": 0.0,
+                "datDashEndX": 0.0,
+                "datDashEndY": 0.0,
                 "susanooUntil": 0.0,
                 "susanooShootUntil": 0.0,
                 "indraReady": False,
@@ -562,12 +583,32 @@ class GameEngine:
             })
             return
 
+        # Đạt Trịnh E (lần 2): dịch chuyển tới viên bi số 8 và nổ sát thương quanh mình
+        if stype == "eight_ball_teleport" and self.time < h["eightBallUntil"]:
+            self._dat_eight_ball_recast(h)
+            return
+
+        # Đạt Trịnh R thức 2 / thức 3 trong thời gian chờ nối chiêu
+        if stype == "cue_three_forms" and h["cueFormNext"] >= 2 and self.time < h["cueFormUntil"]:
+            if self.time < h["cueFormLock"]:
+                return
+            form = h["cueFormNext"]
+            self._dat_cue_form(h, skill, form, ang, dmg, dmg_scale)
+            if form >= 3:
+                h["cueFormNext"] = 0
+                h["cueFormUntil"] = 0.0
+                h[cd_field] = h["cueFormCd"]
+            else:
+                h["cueFormNext"] = form + 1
+                h["cueFormUntil"] = self.time + h["cueFormWindow"]
+            return
+
         if h[cd_field] > 0 or h["mana"] < skill["mana"]:
             return
 
         h["stealthUntil"] = 0.0
         h["mana"] -= skill["mana"]
-        if stype not in ("shunshin_counter", "susanoo_form"):
+        if stype not in ("shunshin_counter", "susanoo_form", "cue_three_forms"):
             h[cd_field] = skill_cd
         h["lastAttackTime"] = self.time
         h["animState"] = "skill"
@@ -626,6 +667,44 @@ class GameEngine:
             h["chainDashTime"] = float(skill.get("dashTime", 0.5))
             h["animState"] = "skill"
             h["animActionUntil"] = self.time + charge_t + 0.2
+        elif stype == "cue_spin_knockup":
+            self._dat_cue_spin(h, skill, dmg)
+        elif stype == "eight_ball_teleport":
+            rng = float(skill.get("range", 520.0))
+            dur = float(skill.get("duration", 1.5))
+            aim_x = float(inp.get("aimX", h["x"] + math.cos(ang) * rng))
+            aim_y = float(inp.get("aimY", h["y"] + math.sin(ang) * rng))
+            travel = min(rng, max(40.0, dist(h["x"], h["y"], aim_x, aim_y)))
+            speed = float(skill.get("speed", 760.0))
+            h["eightBallUntil"] = self.time + dur
+            h["eightBallMax"] = dur
+            h["eightBallDamage"] = dmg
+            h["eightBallRadius"] = float(skill.get("radius", 130.0))
+            self.projectiles.append({
+                "ownerId": h["id"],
+                "team": h["team"],
+                "prisonId": h.get("prisonId"),
+                "x": h["x"] + math.cos(ang) * (h["radius"] + 8),
+                "y": h["y"] + math.sin(ang) * (h["radius"] + 8),
+                "vx": math.cos(ang) * speed,
+                "vy": math.sin(ang) * speed,
+                "radius": 9,
+                "damage": 0.0,
+                "rangeLeft": max(10.0, travel - (h["radius"] + 8)),
+                "color": "#111827",
+                "shape": "eight_ball",
+                "angle": round(ang, 3),
+                "isSkill": True,
+                "kind": "eight_ball",
+                "expireAt": self.time + dur,
+            })
+            self.effects.append({"type": "cue_thrust", "x": h["x"], "y": h["y"], "angle": ang, "radius": 70, "color": "#f8fafc", "ttl": 0.25})
+        elif stype == "cue_three_forms":
+            h["cueFormCd"] = skill_cd
+            h["cueFormWindow"] = float(skill.get("window", 4.0))
+            self._dat_cue_form(h, skill, 1, ang, dmg, dmg_scale)
+            h["cueFormNext"] = 2
+            h["cueFormUntil"] = self.time + h["cueFormWindow"]
         elif stype == "prison_duel":
             speed = float(skill.get("speed", 760.0))
             rng = float(skill.get("range", 420.0))
@@ -782,6 +861,169 @@ class GameEngine:
                 if st["team"] != h["team"] and dist(tx, ty, st["x"], st["y"]) <= rad + st["radius"]:
                     self.damage_structure(st_id, dmg * 0.45, h["team"])
 
+    # ------------------------------------------------------------------
+    # Đạt Trịnh - Cơ Thủ Bi A
+    # ------------------------------------------------------------------
+    def _dat_hit_enemies(self, h: dict, inside, dmg: float, slow: float = 0.0, slow_dur: float = 0.0, knockup: float = 0.0) -> int:
+        """Gây sát thương lên mọi địch thỏa inside(x, y, r). Trả về số tướng trúng."""
+        hits = 0
+        for other in self.heroes.values():
+            if other["team"] == h["team"] or not other["alive"] or other.get("prisonId") != h.get("prisonId"):
+                continue
+            if not inside(other["x"], other["y"], other["radius"]):
+                continue
+            hits += 1
+            self._apply_damage_to_hero(other, dmg, h["id"])
+            if slow > 0:
+                cur = other["slowFactor"] if self.time < other["slowUntil"] else 0.0
+                other["slowFactor"] = max(cur, slow)
+                other["slowUntil"] = max(other["slowUntil"], self.time + slow_dur)
+            if knockup > 0 and other["alive"]:
+                # Hất tung tại chỗ: bay lên rồi rơi xuống, không thể hành động trong lúc bay
+                other["knockbackStartX"] = other["knockbackEndX"] = other["x"]
+                other["knockbackStartY"] = other["knockbackEndY"] = other["y"]
+                other["knockbackStartTime"] = self.time
+                other["knockbackDuration"] = knockup
+                other["knockbackUntil"] = self.time + knockup
+                other["knockbackDamage"] = 0.0
+                other["knockbackStun"] = 0.0
+                other["knockbackAttacker"] = h["id"]
+                other["stunUntil"] = max(other["stunUntil"], self.time + knockup)
+                other["rChargeUntil"] = 0.0
+                other["chidoriChargeUntil"] = 0.0
+        if not h.get("prisonId"):
+            for m in list(self.minions.values()):
+                if m["team"] != h["team"] and inside(m["x"], m["y"], m["radius"]):
+                    self._hit_minion(m, dmg, h["id"])
+        return hits
+
+    def _dat_cue_spin(self, h: dict, skill: dict, dmg: float):
+        rad = float(skill.get("radius", 150.0))
+        hx, hy = h["x"], h["y"]
+        h["cueSpinUntil"] = self.time + 0.4
+        h["animActionUntil"] = self.time + 0.4
+        self.effects.append({"type": "cue_spin", "x": hx, "y": hy, "radius": rad, "color": "#fbbf24", "ttl": 0.4})
+        self._dat_hit_enemies(
+            h, lambda x, y, r: dist(hx, hy, x, y) <= rad + r, dmg,
+            knockup=float(skill.get("knockup", 0.6)),
+        )
+
+    def _dat_eight_ball_recast(self, h: dict):
+        ball = None
+        for p in self.projectiles:
+            if p.get("kind") == "eight_ball" and p.get("ownerId") == h["id"]:
+                ball = p
+                break
+        h["eightBallUntil"] = 0.0
+        if ball is None:
+            return
+        self.projectiles.remove(ball)
+        self.effects.append({"type": "eight_tp", "x": h["x"], "y": h["y"], "radius": 40, "color": "#e2e8f0", "ttl": 0.3})
+        h["x"], h["y"] = ball["x"], ball["y"]
+        self._clamp_to_map(h)
+        h["vx"] = h["vy"] = 0.0
+        h["datDashUntil"] = 0.0
+        h["lastAttackTime"] = self.time
+        h["animState"] = "skill"
+        h["animActionUntil"] = self.time + 0.3
+        rad = h["eightBallRadius"]
+        hx, hy = h["x"], h["y"]
+        self.effects.append({"type": "eight_burst", "x": hx, "y": hy, "radius": rad, "color": "#a855f7", "ttl": 0.45})
+        self._dat_hit_enemies(h, lambda x, y, r: dist(hx, hy, x, y) <= rad + r, h["eightBallDamage"])
+
+    def _dat_cue_form(self, h: dict, skill: dict, form: int, ang: float, dmg: float, dmg_scale: float):
+        h["stealthUntil"] = 0.0
+        h["lastAttackTime"] = self.time
+        h["animState"] = "skill"
+        h["aimAngle"] = ang
+        h["attackCombo"] = (h["attackCombo"] + 1) % 2
+        h["cueFormLock"] = self.time + 0.35
+        ca, sa = math.cos(ang), math.sin(ang)
+        hx, hy = h["x"], h["y"]
+        if form == 1:
+            f = skill.get("form1", {})
+            rad = float(f.get("radius", 250.0))
+            half = math.radians(float(f.get("angle", 125.0))) / 2.0
+            h["cueGiantUntil"] = self.time + 0.45
+            h["animActionUntil"] = self.time + 0.45
+
+            def in_fan(x, y, r):
+                d = dist(hx, hy, x, y)
+                if d > rad + r:
+                    return False
+                if d <= r + 10:
+                    return True
+                diff = abs((math.atan2(y - hy, x - hx) - ang + math.pi) % (2 * math.pi) - math.pi)
+                return diff <= half + math.asin(min(1.0, r / d))
+
+            self.effects.append({"type": "cue_fan", "x": hx, "y": hy, "angle": ang, "radius": rad, "color": "#ef4444", "ttl": 0.4})
+            self._dat_hit_enemies(h, in_fan, dmg * float(f.get("damageScale", 1.0)),
+                                  slow=float(f.get("slow", 0.35)), slow_dur=float(f.get("slowDuration", 1.5)))
+            heal = float(f.get("heal", 70.0)) * dmg_scale + h["level"] * 5.0
+            h["hp"] = min(h["maxHp"], h["hp"] + heal)
+            self.effects.append({"type": "heal_pulse", "x": hx, "y": hy, "radius": h["radius"] + 17.0, "color": "#86efac", "ttl": 0.5})
+        elif form == 2:
+            f = skill.get("form2", {})
+            length = float(f.get("length", 260.0))
+            width = float(f.get("width", 55.0))
+            dash = float(f.get("dash", 170.0))
+            dash_t = max(0.05, float(f.get("dashTime", 0.22)))
+            h["cueThrustUntil"] = self.time + 0.35
+            h["animActionUntil"] = self.time + 0.35
+            ex, ey = hx + ca * length, hy + sa * length
+
+            def in_line(x, y, r):
+                t = max(0.0, min(1.0, ((x - hx) * ca + (y - hy) * sa) / length))
+                px, py = hx + ca * length * t, hy + sa * length * t
+                return dist(px, py, x, y) <= width + r
+
+            self.effects.append({"type": "cue_thrust", "x": hx, "y": hy, "angle": ang, "radius": length, "color": "#38bdf8", "ttl": 0.35})
+            self._dat_hit_enemies(h, in_line, dmg * float(f.get("damageScale", 0.9)),
+                                  slow=float(f.get("slow", 0.45)), slow_dur=float(f.get("slowDuration", 1.2)))
+            dest = {"x": hx + ca * dash, "y": hy + sa * dash, "radius": h["radius"], "prisonId": h.get("prisonId")}
+            self._clamp_to_map(dest)
+            h["datDashStartX"], h["datDashStartY"] = hx, hy
+            h["datDashEndX"], h["datDashEndY"] = dest["x"], dest["y"]
+            h["datDashStartTime"] = self.time
+            h["datDashDuration"] = dash_t
+            h["datDashUntil"] = self.time + dash_t
+        else:
+            f = skill.get("form3", {})
+            length = float(f.get("length", 330.0))
+            w0 = float(f.get("nearWidth", 60.0))
+            w1 = float(f.get("farWidth", 180.0))
+            h["cueThrustUntil"] = self.time + 0.35
+            h["animActionUntil"] = self.time + 0.35
+
+            def in_quad(x, y, r):
+                u = (x - hx) * ca + (y - hy) * sa
+                v = -(x - hx) * sa + (y - hy) * ca
+                if u < -r or u > length + r:
+                    return False
+                half_w = w0 + (w1 - w0) * max(0.0, min(1.0, u / length))
+                return abs(v) <= half_w + r
+
+            self.effects.append({"type": "cue_quad", "x": hx, "y": hy, "angle": ang, "radius": length, "color": "#facc15", "ttl": 0.5})
+            # 5 viên bi bay xòe ra trong vùng tứ giác (chỉ để nhìn, sát thương tính theo vùng)
+            for i in range(5):
+                off = (i - 2) / 2.0
+                tx = hx + ca * length - sa * w1 * off * 0.85
+                ty = hy + sa * length + ca * w1 * off * 0.85
+                sx = hx + ca * (h["radius"] + 6) - sa * w0 * off * 0.5
+                sy = hy + sa * (h["radius"] + 6) + ca * w0 * off * 0.5
+                b_ang = math.atan2(ty - sy, tx - sx)
+                self.projectiles.append({
+                    "ownerId": h["id"], "team": h["team"], "prisonId": h.get("prisonId"),
+                    "x": sx, "y": sy, "vx": math.cos(b_ang) * 900.0, "vy": math.sin(b_ang) * 900.0,
+                    "radius": 7, "damage": 0.0, "rangeLeft": dist(sx, sy, tx, ty),
+                    "color": "#f8fafc", "shape": "billiard_ball", "angle": round(b_ang, 3),
+                    "isSkill": True, "kind": "decor",
+                })
+            self._dat_hit_enemies(h, in_quad, dmg * float(f.get("damageScale", 1.2)))
+            heal = float(f.get("heal", 90.0)) * dmg_scale + h["level"] * 6.0
+            h["hp"] = min(h["maxHp"], h["hp"] + heal)
+            self.effects.append({"type": "heal_pulse", "x": hx, "y": hy, "radius": h["radius"] + 17.0, "color": "#86efac", "ttl": 0.5})
+
     def step(self, dt: float):
         # Ghi lại số thứ tự input mà tick này dùng (client cần để đối chiếu prediction)
         for pid, inp in self.inputs.items():
@@ -915,6 +1157,13 @@ class GameEngine:
                     h["counterTarget"] = None
                     h["cdQ"] = q_cd
 
+            if h["cueFormNext"] and self.time >= h["cueFormUntil"]:
+                # Hết thời gian nối chiêu R của Đạt Trịnh -> bắt đầu hồi chiêu
+                h["cueFormNext"] = 0
+                h["cdR"] = max(h["cdR"], h["cueFormCd"])
+            if h["eightBallUntil"] and self.time >= h["eightBallUntil"]:
+                h["eightBallUntil"] = 0.0
+
             if h["indraReady"] and self.time >= h["susanooUntil"]:
                 r_sk = self.config["heroes"][h["heroId"]]["skills"]["R"]
                 r_cd = max(float(r_sk["cooldown"]) * 0.65, float(r_sk["cooldown"]) - 2.0 * max(0, h["skillLevels"]["R"] - 1))
@@ -1019,6 +1268,19 @@ class GameEngine:
                     "stun": h["chainStun"],
                     "dashTime": h["chainDashTime"],
                 })
+
+            # Đạt Trịnh R thức 2: lướt theo cú chọc gậy
+            if h["datDashUntil"] > 0.0:
+                dur = max(0.05, h["datDashDuration"])
+                t_dd = min(1.0, max(0.0, (self.time - h["datDashStartTime"]) / dur))
+                h["x"] = h["datDashStartX"] + (h["datDashEndX"] - h["datDashStartX"]) * t_dd
+                h["y"] = h["datDashStartY"] + (h["datDashEndY"] - h["datDashStartY"]) * t_dd
+                self._clamp_to_map(h)
+                h["vx"] = 0.0
+                h["vy"] = 0.0
+                if t_dd >= 1.0:
+                    h["datDashUntil"] = 0.0
+                continue
 
             # Đang lao tới địch sau khi xích trúng (0.5s)
             if h["chainDashUntil"] > 0.0:
@@ -1411,7 +1673,26 @@ class GameEngine:
                 if owner and owner["alive"]:
                     p["ox"] = owner["x"]
                     p["oy"] = owner["y"]
+            kind_pre = p.get("kind")
+            if kind_pre == "eight_ball":
+                owner = self.heroes.get(p["ownerId"])
+                if self.time >= p["expireAt"] or not owner or not owner["alive"] or owner["eightBallUntil"] <= 0.0:
+                    continue
+                if p["rangeLeft"] <= 0:
+                    # Bi lăn tới điểm chuột thì dừng lại chờ Đạt Trịnh dịch chuyển tới
+                    p["x"] -= p["vx"] * (-p["rangeLeft"]) / max(1e-6, math.hypot(p["vx"], p["vy"]))
+                    p["y"] -= p["vy"] * (-p["rangeLeft"]) / max(1e-6, math.hypot(p["vx"], p["vy"]))
+                    p["vx"] = p["vy"] = 0.0
+                    p["rangeLeft"] = 0.0
+                tmp_ball = {"x": p["x"], "y": p["y"], "radius": p["radius"], "prisonId": p.get("prisonId")}
+                self._clamp_to_map(tmp_ball)
+                p["x"], p["y"] = tmp_ball["x"], tmp_ball["y"]
+                alive_proj.append(p)
+                continue
             if p["rangeLeft"] <= 0:
+                continue
+            if kind_pre == "decor":
+                alive_proj.append(p)
                 continue
 
             hit = False
@@ -1633,8 +1914,15 @@ class GameEngine:
                 "stunned": self.time < h["stunUntil"],
                 "recastQ": round(max(0.0, h["counterUntil"] - self.time), 2) if (h["counterTarget"] and self.time < h["counterUntil"]) else 0.0,
                 "recastQMax": 3.5,
-                "recastR": round(max(0.0, h["susanooUntil"] - self.time), 2) if (h["indraReady"] and self.time < h["susanooUntil"]) else 0.0,
-                "recastRMax": 8.0,
+                "recastR": round(max(0.0, h["susanooUntil"] - self.time), 2) if (h["indraReady"] and self.time < h["susanooUntil"])
+                else (round(max(0.0, h["cueFormUntil"] - self.time), 2) if (h["cueFormNext"] and self.time < h["cueFormUntil"]) else 0.0),
+                "rForm": h["cueFormNext"] if self.time < h["cueFormUntil"] else 0,
+                "recastE": round(max(0.0, h["eightBallUntil"] - self.time), 2) if self.time < h["eightBallUntil"] else 0.0,
+                "recastEMax": h["eightBallMax"],
+                "cueSpin": self.time < h["cueSpinUntil"],
+                "cueGiant": self.time < h["cueGiantUntil"],
+                "cueThrust": self.time < h["cueThrustUntil"],
+                "recastRMax": h["cueFormWindow"] if h["cueFormNext"] else 8.0,
                 "inBush": bool(self._bush_for_pos(h["x"], h["y"])),
             })
 
