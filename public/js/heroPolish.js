@@ -15,8 +15,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 //  chest/waist/hip/leg: hệ số bề ngang theo từng đoạn thân   depth: độ dày ngực-lưng
 //  arm: độ to của tay   shoulder: độ rộng vai (đẩy tay ra/vào)
 const PHYSIQUES = {
-  // Kiên - học sinh 173cm/60kg: người mảnh, eo thon, vai hẹp, tay chân thon dài
-  kien: { height: 1.12, head: 0.88, chest: 0.86, waist: 0.78, hip: 0.84, leg: 0.8, depth: 0.84, arm: 0.8, shoulder: 0.88 },
+  // Kiên: giữ nguyên model gốc theo yêu cầu (không nắn dáng)
   // Bách - nhà hóa học 165/60: nhỏ con, gầy
   bach: { height: 1.04, head: 0.9, chest: 0.9, waist: 0.84, hip: 0.88, leg: 0.86, depth: 0.88, arm: 0.86, shoulder: 0.92 },
   // The Anh - gymer 175/68: ngực nở, vai rộng, lưng xô, eo chữ V, tay cuồn cuộn, đùi to
@@ -25,8 +24,10 @@ const PHYSIQUES = {
   dung: { height: 1.1, head: 0.88, chest: 1.1, waist: 0.94, hip: 0.98, leg: 1.0, depth: 1.04, arm: 1.08, shoulder: 1.1 },
   // Minh - bác sĩ 175/69: cao ráo, cân đối
   minh: { height: 1.14, head: 0.88, chest: 1.0, waist: 0.92, hip: 0.96, leg: 0.92, depth: 0.98, arm: 0.94, shoulder: 1.0 },
-  // Minh Anh - vận động viên cầu lông 170/67: dáng thể thao, đùi bắp chân khỏe, eo gọn
-  minh_anh: { height: 1.08, head: 0.88, chest: 1.0, waist: 0.86, hip: 0.94, leg: 1.06, depth: 0.96, arm: 0.96, shoulder: 1.02 },
+  // Minh Anh - vận động viên cầu lông 170/67: dáng thể thao, chân khỏe.
+  // Áo Argentina dùng các dải sọc/logo phẳng dán lên thân -> không bóp eo (profile: false)
+  // để sọc không bị gãy, chỉ kéo dài thân, thu đầu và làm chân/tay thể thao hơn.
+  minh_anh: { height: 1.08, head: 0.88, leg: 1.06, arm: 0.96, shoulder: 1.0, profile: false },
   // Đạt Trịnh - cơ thủ bi-a 175/65: cao, mảnh, hơi khom vai
   dat_trinh: { height: 1.14, head: 0.88, chest: 0.9, waist: 0.84, hip: 0.88, leg: 0.86, depth: 0.9, arm: 0.86, shoulder: 0.92 },
 };
@@ -69,9 +70,15 @@ function makeDeformer(ph) {
     if (y < 31) return lerp(ph.waist, ph.chest, smooth(24, 31, y));
     return ph.chest;
   };
-  const widthAt = (y) => (y < 14 ? ph.leg : (sampleProfile(PROFILE_W, y) / BASE_R(y)) * physW(y));
+  const useProfile = ph.profile !== false;
+  const widthAt = (y) => {
+    if (y < 14) return ph.leg;
+    if (!useProfile) return 1;
+    return (sampleProfile(PROFILE_W, y) / BASE_R(y)) * physW(y);
+  };
   const depthAt = (y) => {
     if (y < 14) return lerp(1, ph.leg, 0.6);
+    if (!useProfile) return 1;
     return (sampleProfile(PROFILE_D, y) / BASE_R(y)) * lerp(1, ph.depth, smooth(16, 26, y));
   };
   return (p, n, isArm) => {
