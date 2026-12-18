@@ -109,6 +109,21 @@ async def _leave_after(player_id: str, delay: float):
         await broadcast_room(room)
 
 
+async def _leave_now(player_id: str):
+    """Người chơi bấm thoát: rời phòng ngay, huỷ mọi lượt giữ chỗ đang chờ."""
+    task = pending_leave.pop(player_id, None)
+    if task:
+        task.cancel()
+    room = room_manager.get_room_by_player(player_id)
+    if not room:
+        return
+    if room.engine:
+        room.engine.clear_input(player_id)
+    room = room_manager.leave_room(player_id)
+    if room:
+        await broadcast_room(room)
+
+
 def _resolve_identity(token: str):
     """Trả về (player_id, token, resumed)."""
     pid = sessions.get(token) if token else None
@@ -203,6 +218,10 @@ async def ws_handler(request: web.Request):
                     for p in room.players.values():
                         p.ready = False
                     await broadcast_room(room)
+            elif mtype == "leave_room":
+                # Thoát chủ động: rời hẳn phòng/trận, không giữ chỗ chờ kết nối lại
+                await _leave_now(player_id)
+                await send_json(conn, {"type": "left_room"})
             elif mtype == "input":
                 room = room_manager.get_room_by_player(player_id)
                 if room and room.state == "playing" and room.engine:

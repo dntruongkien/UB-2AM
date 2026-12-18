@@ -995,3 +995,24 @@ input[type="text"]:focus {
     height: 190px;
   }
 }
+
+/* Nút thoát trận + hộp xác nhận */
+.btn-icon.btn-leave:hover { background: rgba(127, 29, 29, 0.85); border-color: #f87171; }
+#leave-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 45;
+}
+.leave-card { text-align: center; max-width: 380px; padding: 26px 30px; border-color: rgba(248, 113, 113, 0.4); }
+.leave-card h2 { margin: 0 0 8px; color: #fca5a5; }
+.leave-card p { color: #cbd5e1; margin: 0 0 20px; font-size: 14px; line-height: 1.5; }
+.leave-actions { display: flex; gap: 10px; justify-content: center; }
+.btn.btn-danger { background: linear-gradient(135deg, #dc2626, #991b1b); color: #fff; }
+.btn.btn-danger:hover { filter: brightness(1.1); }
+#btn-end-leave { margin-left: 8px; }

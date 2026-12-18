@@ -151,6 +151,7 @@
       <span id="hud-kda">0 / 0 / 0</span>
       <span id="hud-fps">0 FPS</span>
       <button id="btn-mute" class="btn-icon" title="Bật/Tắt âm thanh">🔊</button>
+      <button id="btn-leave-match" class="btn-icon btn-leave" title="Thoát trận (Esc)">🚪</button>
     </div>
 
     <!-- Bottom Center Skills & Bars -->
@@ -191,6 +192,18 @@
         <thead><tr><th>Người chơi</th><th>Phe</th><th>Tướng</th><th>Cấp</th><th>K / D / A</th></tr></thead>
         <tbody></tbody>
       </table>
+    </div>
+
+    <!-- Xác nhận thoát trận -->
+    <div id="leave-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="leave-title">
+      <div class="card leave-card">
+        <h2 id="leave-title">Thoát trận?</h2>
+        <p>Bạn sẽ rời hẳn phòng và không thể quay lại trận này. Tướng của bạn sẽ đứng yên tại chỗ.</p>
+        <div class="leave-actions">
+          <button id="btn-leave-cancel" class="btn secondary">Ở lại</button>
+          <button id="btn-leave-confirm" class="btn btn-danger">Thoát trận</button>
+        </div>
+      </div>
     </div>
 
     <!-- Victory / Defeat Overlay -->

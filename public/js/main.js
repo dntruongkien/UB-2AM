@@ -117,6 +117,8 @@ function connectWS() {
         showScreen('home');
         document.getElementById('home-error').textContent = 'Đã mất chỗ trong phòng do mất kết nối quá lâu.';
       }
+    } else if (msg.type === 'left_room') {
+      resetToHome();
     } else if (msg.type === 'error') {
       document.getElementById('home-error').textContent = msg.message;
     } else if (msg.type === 'room_state') {
@@ -133,7 +135,45 @@ function connectWS() {
 function send(payload) {
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify(payload));
+    return true;
   }
+  return false;
+}
+
+// ---- Thoát trận ----
+function isLeaveDialogOpen() {
+  const el = document.getElementById('leave-overlay');
+  return !!el && !el.classList.contains('hidden');
+}
+
+function openLeaveDialog() {
+  if (!currentRoom) return;
+  document.getElementById('leave-overlay')?.classList.remove('hidden');
+}
+
+function closeLeaveDialog() {
+  document.getElementById('leave-overlay')?.classList.add('hidden');
+}
+
+function resetToHome() {
+  closeLeaveDialog();
+  currentRoom = null;
+  currSnap = null;
+  if (net) net.reset();
+  document.getElementById('end-overlay')?.classList.add('hidden');
+  showScreen('home');
+  setHomeView('play');
+}
+
+function leaveMatch() {
+  closeLeaveDialog();
+  if (!send({ type: 'leave_room' })) {
+    // Đang mất kết nối: bỏ token để lần kết nối sau không chiếm lại chỗ cũ;
+    // server sẽ tự xoá chỗ sau thời gian giữ chỗ.
+    wsToken = null;
+    try { sessionStorage.removeItem('ub2am_token'); } catch (_) {}
+  }
+  resetToHome();
 }
 
 function bindUI() {
@@ -182,6 +222,23 @@ function bindUI() {
   };
   document.getElementById('btn-start-match').onclick = () => send({ type: 'start_match' });
   document.getElementById('btn-back-lobby').onclick = () => send({ type: 'back_to_lobby' });
+  document.getElementById('btn-leave-match').onclick = (e) => {
+    e.currentTarget.blur();
+    openLeaveDialog();
+  };
+  document.getElementById('btn-leave-cancel').onclick = closeLeaveDialog;
+  document.getElementById('btn-leave-confirm').onclick = leaveMatch;
+  const endLeaveBtn = document.getElementById('btn-end-leave');
+  if (endLeaveBtn) endLeaveBtn.onclick = leaveMatch;
+  document.getElementById('leave-overlay').addEventListener('click', (e) => {
+    if (e.target.id === 'leave-overlay') closeLeaveDialog();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || currentRoom?.state !== 'playing') return;
+    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+    if (isLeaveDialogOpen()) closeLeaveDialog();
+    else openLeaveDialog();
+  });
 
   const sendChat = () => {
     const inp = document.getElementById('lobby-chat-input');
