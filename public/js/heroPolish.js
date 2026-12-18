@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { createKunai } from './bachAssets.js';
 
 // Hậu xử lý model tướng sau khi animator dựng xong:
 //  1) Gộp các khối tĩnh dùng chung vật liệu -> giảm mạnh draw call (kể cả pass đổ bóng).
@@ -553,10 +554,38 @@ function animateCueSkills(root, hero, p, timeSec) {
   }
 }
 
+// Bách R: số kunai còn lại bay lơ lửng thành vòng quanh người
+function updateKunaiOrbit(root, hero, p, timeSec) {
+  const n = hero.kunai || 0;
+  if (!n && !p.kunaiOrbit) return;
+  if (!p.kunaiOrbit) {
+    const g = new THREE.Group();
+    for (let i = 0; i < 5; i++) {
+      const k = createKunai(18);
+      k.traverse((o) => { o.castShadow = false; });
+      g.add(k);
+    }
+    root.add(g);
+    p.kunaiOrbit = g;
+  }
+  const g = p.kunaiOrbit;
+  g.visible = n > 0 && !hero.stealth;
+  if (!g.visible) return;
+  for (let i = 0; i < 5; i++) {
+    const k = g.children[i];
+    k.visible = i < n;
+    const a = timeSec * 1.6 + (i / 5) * Math.PI * 2;
+    k.position.set(Math.cos(a) * 30, 58 + Math.sin(timeSec * 3 + i) * 3, Math.sin(a) * 30);
+    // mũi kunai chỉ lên trời, hơi chếch ra ngoài
+    k.rotation.set(0, -a, Math.PI / 2 - 0.25);
+  }
+}
+
 export function updateHeroPolish(root, hero, timeSec, dt) {
   const p = root.userData.polish;
   if (!p) return;
   if (hero.heroId === 'dat_trinh') animateCueSkills(root, hero, p, timeSec);
+  if (hero.heroId === 'bach') updateKunaiOrbit(root, hero, p, timeSec);
   if (p.flash > 0) {
     p.flash = Math.max(0, p.flash - dt * 6.5);
   }

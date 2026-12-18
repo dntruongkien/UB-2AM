@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createHeroMesh, updateHeroMesh, createBasketball, createSyringe, createShuttlecock, createBilliardBall } from './animator.js';
 import { polishHeroMesh, updateHeroPolish } from './heroPolish.js';
 import { HeroFX } from './fx.js';
+import { createVoidEye, createKunai } from './bachAssets.js';
 
 // Bi số 8: cầu đen bóng, vòng tròn trắng có số 8, quầng tím mờ khi chờ dịch chuyển
 function createEightBall(radius) {
@@ -1063,7 +1064,15 @@ export class GameRenderer {
       cuffsGroup.visible = false;
 
       grp.add(orb, arcGroup, flaskGroup, ballGroup, billiardBallGroup, eightBallGroup, shuttlecockGroup, syringeGroup, bulletGroup, chainGroup, cuffsGroup);
+      // Bách: con mắt hư không (Q) và kunai khổng lồ (R)
+      const voidEye = createVoidEye(50);
+      voidEye.visible = false;
+      const kunaiGroup = createKunai(72);
+      kunaiGroup.visible = false;
+      grp.add(voidEye, kunaiGroup);
       grp.userData = { orb, arcGroup, arcMain, arcRim, flaskGroup, ballGroup, billiardBallGroup, eightBallGroup, shuttlecockGroup, syringeGroup, bulletGroup, chainGroup, chainLine, chainHook, cuffsGroup };
+      grp.userData.voidEye = voidEye;
+      grp.userData.kunaiGroup = kunaiGroup;
       this.scene.add(grp);
       this.projMeshes.push(grp);
     }
@@ -1080,6 +1089,8 @@ export class GameRenderer {
         const { orb, arcGroup, arcMain, arcRim, flaskGroup, ballGroup, billiardBallGroup, eightBallGroup, shuttlecockGroup, syringeGroup, bulletGroup, chainGroup, chainLine, chainHook, cuffsGroup } = grp.userData;
         eightBallGroup.visible = false;
         orb.visible = false;
+        grp.userData.voidEye.visible = false;
+        grp.userData.kunaiGroup.visible = false;
         arcGroup.visible = false;
         flaskGroup.visible = false;
         ballGroup.visible = false;
@@ -1156,6 +1167,16 @@ export class GameRenderer {
           chainLine.scale.set(1, len, 1);
           chainLine.position.set(-len / 2, 0, 0);
           chainHook.position.set(0, 0, 0);
+        } else if (p.shape === 'void_eye') {
+          const eye = grp.userData.voidEye;
+          eye.visible = true;
+          grp.position.y = 34 + Math.sin(timeSec * 10) * 3;
+          eye.material.rotation = Math.sin(timeSec * 6) * 0.15;
+        } else if (p.shape === 'kunai') {
+          const kg = grp.userData.kunaiGroup;
+          kg.visible = true;
+          grp.position.y = 22;
+          kg.rotation.set(0, -(p.angle || 0), 0);
         } else if (p.shape === 'handcuffs') {
           cuffsGroup.visible = true;
           cuffsGroup.rotation.y = timeSec * 12;
@@ -1235,7 +1256,7 @@ export class GameRenderer {
       if (i < state.effects.length) {
         const e = state.effects[i];
         // Hiệu ứng chiêu Đạt Trịnh do fx.js vẽ (quạt, chọc thẳng, tứ giác, xoay vòng)
-        if (e.type && (e.type.startsWith('cue_') || e.type.startsWith('eight_'))) {
+        if (e.type && (e.type.startsWith('cue_') || e.type.startsWith('eight_') || e.type.startsWith('bach_'))) {
           grp.visible = false;
           continue;
         }

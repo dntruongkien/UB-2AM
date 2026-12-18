@@ -1044,6 +1044,7 @@ function updateHUD(snap) {
     setRecastRing('Q', me.recastQ, me.recastQMax);
     setRecastRing('R', me.recastR, me.recastRMax);
     setRecastRing('E', me.recastE, me.recastEMax);
+    updateBlindOverlay(me.blind || 0);
     updateSkillUpgradeUI(me);
 
     const rb = document.getElementById('respawn-banner');
@@ -1123,3 +1124,18 @@ function updateSkillUpgradeUI(me) {
 }
 
 init();
+
+// Bách Q: bị mù -> phủ tím toàn màn hình, mờ dần ở 0.35s cuối
+let blindOverlayEl = null;
+function updateBlindOverlay(remain) {
+  if (!blindOverlayEl) {
+    if (remain <= 0) return;
+    blindOverlayEl = document.createElement('div');
+    blindOverlayEl.id = 'blind-overlay';
+    blindOverlayEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0;transition:opacity 0.12s linear;'
+      + 'background:radial-gradient(circle at 50% 50%, rgba(88,28,135,0.97) 0%, rgba(46,16,101,0.99) 60%, rgba(10,4,24,1) 100%);';
+    document.body.appendChild(blindOverlayEl);
+  }
+  const op = remain > 0 ? Math.min(1, remain / 0.35) : 0;
+  blindOverlayEl.style.opacity = String(op);
+}

@@ -29,7 +29,9 @@ const PROJ_THEME = {
   shuttlecock: { color: 0xffffff, color2: 0x7dd3fc, kind: 'feather' },  // Minh Anh: cầu lông (trắng - xanh Argentina)
   billiard_ball: { color: 0xffffff, color2: 0x3b82f6, kind: 'chalk' },  // Đạt Trịnh: bi-a + phấn xanh
   handcuffs: { color: 0xe2e8f0, color2: 0x93c5fd, kind: 'spark' },      // Dũng R: còng tay
-  eight_ball: { color: 0x4c1d95, color2: 0x1e1b4b, kind: 'spark' },     // Đạt Trịnh E: bi số 8 (tông tối)
+  eight_ball: { color: 0x4c1d95, color2: 0x1e1b4b, kind: 'spark' },
+  void_eye: { color: 0x7e22ce, color2: 0x1e1b4b, kind: 'spark' },      // Bách Q: mắt hư không
+  kunai: { color: 0xcbd5e1, color2: 0x475569, kind: 'spark' },         // Bách R: kunai khổng lồ     // Đạt Trịnh E: bi số 8 (tông tối)
 };
 const GOLD = 0xfde68a;
 const HEAL = 0x4ade80;
@@ -552,6 +554,25 @@ export class HeroFX {
   }
 
   // Hiệu ứng liên tục khi tướng đang ở trạng thái kỹ năng (đọc cờ trạng thái server gửi)
+  // Bách E: gió cuộn xoáy quanh người (mạnh hơn khi đã sẵn sàng lướt)
+  _windEmitter(h, dt) {
+    const key = h.id + '|wind';
+    let acc = (this.dustTimer.get(key) || 0) + dt * (h.windState === 2 ? 70 : 40) * this.mult;
+    const y0 = h.airborneHeight || 0;
+    while (acc >= 1) {
+      acc -= 1;
+      const a = this.now * 9 + Math.random() * Math.PI * 2;
+      const r = 24 + Math.random() * 8;
+      const tang = h.windState === 2 ? 150 : 110;
+      this.particles.spawn(
+        h.x + Math.cos(a) * r, y0 + 4 + Math.random() * 30, h.y + Math.sin(a) * r,
+        -Math.sin(a) * tang + Math.cos(a) * 10, 30 + Math.random() * 30, Math.cos(a) * tang + Math.sin(a) * 10,
+        h.windState === 2 ? 0xcbd5e1 : 0x94a3b8, 4.5, 0.4, 0, 1.5, 0.6,
+      );
+    }
+    this.dustTimer.set(key, acc);
+  }
+
   _skillEmitters(h, p, dt) {
     const rnd = Math.random;
     const hand = { x: h.x + Math.cos(h.aimAngle) * 16, z: h.y + Math.sin(h.aimAngle) * 16 };
@@ -709,6 +730,7 @@ export class HeroFX {
             if (mesh) flashHero(mesh, 0.45, heroCol);
           }
           this._skillEmitters(h, p, dt);
+          if (h.windState) this._windEmitter(h, dt);
           // Bụi chân khi chạy
           if (h.anim === 'walk' && this.quality !== 'low' && !h.stealth && !h.inBush && (h.airborneHeight || 0) < 2) {
             const t = (this.dustTimer.get(h.id) || 0) - dt;
@@ -945,6 +967,43 @@ export class HeroFX {
       }
       case 'cue_hit':
         this.chalk(e.x, e.y, 6, 90, 20, 0x334155);
+        break;
+      // ----- Bách -----
+      case 'bach_eye_burst': {
+        // Q: con mắt nổ tung, sóng hư không tím tối lan ra vùng làm mù
+        this.ring(e.x, e.y, 0x7e22ce, r * 0.15, r * 1.05, 0.5);
+        this.ring(e.x, e.y, 0x3b0764, r * 0.5, r * 0.95, 0.6);
+        this.darkSwipe(e.x, e.y, Math.random() * 6.28, r * 0.9, 1, 0.5, 8, 0.45, 0x1e0b33);
+        this.darkSwipe(e.x, e.y, Math.random() * 6.28, r * 0.9, -1, 0.5, 8, 0.45, 0x1e0b33);
+        const n = this._n(26);
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2 + Math.random() * 0.2;
+          const v = r * (1.6 + Math.random() * 0.8);
+          this.particles.spawn(e.x, 24, e.y, Math.cos(a) * v, 40 + Math.random() * 60, Math.sin(a) * v,
+            i % 4 ? 0x581c87 : 0xd946ef, i % 4 ? 8 : 5, 0.5, 60, 2.2, 0.8);
+        }
+        break;
+      }
+      case 'bach_dash': {
+        // E lần 2: vệt gió theo đường lướt
+        const a = e.angle || 0;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        const n = this._n(18);
+        for (let i = 0; i < n; i++) {
+          const d = (i / n) * r;
+          const side = (Math.random() - 0.5) * 26;
+          this.particles.spawn(e.x + ca * d - sa * side, 8 + Math.random() * 26, e.y + sa * d + ca * side,
+            -ca * 120, 10, -sa * 120, i % 3 ? 0x94a3b8 : 0xe2e8f0, 5, 0.35, 0, 3, 1.2);
+        }
+        this.ring(e.x, e.y, 0x64748b, 8, 40, 0.3);
+        break;
+      }
+      case 'bach_kunai_hit':
+        this.burst(e.x, 26, e.y, 0xcbd5e1, 6, 140, 4, 0.25, { up: 0.3, grav: 200, color2: 0x64748b });
+        break;
+      case 'bach_kunai_ready':
+        this.ring(e.x, e.y, 0x94a3b8, 10, 55, 0.35);
         break;
       case 'eight_tp':
         this.burst(e.x, 24, e.y, 0x3b0764, 8, 90, 6, 0.35, { up: 0.5, grav: 0 });

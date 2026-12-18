@@ -89,11 +89,11 @@
       "hpPerLevel": 62,
       "baseMana": 420,
       "manaPerLevel": 45,
-      "baseDamage": 50,
-      "damagePerLevel": 7,
+      "baseDamage": 66,
+      "damagePerLevel": 9,
       "speed": 145,
       "attackRange": 360,
-      "attackCooldown": 0.9,
+      "attackCooldown": 0.8,
       "projectileSpeed": 680,
       "attackShape": "lab_flask",
       "attackColor": "#a3e635",
@@ -105,7 +105,45 @@
         "headgear": "boy_hai_mai",
         "outfit": "purple_track_jacket"
       },
-      "skills": {}
+      "skills": {
+        "Q": {
+          "name": "Mắt Hư Không",
+          "type": "void_eye",
+          "cooldown": 11.0,
+          "mana": 60,
+          "damage": 70,
+          "range": 560,
+          "speed": 620,
+          "radius": 160,
+          "blind": 1.5,
+          "desc": "Ném con mắt hư không bay tới vị trí con trỏ (tối đa 560). Khi tới nơi mắt nổ thành vòng tròn bán kính 160: gây sát thương nhẹ và làm mù kẻ địch bên trong 1.5s (màn hình tím hoàn toàn)."
+        },
+        "E": {
+          "name": "Gió Lướt",
+          "type": "wind_dash",
+          "cooldown": 12.0,
+          "mana": 45,
+          "prepTime": 1.0,
+          "window": 3.0,
+          "dash": 280,
+          "dashTime": 0.2,
+          "desc": "Lần 1: gió cuộn quanh người, chuẩn bị lướt. Sau 1s, ấn E lần nữa (trong 3s) để lướt nhanh 280 về hướng con trỏ. Hồi chiêu tính sau khi lướt hoặc hết thời gian."
+        },
+        "R": {
+          "name": "Bão Kunai",
+          "type": "kunai_storm",
+          "cooldown": 30.0,
+          "mana": 100,
+          "damage": 30,
+          "adRatio": 1.0,
+          "charges": 5,
+          "duration": 12.0,
+          "range": 620,
+          "speed": 900,
+          "width": 22,
+          "desc": "Cường hóa 5 đòn đánh thường kế tiếp (trong 12s) thành kunai khổng lồ bay xa 620, xuyên qua mọi kẻ địch trên đường bay. Mỗi kunai gây 100% sát thương đánh thường + sát thương cộng thêm theo cấp chiêu."
+        }
+      }
     },
     "the_anh": {
       "id": "the_anh",

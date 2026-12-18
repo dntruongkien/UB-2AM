@@ -178,6 +178,21 @@ class GameEngine:
                 "cueQuadFarWidth": 180.0,
                 "cueQuadSpeed": 520.0,
                 "cueQuadBallRadius": 14.0,
+                # Bách
+                "blindUntil": 0.0,
+                "windPrepUntil": 0.0,
+                "windUntil": 0.0,
+                "windMax": 4.0,
+                "windCd": 0.0,
+                "windDash": 280.0,
+                "windDashTime": 0.2,
+                "kunaiCharges": 0,
+                "kunaiUntil": 0.0,
+                "kunaiBonus": 0.0,
+                "kunaiRatio": 1.0,
+                "kunaiRange": 620.0,
+                "kunaiSpeed": 900.0,
+                "kunaiRadius": 22.0,
                 "susanooUntil": 0.0,
                 "susanooShootUntil": 0.0,
                 "indraReady": False,
@@ -592,6 +607,12 @@ class GameEngine:
             })
             return
 
+        # Bách E (lần 2): sau 1s tụ gió mới được lướt; bấm sớm thì bỏ qua
+        if stype == "wind_dash" and self.time < h["windUntil"]:
+            if self.time >= h["windPrepUntil"]:
+                self._bach_dash(h, ang)
+            return
+
         # Đạt Trịnh E (lần 2): dịch chuyển tới viên bi số 8 và nổ sát thương quanh mình
         if stype == "eight_ball_teleport" and self.time < h["eightBallUntil"]:
             self._dat_eight_ball_recast(h)
@@ -617,7 +638,7 @@ class GameEngine:
 
         h["stealthUntil"] = 0.0
         h["mana"] -= skill["mana"]
-        if stype not in ("shunshin_counter", "susanoo_form", "cue_three_forms"):
+        if stype not in ("shunshin_counter", "susanoo_form", "cue_three_forms", "wind_dash"):
             h[cd_field] = skill_cd
         h["lastAttackTime"] = self.time
         h["animState"] = "skill"
@@ -676,6 +697,47 @@ class GameEngine:
             h["chainDashTime"] = float(skill.get("dashTime", 0.5))
             h["animState"] = "skill"
             h["animActionUntil"] = self.time + charge_t + 0.2
+        elif stype == "void_eye":
+            # Bách Q: ném con mắt hư không bay tới điểm con trỏ rồi nổ
+            rng = float(skill.get("range", 560.0))
+            aim_x = float(inp.get("aimX", h["x"] + math.cos(ang) * rng))
+            aim_y = float(inp.get("aimY", h["y"] + math.sin(ang) * rng))
+            travel = min(rng, max(60.0, dist(h["x"], h["y"], aim_x, aim_y)))
+            speed = float(skill.get("speed", 620.0))
+            off = h["radius"] + 6
+            self.projectiles.append({
+                "ownerId": h["id"], "team": h["team"], "prisonId": h.get("prisonId"),
+                "x": h["x"] + math.cos(ang) * off, "y": h["y"] + math.sin(ang) * off,
+                "vx": math.cos(ang) * speed, "vy": math.sin(ang) * speed,
+                "radius": 14, "damage": dmg, "rangeLeft": max(10.0, travel - off),
+                "color": "#a855f7", "shape": "void_eye", "angle": round(ang, 3),
+                "isSkill": True, "kind": "void_eye",
+                "blastRadius": float(skill.get("radius", 160.0)),
+                "blind": float(skill.get("blind", 1.5)),
+            })
+            h["animActionUntil"] = self.time + 0.3
+        elif stype == "wind_dash":
+            # Bách E (lần 1): tụ gió quanh mình, 1s sau được lướt
+            prep = float(skill.get("prepTime", 1.0))
+            window = float(skill.get("window", 3.0))
+            h["windPrepUntil"] = self.time + prep
+            h["windUntil"] = self.time + prep + window
+            h["windMax"] = prep + window
+            h["windCd"] = skill_cd
+            h["windDash"] = float(skill.get("dash", 280.0))
+            h["windDashTime"] = float(skill.get("dashTime", 0.2))
+            h["animActionUntil"] = self.time + 0.25
+        elif stype == "kunai_storm":
+            # Bách R: 5 đòn đánh thường kế tiếp thành kunai khổng lồ xuyên thấu
+            h["kunaiCharges"] = int(skill.get("charges", 5))
+            h["kunaiUntil"] = self.time + float(skill.get("duration", 12.0))
+            h["kunaiBonus"] = float(skill.get("damage", 30)) * dmg_scale + h["level"] * 4.0
+            h["kunaiRatio"] = float(skill.get("adRatio", 1.0))
+            h["kunaiRange"] = float(skill.get("range", 620.0))
+            h["kunaiSpeed"] = float(skill.get("speed", 900.0))
+            h["kunaiRadius"] = float(skill.get("width", 22.0))
+            h["atkTimer"] = 0.0
+            self.effects.append({"type": "bach_kunai_ready", "x": h["x"], "y": h["y"], "radius": 40, "color": "#cbd5e1", "ttl": 0.4})
         elif stype == "cue_spin_knockup":
             self._dat_cue_spin(h, skill, dmg)
         elif stype == "eight_ball_teleport":
@@ -1021,6 +1083,61 @@ class GameEngine:
             h["hp"] = min(h["maxHp"], h["hp"] + heal)
             self.effects.append({"type": "heal_pulse", "x": hx, "y": hy, "radius": h["radius"] + 17.0, "color": "#86efac", "ttl": 0.5})
 
+    # ------------------------------------------------------------------
+    # Bách - Valo Player
+    # ------------------------------------------------------------------
+    def _bach_eye_burst(self, p: dict):
+        rad = p["blastRadius"]
+        px, py = p["x"], p["y"]
+        self.effects.append({"type": "bach_eye_burst", "x": px, "y": py, "radius": rad, "color": "#7e22ce", "ttl": 0.55, "maxTtl": 0.55})
+        for other in self.heroes.values():
+            if other["team"] == p["team"] or not other["alive"] or other.get("prisonId") != p.get("prisonId"):
+                continue
+            if dist(px, py, other["x"], other["y"]) > rad + other["radius"]:
+                continue
+            self._apply_damage_to_hero(other, p["damage"], p["ownerId"])
+            other["blindUntil"] = max(other["blindUntil"], self.time + p["blind"])
+        if not p.get("prisonId"):
+            for m in list(self.minions.values()):
+                if m["team"] != p["team"] and dist(px, py, m["x"], m["y"]) <= rad + m["radius"]:
+                    self._hit_minion(m, p["damage"], p["ownerId"])
+
+    def _bach_dash(self, h: dict, ang: float):
+        dash = h["windDash"]
+        hx, hy = h["x"], h["y"]
+        dest = {"x": hx + math.cos(ang) * dash, "y": hy + math.sin(ang) * dash, "radius": h["radius"], "prisonId": h.get("prisonId")}
+        self._clamp_to_map(dest)
+        h["windUntil"] = 0.0
+        h["windPrepUntil"] = 0.0
+        h["cdE"] = max(h["cdE"], h["windCd"])
+        h["aimAngle"] = ang
+        h["datDashStartX"], h["datDashStartY"] = hx, hy
+        h["datDashEndX"], h["datDashEndY"] = dest["x"], dest["y"]
+        h["datDashStartTime"] = self.time
+        h["datDashDuration"] = max(0.05, h["windDashTime"])
+        h["datDashUntil"] = self.time + h["datDashDuration"]
+        h["lastAttackTime"] = self.time
+        h["animState"] = "skill"
+        h["animActionUntil"] = self.time + h["datDashDuration"] + 0.1
+        h["stealthUntil"] = 0.0
+        self.effects.append({"type": "bach_dash", "x": hx, "y": hy, "angle": ang, "radius": dist(hx, hy, dest["x"], dest["y"]), "color": "#cbd5e1", "ttl": 0.35})
+
+    def _bach_throw_kunai(self, h: dict, ang: float):
+        h["kunaiCharges"] -= 1
+        off = h["radius"] + 6
+        self.projectiles.append({
+            "ownerId": h["id"], "team": h["team"], "prisonId": h.get("prisonId"),
+            "x": h["x"] + math.cos(ang) * off, "y": h["y"] + math.sin(ang) * off,
+            "vx": math.cos(ang) * h["kunaiSpeed"], "vy": math.sin(ang) * h["kunaiSpeed"],
+            "radius": h["kunaiRadius"],
+            "damage": h["damage"] * h["kunaiRatio"] + h["kunaiBonus"],
+            "rangeLeft": h["kunaiRange"],
+            "color": "#e2e8f0", "shape": "kunai", "angle": round(ang, 3),
+            "isSkill": True, "kind": "kunai", "hitIds": [], "hitFx": "bach_kunai_hit",
+        })
+        if h["kunaiCharges"] <= 0:
+            h["kunaiUntil"] = 0.0
+
     def _dat_launch_balls(self, h: dict):
         """R thức 3: chọc ra 5 viên bi xòe đều góc phủ vùng tứ giác. Mỗi địch chỉ dính 1 lần/chiêu."""
         ang = h["cueQuadAngle"]
@@ -1183,6 +1300,13 @@ class GameEngine:
                 h["cdR"] = max(h["cdR"], h["cueFormCd"])
             if h["eightBallUntil"] and self.time >= h["eightBallUntil"]:
                 h["eightBallUntil"] = 0.0
+            if h["windUntil"] and self.time >= h["windUntil"]:
+                # Hết thời gian giữ gió mà chưa lướt -> bắt đầu hồi chiêu E
+                h["windUntil"] = 0.0
+                h["windPrepUntil"] = 0.0
+                h["cdE"] = max(h["cdE"], h["windCd"])
+            if h["kunaiCharges"] and self.time >= h["kunaiUntil"]:
+                h["kunaiCharges"] = 0
             if h["cueQuadLaunchAt"] and self.time >= h["cueQuadLaunchAt"]:
                 h["cueQuadLaunchAt"] = 0.0
                 if h["alive"]:
@@ -1531,6 +1655,8 @@ class GameEngine:
                     if total_dealt > 0:
                         heal = total_dealt * h["batonLifesteal"]
                         h["hp"] = min(h["maxHp"], h["hp"] + heal)
+                elif h["kunaiCharges"] > 0 and self.time < h["kunaiUntil"]:
+                    self._bach_throw_kunai(h, ang)
                 else:
                     atk_color = "#a855f7" if (tpl.get("attackShape") == "slash_arc" and self.time < h["susanooUntil"]) else tpl.get("attackColor", "#f8fafc")
                     self.projectiles.append({
@@ -1713,12 +1839,18 @@ class GameEngine:
                 p["x"], p["y"] = tmp_ball["x"], tmp_ball["y"]
                 alive_proj.append(p)
                 continue
+            if kind_pre == "void_eye":
+                if p["rangeLeft"] <= 0:
+                    self._bach_eye_burst(p)
+                    continue
+                alive_proj.append(p)
+                continue
             if p["rangeLeft"] <= 0:
                 continue
             if kind_pre == "decor":
                 alive_proj.append(p)
                 continue
-            if kind_pre == "cue_ball":
+            if kind_pre in ("cue_ball", "kunai"):
                 # Bi của R thức 3 xuyên qua mục tiêu, mỗi địch chỉ trúng 1 lần cho cả 5 viên
                 hit_ids = p["hitIds"]
                 for other in self.heroes.values():
@@ -1728,7 +1860,7 @@ class GameEngine:
                         continue
                     hit_ids.append(other["id"])
                     self._apply_damage_to_hero(other, p["damage"], p["ownerId"])
-                    self.effects.append({"type": "cue_hit", "x": other["x"], "y": other["y"], "radius": 22, "color": "#f8fafc", "ttl": 0.2})
+                    self.effects.append({"type": p.get("hitFx", "cue_hit"), "x": other["x"], "y": other["y"], "radius": 22, "color": "#f8fafc", "ttl": 0.2})
                 if not p.get("prisonId"):
                     for mid, m in list(self.minions.items()):
                         key = "m:" + str(mid)
@@ -1962,12 +2094,16 @@ class GameEngine:
                 "recastR": round(max(0.0, h["susanooUntil"] - self.time), 2) if (h["indraReady"] and self.time < h["susanooUntil"])
                 else (round(max(0.0, h["cueFormUntil"] - self.time), 2) if (h["cueFormNext"] and self.time < h["cueFormUntil"]) else 0.0),
                 "rForm": h["cueFormNext"] if self.time < h["cueFormUntil"] else 0,
-                "recastE": round(max(0.0, h["eightBallUntil"] - self.time), 2) if self.time < h["eightBallUntil"] else 0.0,
-                "recastEMax": h["eightBallMax"],
+                "recastE": round(max(0.0, h["eightBallUntil"] - self.time), 2) if self.time < h["eightBallUntil"]
+                else (round(max(0.0, h["windUntil"] - self.time), 2) if self.time < h["windUntil"] else 0.0),
+                "recastEMax": h["eightBallMax"] if self.time < h["eightBallUntil"] else h["windMax"],
                 "cueSpin": self.time < h["cueSpinUntil"],
                 "cueGiant": self.time < h["cueGiantUntil"],
                 "cueThrust": self.time < h["cueThrustUntil"],
                 "cueAim": self.time < h["cueQuadLaunchAt"],
+                "blind": round(max(0.0, h["blindUntil"] - self.time), 2),
+                "windState": (1 if self.time < h["windPrepUntil"] else 2) if self.time < h["windUntil"] else 0,
+                "kunai": h["kunaiCharges"] if self.time < h["kunaiUntil"] else 0,
                 "recastRMax": h["cueFormWindow"] if h["cueFormNext"] else 8.0,
                 "inBush": bool(self._bush_for_pos(h["x"], h["y"])),
             })
