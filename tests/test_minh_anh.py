@@ -44,7 +44,7 @@ class TestMinhAnhSkills(unittest.TestCase):
         eng, m, (e,) = self._setup(((300.0, 40.0),))
         self._cast(eng, m, "Q")
         self.assertTrue(any(fx["type"] == "ma_warn" for fx in eng.effects))
-        self._run(eng, 0.5)
+        self._run(eng, 0.4)
         self.assertEqual(e["hp"], 50000.0)  # chưa nổ
         self._run(eng, 0.15)
         self.assertLess(e["hp"], 50000.0)
@@ -65,21 +65,38 @@ class TestMinhAnhSkills(unittest.TestCase):
         self._run(eng, 0.4)
         self.assertGreater(front["x"], x0 + 150)
 
-    def test_r_cup_rain_slows_and_bonus_on_rooted(self):
+    def test_q_delay_is_half_second(self):
+        eng, m, (e,) = self._setup(((300.0, 0.0),))
+        self._cast(eng, m, "Q")
+        self._run(eng, 0.45)
+        self.assertEqual(e["hp"], 50000.0)
+        self._run(eng, 0.1)
+        self.assertLess(e["hp"], 50000.0)
+
+    def test_r_ticks_damage_slows_bonus_on_rooted_and_roots_caster(self):
         random.seed(3)
-        eng, m, (a, b) = self._setup(((400.0, 0.0), (400.0, 60.0)))
+        eng, m, (a, b, far) = self._setup(((400.0, 0.0), (400.0, 60.0), (400.0, 600.0)))
         b["rootUntil"] = 10.0
-        b["x"] = a["x"]  # cùng vị trí để nhận số cúp như nhau
-        b["y"] = a["y"]
+        b["x"], b["y"] = a["x"], a["y"]
         self._cast(eng, m, "R", dist=400.0)
         self.assertTrue(any(fx["type"] == "ma_zone" for fx in eng.effects))
-        self._run(eng, 4.8)
+        snap = eng.get_snapshot_for_team("blue")
+        self.assertTrue(next(h for h in snap["heroes"] if h["id"] == "m")["goatRide"])
+        x0, y0 = m["x"], m["y"]
+        self._run(eng, 1.0, {"m": {"right": True}})
+        self.assertAlmostEqual(m["x"], x0, places=3)  # cưỡi dê đứng im
+        self.assertAlmostEqual(m["y"], y0, places=3)
+        da1 = 50000.0 - a["hp"]
+        self.assertGreater(da1, 0)  # sát thương theo chu kỳ, không phụ thuộc cúp
+        self._run(eng, 3.3)
         da, db = 50000.0 - a["hp"], 50000.0 - b["hp"]
-        self.assertGreater(da, 0)
+        self.assertAlmostEqual(da / da1, 4.0, places=3)  # 8 nhịp / 2 nhịp
         self.assertAlmostEqual(db / da, 2.5, places=3)
-        self.assertGreater(a["slowUntil"], 0.0)
+        self.assertEqual(far["hp"], 50000.0)
+        self.assertAlmostEqual(a["slowFactor"], 0.4)
         self.assertEqual(m["maZoneUntil"], 0.0)
-        self.assertEqual(eng.ma_cups, [])
+        self._run(eng, 0.5, {"m": {"right": True}})
+        self.assertGreater(m["x"], x0 + 5)  # hết chiêu thì đi được
 
 
 if __name__ == "__main__":

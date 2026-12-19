@@ -379,16 +379,16 @@
       "skills": {
         "Q": {
           "name": "Dung Dịch Trắng",
-          "short": "Đánh dấu vùng tại con trỏ, 0.6s sau nổ dung dịch trắng khóa chặt địch 1.2s.",
+          "short": "Đánh dấu vùng tại con trỏ, 0.5s sau nổ dung dịch trắng khóa chặt địch 1.2s.",
           "type": "root_splash",
           "cooldown": 12.0,
           "mana": 70,
           "damage": 60,
           "range": 650,
           "radius": 110,
-          "delay": 0.6,
+          "delay": 0.5,
           "root": 1.2,
-          "desc": "Tạo một vòng tròn bán kính 110 tại con trỏ chuột (tối đa 650). Sau 0.6 giây dung dịch trắng nổ tung tại đó: gây sát thương và khóa chặt kẻ địch bên trong, khiến chúng bất động (không thể di chuyển hay tốc biến) trong 1.2 giây."
+          "desc": "Tạo một vòng tròn bán kính 110 tại con trỏ chuột (tối đa 650). Sau 0.5 giây dung dịch trắng nổ tung tại đó: gây sát thương và khóa chặt kẻ địch bên trong, khiến chúng bất động (không thể di chuyển hay tốc biến) trong 1.2 giây."
         },
         "E": {
           "name": "Vợt Khổng Lồ",
@@ -406,21 +406,22 @@
         },
         "R": {
           "name": "Mưa Cúp Vàng",
-          "short": "Triệu hồi tượng Messi, mưa cúp vàng 4s gây sát thương, làm chậm; địch bị khóa nhận x2.5.",
+          "short": "Cưỡi dê đứng im, triệu hồi tượng Messi + mưa cúp 4s: sát thương liên tục, làm chậm 40%.",
           "type": "messi_rain",
           "cooldown": 32.0,
           "mana": 100,
-          "damage": 45,
+          "damage": 40,
           "range": 650,
           "radius": 220,
           "duration": 4.0,
           "interval": 0.12,
+          "tickInterval": 0.5,
           "cupRadius": 55,
           "fallTime": 0.5,
           "rootedMultiplier": 2.5,
-          "slow": 0.3,
+          "slow": 0.4,
           "slowDuration": 1.0,
-          "desc": "Triệu hồi tượng Messi giơ cao hai tay cùng vòng tròn bán kính 220 tại con trỏ chuột (tối đa 650). Trong 4 giây, cúp vàng World Cup rơi liên tục xuống vùng: mỗi cúp gây sát thương và làm chậm 30% trong 1 giây. Kẻ địch đang bị khóa chặt bởi Q chịu sát thương gấp 2.5 lần từ mỗi cúp."
+          "desc": "Minh Anh cưỡi dê đứng im tại chỗ (không thể di chuyển) và triệu hồi tượng Messi giơ cao hai tay cùng vòng tròn bán kính 220 tại con trỏ chuột (tối đa 650). Trong 4 giây cúp vàng World Cup rơi liên tục xuống vùng; cứ mỗi 0.5 giây kẻ địch đứng trong vùng nhận sát thương và bị làm chậm 40% trong 1 giây. Kẻ địch đang bị khóa chặt bởi Q chịu sát thương gấp 2.5 lần."
         }
       }
     },

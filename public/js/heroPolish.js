@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createGoat } from './minhAnhAssets.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createKunai } from './bachAssets.js';
 
@@ -596,6 +597,33 @@ function animateRacketSmash(root, hero, p, timeSec) {
   heldRacket.rotation.z = 0;
 }
 
+// Minh Anh R: ngồi trên lưng dê, đứng im tại chỗ suốt lúc gọi mưa cúp
+function rideGoat(root, hero, p, timeSec) {
+  const ud = root.userData;
+  const on = Boolean(hero.goatRide) && hero.alive !== false;
+  if (!on) {
+    if (ud.goat) ud.goat.visible = false;
+    return;
+  }
+  const { bodyGroup, leftLeg, rightLeg } = ud;
+  if (!bodyGroup) return;
+  if (!ud.goat) {
+    ud.goat = createGoat();
+    ud.goat.scale.setScalar(1.6);
+    root.add(ud.goat);
+  }
+  const bob = Math.sin(timeSec * 7) * 0.6;
+  ud.goat.visible = true;
+  ud.goat.position.set(0, bob * 0.5, 0);
+  ud.goat.rotation.y = bodyGroup.rotation.y;
+  // ngồi lên yên: nâng người, hai chân dạng ra ôm hai bên sườn dê
+  bodyGroup.position.y = 30 + bob;
+  bodyGroup.rotation.z = 0;
+  bodyGroup.rotation.x = 0;
+  if (leftLeg) leftLeg.rotation.set(0.75, 0, 0.35);
+  if (rightLeg) rightLeg.rotation.set(-0.75, 0, 0.35);
+}
+
 // Bách R: số kunai còn lại bay lơ lửng thành vòng quanh người
 function updateKunaiOrbit(root, hero, p, timeSec) {
   const n = hero.kunai || 0;
@@ -628,7 +656,10 @@ export function updateHeroPolish(root, hero, timeSec, dt) {
   if (!p) return;
   if (hero.heroId === 'dat_trinh') animateCueSkills(root, hero, p, timeSec);
   if (hero.heroId === 'bach') updateKunaiOrbit(root, hero, p, timeSec);
-  if (hero.heroId === 'minh_anh') animateRacketSmash(root, hero, p, timeSec);
+  if (hero.heroId === 'minh_anh') {
+    animateRacketSmash(root, hero, p, timeSec);
+    rideGoat(root, hero, p, timeSec);
+  }
   if (p.flash > 0) {
     p.flash = Math.max(0, p.flash - dt * 6.5);
   }

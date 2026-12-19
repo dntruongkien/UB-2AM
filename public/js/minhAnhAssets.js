@@ -128,6 +128,46 @@ function cupGeometry() {
   return _cupGeo;
 }
 
+// ---------------------------------------------------------------- Con dê Minh Anh cưỡi (R)
+// Dê trắng kem, sừng cong nâu, chòm râu, khoác yên sọc Argentina. Thân dọc trục +X (hướng mặt tướng).
+let _goatGeo = null;
+function goatGeometry() {
+  if (_goatGeo) return _goatGeo;
+  const L = [];
+  const FUR = 0xf3efe6, FUR2 = 0xe2d9c8, HORN = 0x8b6b4a, HOOF = 0x2b2b2b;
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const cyl = new THREE.CylinderGeometry(1, 1, 1, 8);
+  const sph = new THREE.SphereGeometry(1, 12, 9);
+  part(L, sph, FUR, 0, 21, 0, 0, 0, 0, 19, 9.5, 10);
+  part(L, sph, FUR2, -2, 17, 0, 0, 0, 0, 15, 6, 8.5);
+  for (const [x, z] of [[11, 5.5], [11, -5.5], [-11, 5.5], [-11, -5.5]]) {
+    part(L, cyl, FUR2, x, 8.5, z, 0, 0, 0, 2.1, 13, 2.1);
+    part(L, cyl, HOOF, x, 1.3, z, 0, 0, 0, 2.3, 2.6, 2.3);
+  }
+  part(L, cyl, FUR, 16.5, 27, 0, 0, 0, -0.75, 4.2, 12, 4.2);
+  part(L, sph, FUR, 22.5, 32.5, 0, 0, 0, -0.25, 6.6, 5, 4.6);
+  part(L, box, FUR2, 27.6, 31, 0, 0, 0, -0.3, 5, 4, 4.2);
+  part(L, box, HOOF, 30, 30.6, 0, 0, 0, -0.3, 0.8, 1.6, 2.4);
+  for (const sz of [-1, 1]) {
+    part(L, sph, HOOF, 25, 34.2, sz * 3.4, 0, 0, 0, 0.9, 0.9, 0.9);
+    part(L, box, FUR2, 19.5, 34, sz * 5.6, sz * 0.5, 0, -0.2, 4.5, 1.3, 2.4);
+    part(L, new THREE.TorusGeometry(4.2, 1.1, 6, 10, Math.PI * 1.15), HORN, 19.5, 36, sz * 2.4, 0, sz * 0.25, 0.1);
+  }
+  part(L, new THREE.ConeGeometry(1.7, 6, 6), FUR2, 26.5, 27, 0, 0, 0, Math.PI - 0.2);
+  part(L, new THREE.ConeGeometry(1.8, 6, 6), FUR, -19.5, 26, 0, 0, 0, 0.9);
+  // yên khoác sọc xanh trắng
+  part(L, box, SKY, 0, 30, 0, 0, 0, 0, 13, 1.6, 21);
+  part(L, box, WHITE, 0, 30.2, 0, 0, 0, 0, 4.4, 1.7, 21.4);
+  _goatGeo = finish(L);
+  return _goatGeo;
+}
+
+export function createGoat() {
+  const m = new THREE.Mesh(goatGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+  m.castShadow = true;
+  return m;
+}
+
 export function createMessiStatue() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.05 });
   const m = new THREE.Mesh(statueGeometry(), mat);
@@ -396,6 +436,9 @@ export class MinhAnhFX {
         z.statue.position.set(e.x, -120 * (1 - k), e.y);
         z.statue.scale.setScalar(1.15);
         if (el < dt * 1.5 + 0.02) this.fx.ring(e.x, e.y, 0x75bde8, 10, e.radius, 0.5);
+        // nhịp sát thương mỗi 0.5s: sóng xanh mờ lan từ tâm
+        const tick = Math.floor((el - 0.25) / 0.5);
+        if (el >= 0.25 && tick !== z.tick) { z.tick = tick; this.fx.ring(e.x, e.y, 0x1d4e75, e.radius * 0.2, e.radius, 0.35); }
         continue;
       }
       if (e.ttl < maxTtl - 0.15) continue;
@@ -409,7 +452,7 @@ export class MinhAnhFX {
       else if (e.type === 'ma_cup_hit') this._cupHit(e);
     }
     if (this.seen.size > 96) for (const [k, exp] of this.seen) if (exp < now) this.seen.delete(k);
-    for (const [id, z] of this.zones) if (!zoneIds.has(id)) z.g.visible = z.statue.visible = false;
+    for (const [id, z] of this.zones) if (!zoneIds.has(id)) { z.g.visible = z.statue.visible = false; z.tick = undefined; }
 
     for (const it of this.warns) {
       if (!it.active) continue;
@@ -467,7 +510,7 @@ export class MinhAnhFX {
       const c = this.cups[i];
       c.t += dt;
       const t = c.t / c.dur;
-      if (t >= 1) { this.cups.splice(i, 1); continue; }
+      if (t >= 1) { this._cupHit({ x: c.x, y: c.z }); this.cups.splice(i, 1); continue; }
       const y = CUP_HEIGHT * (1 - t * t);
       _e.set(c.tilt, c.spin + now * 4, c.tilt * 0.5);
       _q.setFromEuler(_e);
