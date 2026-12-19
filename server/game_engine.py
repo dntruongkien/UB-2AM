@@ -1,5 +1,6 @@
 import json
 import math
+import random
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -178,6 +179,21 @@ class GameEngine:
                 "cueQuadFarWidth": 180.0,
                 "cueQuadSpeed": 520.0,
                 "cueQuadBallRadius": 14.0,
+                # Minh Anh
+                "rootUntil": 0.0,
+                "maRacketUntil": 0.0,
+                "maZoneUntil": 0.0,
+                "maZoneX": 0.0,
+                "maZoneY": 0.0,
+                "maZoneR": 220.0,
+                "maZoneNext": 0.0,
+                "maZoneInterval": 0.12,
+                "maCupDamage": 0.0,
+                "maCupRadius": 55.0,
+                "maCupFall": 0.5,
+                "maCupRootMult": 2.5,
+                "maCupSlow": 0.3,
+                "maCupSlowDur": 1.0,
                 # Bách
                 "blindUntil": 0.0,
                 "windPrepUntil": 0.0,
@@ -243,6 +259,7 @@ class GameEngine:
         self.projectiles: List[dict] = []
         self.effects: List[dict] = []
         self.delayed_strikes: List[dict] = []
+        self.ma_cups: List[dict] = []  # Minh Anh R: cúp đang rơi
         self.prisons: Dict[str, dict] = {}
 
     def upgrade_skill(self, hero_id: str, key: str) -> bool:
@@ -516,7 +533,7 @@ class GameEngine:
     def _cast_skill(self, h: dict, key: str, inp: dict):
         tpl = self.config["heroes"][h["heroId"]]
         if key == "flash":
-            if h["cdFlash"] > 0:
+            if h["cdFlash"] > 0 or self.time < h["rootUntil"]:
                 return
             h["cdFlash"] = self.map_cfg["flashCooldown"]
             ang = float(inp.get("aimAngle", h["aimAngle"]))
@@ -697,6 +714,79 @@ class GameEngine:
             h["chainDashTime"] = float(skill.get("dashTime", 0.5))
             h["animState"] = "skill"
             h["animActionUntil"] = self.time + charge_t + 0.2
+        elif stype == "root_splash":
+            # Minh Anh Q: vòng tròn tại con trỏ, 0.6s sau nổ dung dịch trắng khóa chặt địch
+            rng = float(skill.get("range", 650.0))
+            tx, ty = self._ma_aim_point(h, inp, ang, rng)
+            delay = float(skill.get("delay", 0.6))
+            rad = float(skill.get("radius", 110.0))
+            self.effects.append({"type": "ma_warn", "x": tx, "y": ty, "radius": rad, "color": "#f8fafc", "ttl": delay, "maxTtl": delay})
+            self.delayed_strikes.append({
+                "triggerAt": self.time + delay, "ownerId": h["id"], "team": h["team"], "prisonId": h.get("prisonId"),
+                "x": tx, "y": ty, "radius": rad, "damage": dmg, "kind": "ma_root",
+                "root": float(skill.get("root", 1.2)),
+            })
+            h["animActionUntil"] = self.time + 0.3
+        elif stype == "racket_smash":
+            # Minh Anh E: vợt khổng lồ vụt về trước, vùng tứ giác, đẩy lùi
+            length = float(skill.get("length", 240.0))
+            w0 = float(skill.get("nearWidth", 45.0))
+            w1 = float(skill.get("farWidth", 120.0))
+            push = float(skill.get("push", 170.0))
+            push_t = float(skill.get("pushTime", 0.25))
+            ca, sa = math.cos(ang), math.sin(ang)
+            hx, hy = h["x"], h["y"]
+            h["maRacketUntil"] = self.time + 0.4
+            h["animActionUntil"] = self.time + 0.4
+            h["aimAngle"] = ang
+            self.effects.append({"type": "ma_racket", "x": hx, "y": hy, "angle": ang, "radius": length, "color": "#e0f2fe", "ttl": 0.4})
+
+            def in_quad(x, y, r):
+                u = (x - hx) * ca + (y - hy) * sa
+                v = -(x - hx) * sa + (y - hy) * ca
+                if u < -r or u > length + r:
+                    return False
+                return abs(v) <= w0 + (w1 - w0) * max(0.0, min(1.0, u / length)) + r
+
+            for other in self.heroes.values():
+                if other["team"] == h["team"] or not other["alive"] or other.get("prisonId") != h.get("prisonId"):
+                    continue
+                if not in_quad(other["x"], other["y"], other["radius"]):
+                    continue
+                self._apply_damage_to_hero(other, dmg, h["id"])
+                if not other["alive"] or self.time < other["rootUntil"]:
+                    continue  # đang bị khóa chặt thì không bị đẩy
+                dest = {"x": other["x"] + ca * push, "y": other["y"] + sa * push, "radius": other["radius"], "prisonId": other.get("prisonId")}
+                self._clamp_to_map(dest)
+                other["datDashStartX"], other["datDashStartY"] = other["x"], other["y"]
+                other["datDashEndX"], other["datDashEndY"] = dest["x"], dest["y"]
+                other["datDashStartTime"] = self.time
+                other["datDashDuration"] = push_t
+                other["datDashUntil"] = self.time + push_t
+                other["chidoriChargeUntil"] = 0.0
+                other["rChargeUntil"] = 0.0
+            if not h.get("prisonId"):
+                for m in list(self.minions.values()):
+                    if m["team"] != h["team"] and in_quad(m["x"], m["y"], m["radius"]):
+                        self._hit_minion(m, dmg, h["id"])
+        elif stype == "messi_rain":
+            # Minh Anh R: tượng Messi + mưa cúp vàng trong vùng tại con trỏ
+            rng = float(skill.get("range", 650.0))
+            tx, ty = self._ma_aim_point(h, inp, ang, rng)
+            dur = float(skill.get("duration", 4.0))
+            h["maZoneUntil"] = self.time + dur
+            h["maZoneX"], h["maZoneY"] = tx, ty
+            h["maZoneR"] = float(skill.get("radius", 220.0))
+            h["maZoneInterval"] = float(skill.get("interval", 0.12))
+            h["maZoneNext"] = self.time + 0.25
+            h["maCupDamage"] = float(skill.get("damage", 45)) * dmg_scale + h["level"] * 4.0
+            h["maCupRadius"] = float(skill.get("cupRadius", 55.0))
+            h["maCupFall"] = float(skill.get("fallTime", 0.5))
+            h["maCupRootMult"] = float(skill.get("rootedMultiplier", 2.5))
+            h["maCupSlow"] = float(skill.get("slow", 0.3))
+            h["maCupSlowDur"] = float(skill.get("slowDuration", 1.0))
+            self.effects.append({"type": "ma_zone", "x": tx, "y": ty, "radius": h["maZoneR"], "color": "#75bde8", "ttl": dur, "maxTtl": dur})
+            h["animActionUntil"] = self.time + 0.4
         elif stype == "void_eye":
             # Bách Q: ném con mắt hư không bay tới điểm con trỏ rồi nổ
             rng = float(skill.get("range", 560.0))
@@ -1084,6 +1174,94 @@ class GameEngine:
             self.effects.append({"type": "heal_pulse", "x": hx, "y": hy, "radius": h["radius"] + 17.0, "color": "#86efac", "ttl": 0.5})
 
     # ------------------------------------------------------------------
+    # Minh Anh - Sicon
+    # ------------------------------------------------------------------
+    def _ma_aim_point(self, h: dict, inp: dict, ang: float, rng: float):
+        aim_x = float(inp.get("aimX", h["x"] + math.cos(ang) * rng))
+        aim_y = float(inp.get("aimY", h["y"] + math.sin(ang) * rng))
+        d = dist(h["x"], h["y"], aim_x, aim_y)
+        if d > rng and d > 0:
+            aim_x = h["x"] + (aim_x - h["x"]) / d * rng
+            aim_y = h["y"] + (aim_y - h["y"]) / d * rng
+        tmp = {"x": aim_x, "y": aim_y, "radius": 10, "prisonId": h.get("prisonId")}
+        self._clamp_to_map(tmp)
+        return tmp["x"], tmp["y"]
+
+    def _ma_root_burst(self, s: dict):
+        tx, ty, rad = s["x"], s["y"], s["radius"]
+        self.effects.append({"type": "ma_splash", "x": tx, "y": ty, "radius": rad, "color": "#f8fafc", "ttl": 0.45, "maxTtl": 0.45})
+        for other in self.heroes.values():
+            if other["team"] == s["team"] or not other["alive"] or other.get("prisonId") != s.get("prisonId"):
+                continue
+            if dist(tx, ty, other["x"], other["y"]) > rad + other["radius"]:
+                continue
+            self._apply_damage_to_hero(other, s["damage"], s["ownerId"])
+            other["rootUntil"] = max(other["rootUntil"], self.time + s["root"])
+            other["vx"] = other["vy"] = 0.0
+            other["datDashUntil"] = 0.0
+        if not s.get("prisonId"):
+            for m in list(self.minions.values()):
+                if m["team"] != s["team"] and dist(tx, ty, m["x"], m["y"]) <= rad + m["radius"]:
+                    self._hit_minion(m, s["damage"], s["ownerId"])
+
+    def _ma_update_rain(self):
+        # Sinh cúp rơi trong vùng R của Minh Anh
+        for h in self.heroes.values():
+            if not h["maZoneUntil"]:
+                continue
+            if self.time >= h["maZoneUntil"] or not h["alive"]:
+                h["maZoneUntil"] = 0.0
+                continue
+            while self.time >= h["maZoneNext"]:
+                h["maZoneNext"] += h["maZoneInterval"]
+                zx, zy, zr = h["maZoneX"], h["maZoneY"], h["maZoneR"]
+                targets = [o for o in self.heroes.values()
+                           if o["team"] != h["team"] and o["alive"] and o.get("prisonId") == h.get("prisonId")
+                           and dist(zx, zy, o["x"], o["y"]) <= zr]
+                if targets and random.random() < 0.4:
+                    # 40% số cúp nhắm vào 1 kẻ địch trong vùng (lệch ngẫu nhiên)
+                    t = random.choice(targets)
+                    a = random.random() * math.tau
+                    rr = random.random() * 35.0
+                    cx, cy = t["x"] + math.cos(a) * rr, t["y"] + math.sin(a) * rr
+                else:
+                    a = random.random() * math.tau
+                    rr = math.sqrt(random.random()) * zr
+                    cx, cy = zx + math.cos(a) * rr, zy + math.sin(a) * rr
+                if dist(zx, zy, cx, cy) > zr:
+                    k = zr / max(1e-6, dist(zx, zy, cx, cy))
+                    cx, cy = zx + (cx - zx) * k, zy + (cy - zy) * k
+                fall = h["maCupFall"]
+                self.ma_cups.append({
+                    "at": self.time + fall, "x": cx, "y": cy, "ownerId": h["id"], "team": h["team"],
+                    "prisonId": h.get("prisonId"), "damage": h["maCupDamage"], "radius": h["maCupRadius"],
+                    "mult": h["maCupRootMult"], "slow": h["maCupSlow"], "slowDur": h["maCupSlowDur"],
+                })
+                self.effects.append({"type": "ma_cup", "x": cx, "y": cy, "radius": h["maCupRadius"], "color": "#facc15", "ttl": fall, "maxTtl": fall})
+        # Cúp chạm đất
+        pending = []
+        for c in self.ma_cups:
+            if self.time < c["at"]:
+                pending.append(c)
+                continue
+            self.effects.append({"type": "ma_cup_hit", "x": c["x"], "y": c["y"], "radius": c["radius"], "color": "#facc15", "ttl": 0.3})
+            for o in self.heroes.values():
+                if o["team"] == c["team"] or not o["alive"] or o.get("prisonId") != c.get("prisonId"):
+                    continue
+                if dist(c["x"], c["y"], o["x"], o["y"]) > c["radius"] + o["radius"]:
+                    continue
+                dmg = c["damage"] * (c["mult"] if self.time < o["rootUntil"] else 1.0)
+                self._apply_damage_to_hero(o, dmg, c["ownerId"])
+                cur = o["slowFactor"] if self.time < o["slowUntil"] else 0.0
+                o["slowFactor"] = max(cur, c["slow"])
+                o["slowUntil"] = max(o["slowUntil"], self.time + c["slowDur"])
+            if not c.get("prisonId"):
+                for m in list(self.minions.values()):
+                    if m["team"] != c["team"] and dist(c["x"], c["y"], m["x"], m["y"]) <= c["radius"] + m["radius"]:
+                        self._hit_minion(m, c["damage"], c["ownerId"])
+        self.ma_cups = pending
+
+    # ------------------------------------------------------------------
     # Bách - Valo Player
     # ------------------------------------------------------------------
     def _bach_eye_burst(self, p: dict):
@@ -1211,7 +1389,11 @@ class GameEngine:
 
         # Kích hoạt đòn rơi trễ (Mũi Tên Indra sau 1s)
         pending_strikes = []
+        self._ma_update_rain()
         for s in self.delayed_strikes:
+            if self.time >= s["triggerAt"] and s.get("kind") == "ma_root":
+                self._ma_root_burst(s)
+                continue
             if self.time >= s["triggerAt"]:
                 tx, ty, rad, indra_dmg = s["x"], s["y"], s["radius"], s["damage"]
                 self.effects.append({"type": "indra", "x": tx, "y": ty, "radius": rad, "color": "#a855f7", "ttl": 0.55, "maxTtl": 0.55})
@@ -1576,6 +1758,9 @@ class GameEngine:
             h["freeMove"] = True
             dx = (1.0 if inp.get("right") else 0.0) - (1.0 if inp.get("left") else 0.0)
             dy = (1.0 if inp.get("down") else 0.0) - (1.0 if inp.get("up") else 0.0)
+            if self.time < h["rootUntil"]:
+                # Minh Anh Q: bị dung dịch trắng khóa chặt -> không di chuyển được
+                dx = dy = 0.0
             if dx != 0.0 or dy != 0.0:
                 mag = math.hypot(dx, dy)
                 dx /= mag
@@ -1995,6 +2180,11 @@ class GameEngine:
                         self.effects.append({"type": "levelup", "x": r["x"], "y": r["y"], "radius": 44, "color": "#34d399", "ttl": 0.55})
                         break
 
+    def _hit_minion(self, m: dict, amount: float, attacker_id: Optional[str]):
+        # Trừ máu lính và ghi nhớ ai đánh đòn cuối (None = lính/trụ đánh)
+        m["hp"] -= amount
+        m["lastHitBy"] = attacker_id if attacker_id in self.heroes else None
+
     def _on_minion_death(self, m: dict):
         # Chia EXP cho tướng phe đối địch đứng gần
         enemy_team = "red" if m["team"] == "blue" else "blue"
@@ -2101,6 +2291,8 @@ class GameEngine:
                 "cueGiant": self.time < h["cueGiantUntil"],
                 "cueThrust": self.time < h["cueThrustUntil"],
                 "cueAim": self.time < h["cueQuadLaunchAt"],
+                "rooted": round(max(0.0, h["rootUntil"] - self.time), 2),
+                "racketSmash": self.time < h["maRacketUntil"],
                 "blind": round(max(0.0, h["blindUntil"] - self.time), 2),
                 "windState": (1 if self.time < h["windPrepUntil"] else 2) if self.time < h["windUntil"] else 0,
                 "kunai": h["kunaiCharges"] if self.time < h["kunaiUntil"] else 0,

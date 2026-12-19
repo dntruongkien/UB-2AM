@@ -376,7 +376,53 @@
         "headgear": "boy_hai_mai",
         "outfit": "argentina_messi_10"
       },
-      "skills": {}
+      "skills": {
+        "Q": {
+          "name": "Dung Dịch Trắng",
+          "short": "Đánh dấu vùng tại con trỏ, 0.6s sau nổ dung dịch trắng khóa chặt địch 1.2s.",
+          "type": "root_splash",
+          "cooldown": 12.0,
+          "mana": 70,
+          "damage": 60,
+          "range": 650,
+          "radius": 110,
+          "delay": 0.6,
+          "root": 1.2,
+          "desc": "Tạo một vòng tròn bán kính 110 tại con trỏ chuột (tối đa 650). Sau 0.6 giây dung dịch trắng nổ tung tại đó: gây sát thương và khóa chặt kẻ địch bên trong, khiến chúng bất động (không thể di chuyển hay tốc biến) trong 1.2 giây."
+        },
+        "E": {
+          "name": "Vợt Khổng Lồ",
+          "short": "Hóa vợt khổng lồ vụt vùng tứ giác phía trước, gây sát thương và đẩy lùi địch.",
+          "type": "racket_smash",
+          "cooldown": 9.0,
+          "mana": 55,
+          "damage": 110,
+          "length": 240,
+          "nearWidth": 45,
+          "farWidth": 120,
+          "push": 170,
+          "pushTime": 0.25,
+          "desc": "Cây vợt cầu lông hóa khổng lồ vụt mạnh về phía trước kèm luồng gió vút. Kẻ địch trong vùng tứ giác phía trước (dài 240, rộng dần ra) nhận sát thương và bị đẩy lùi 170. Kẻ địch đang bị khóa chặt bởi Q không bị đẩy."
+        },
+        "R": {
+          "name": "Mưa Cúp Vàng",
+          "short": "Triệu hồi tượng Messi, mưa cúp vàng 4s gây sát thương, làm chậm; địch bị khóa nhận x2.5.",
+          "type": "messi_rain",
+          "cooldown": 32.0,
+          "mana": 100,
+          "damage": 45,
+          "range": 650,
+          "radius": 220,
+          "duration": 4.0,
+          "interval": 0.12,
+          "cupRadius": 55,
+          "fallTime": 0.5,
+          "rootedMultiplier": 2.5,
+          "slow": 0.3,
+          "slowDuration": 1.0,
+          "desc": "Triệu hồi tượng Messi giơ cao hai tay cùng vòng tròn bán kính 220 tại con trỏ chuột (tối đa 650). Trong 4 giây, cúp vàng World Cup rơi liên tục xuống vùng: mỗi cúp gây sát thương và làm chậm 30% trong 1 giây. Kẻ địch đang bị khóa chặt bởi Q chịu sát thương gấp 2.5 lần từ mỗi cúp."
+        }
+      }
     },
     "dat_trinh": {
       "id": "dat_trinh",

@@ -570,6 +570,32 @@ function animateCueSkills(root, hero, p, timeSec) {
   }
 }
 
+// Minh Anh E: vợt cầu lông hóa khổng lồ, vụt ngang từ phải sang trái qua vùng tứ giác phía trước
+const RACKET_GIANT = 4.6;
+function animateRacketSmash(root, hero, p, timeSec) {
+  const ud = root.userData;
+  const { bodyGroup, weaponArm, heldRacket } = ud;
+  if (!bodyGroup || !weaponArm || !heldRacket) return;
+  const on = Boolean(hero.racketSmash);
+  if (on && !p.racketOn) p.racketAt = timeSec;
+  p.racketOn = on;
+  const target = on ? RACKET_GIANT : 1;
+  const cur = heldRacket.scale.x;
+  const k = on ? 0.55 : 0.3;
+  const sc = Math.abs(cur - target) < 0.01 ? target : cur + (target - cur) * k;
+  heldRacket.scale.setScalar(sc);
+  // các phần vợt nằm ở y = -9.3 trong nhóm: bù để vợt to ra vẫn nằm trong lòng bàn tay
+  heldRacket.position.y = 9.3 * (sc - 1);
+  if (!on) return;
+  const t = Math.min(1, (timeSec - p.racketAt) / 0.3);
+  const ease = 1 - Math.pow(1 - t, 3);
+  bodyGroup.rotation.y = -hero.aimAngle + 1.2 - ease * 2.4;
+  bodyGroup.rotation.z = -0.14;
+  weaponArm.rotation.set(0, 0.15, 0.32);
+  heldRacket.visible = true;
+  heldRacket.rotation.z = 0;
+}
+
 // Bách R: số kunai còn lại bay lơ lửng thành vòng quanh người
 function updateKunaiOrbit(root, hero, p, timeSec) {
   const n = hero.kunai || 0;
@@ -602,6 +628,7 @@ export function updateHeroPolish(root, hero, timeSec, dt) {
   if (!p) return;
   if (hero.heroId === 'dat_trinh') animateCueSkills(root, hero, p, timeSec);
   if (hero.heroId === 'bach') updateKunaiOrbit(root, hero, p, timeSec);
+  if (hero.heroId === 'minh_anh') animateRacketSmash(root, hero, p, timeSec);
   if (p.flash > 0) {
     p.flash = Math.max(0, p.flash - dt * 6.5);
   }

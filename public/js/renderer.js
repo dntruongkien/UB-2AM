@@ -4,6 +4,7 @@ import { createHeroMesh, updateHeroMesh, createBasketball, createSyringe, create
 import { polishHeroMesh, updateHeroPolish } from './heroPolish.js';
 import { HeroFX } from './fx.js';
 import { createVoidEye, createKunai } from './bachAssets.js';
+import { MinhAnhFX } from './minhAnhAssets.js';
 
 // Bi số 8: cầu đen bóng, vòng tròn trắng có số 8, quầng tím mờ khi chờ dịch chuyển
 function createEightBall(radius) {
@@ -90,6 +91,7 @@ export class GameRenderer {
     this._buildSnow();
     this._buildPrisonArena();
     this.fx = new HeroFX(this.scene, config);
+    this.maFx = new MinhAnhFX(this.scene, this.fx);
     this._fxDt = 0;
   }
 
@@ -1256,7 +1258,7 @@ export class GameRenderer {
       if (i < state.effects.length) {
         const e = state.effects[i];
         // Hiệu ứng chiêu Đạt Trịnh do fx.js vẽ (quạt, chọc thẳng, tứ giác, xoay vòng)
-        if (e.type && (e.type.startsWith('cue_') || e.type.startsWith('eight_') || e.type.startsWith('bach_'))) {
+        if (e.type && (e.type.startsWith('cue_') || e.type.startsWith('eight_') || e.type.startsWith('bach_') || e.type.startsWith('ma_'))) {
           grp.visible = false;
           continue;
         }
@@ -1401,6 +1403,7 @@ export class GameRenderer {
 
     this._syncDynamicObjects(state, myId, timeSec);
     this.fx.update(state, myId, this.heroMeshes, this._fxDt, this.camera, this.renderer);
+    this.maFx.update(state, this._fxDt);
     this.renderer.render(this.scene, this.camera);
 
     // Vẽ thanh máu 2D sắc nét & Minimap lên hudCanvas
