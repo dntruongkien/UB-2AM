@@ -16,7 +16,9 @@ class TestAccountStore(unittest.TestCase):
         self.store = AccountStore(":memory:")
 
     def test_register_login_and_token(self):
-        token, prof = self.store.register("kien_2am", "matkhau123", "Kien")
+        token, prof = self.store.register("kien_2am", "matkhau123")
+        self.assertEqual(prof["displayName"], "")  # chọn tên trong game sau khi tạo
+        prof = self.store.update_profile(prof["id"], display_name="Kien")
         self.assertEqual(prof["displayName"], "Kien")
         self.assertEqual(self.store.user_for_token(token)["username"], "kien_2am")
         # Đăng nhập không phân biệt hoa thường tên đăng nhập
@@ -64,7 +66,9 @@ class TestAccountStore(unittest.TestCase):
         self.assertEqual(hist[0]["heroId"], "bach")
 
     def test_profile_and_password_change(self):
-        token, prof = self.store.register("player1", "123456", "P1")
+        token, prof = self.store.register("player1", "123456")
+        with self.assertRaises(AccountError):
+            self.store.update_profile(prof["id"], display_name=" a ")  # quá ngắn
         prof = self.store.update_profile(prof["id"], display_name="  Tên   Mới  ", settings={"quality": "low"})
         self.assertEqual(prof["displayName"], "Tên Mới")
         self.assertEqual(prof["settings"], {"quality": "low"})
@@ -117,18 +121,33 @@ class TestAccountApi(unittest.IsolatedAsyncioTestCase):
         self.app_module.accounts = self._old_store
 
     async def test_register_me_and_ws_name(self):
-        r = await self.client.post("/api/register", json={"username": "kien", "password": "123456", "displayName": "Kiên"})
+        # Chưa đăng nhập thì không tạo phòng được
+        ws = await self.client.ws_connect("/ws")
+        await ws.receive_json()
+        await ws.send_json({"type": "create_room", "name": "Khach"})
+        self.assertEqual((await ws.receive_json())["type"], "error")
+        await ws.close()
+
+        r = await self.client.post("/api/register", json={"username": "kien", "password": "123456"})
         data = await r.json()
         self.assertTrue(data["ok"])
         token = data["token"]
-        r = await self.client.get("/api/me", headers={"Authorization": f"Bearer {token}"})
+        auth = {"Authorization": f"Bearer {token}"}
+
+        # Có tài khoản nhưng chưa đặt tên trong game: vẫn chưa vào phòng được
+        ws = await self.client.ws_connect(f"/ws?auth={token}")
+        welcome = await ws.receive_json()
+        self.assertEqual(welcome["account"]["username"], "kien")
+        await ws.send_json({"type": "create_room", "name": "x"})
+        self.assertEqual((await ws.receive_json())["type"], "error")
+
+        r = await self.client.post("/api/profile", json={"displayName": "Kiên"}, headers=auth)
+        self.assertEqual((await r.json())["account"]["displayName"], "Kiên")
+        r = await self.client.get("/api/me", headers=auth)
         self.assertEqual((await r.json())["account"]["displayName"], "Kiên")
         r = await self.client.get("/api/me")
         self.assertEqual(r.status, 401)
 
-        ws = await self.client.ws_connect(f"/ws?auth={token}")
-        welcome = await ws.receive_json()
-        self.assertEqual(welcome["account"]["username"], "kien")
         await ws.send_json({"type": "create_room", "name": "TenKhac"})
         msg = await ws.receive_json()
         self.assertEqual(msg["room"]["players"][0]["name"], "Kiên")

@@ -43,7 +43,7 @@
 
       <div class="topbar-controls">
         <button type="button" id="btn-account" class="account-chip-btn">Đăng nhập</button>
-        <div class="topbar-player-chip" id="home-player-chip" title="Bấm để đổi tên hiển thị">
+        <div class="topbar-player-chip" id="home-player-chip" title="Tài khoản và tên trong game">
           <span class="topbar-avatar" id="topbar-avatar">K</span>
           <span id="home-player-badge">Kien</span>
         </div>
@@ -128,7 +128,7 @@
         <div class="play-profile-bar">
           <div class="profile-avatar-lg" id="play-avatar-letter">K</div>
           <div class="profile-input-wrap">
-            <label for="player-name">Tên hiển thị của bạn</label>
+            <label for="player-name">Tên trong game (đổi trong mục Tài khoản)</label>
             <input id="player-name" type="text" maxlength="16" placeholder="Nhập tên (vd: Kien)" value="Kien" />
           </div>
         </div>
@@ -448,17 +448,14 @@
 
       <div id="account-auth-view">
         <h2 id="account-title">Tài khoản UB-2AM</h2>
-        <p class="account-sub">Đăng nhập để giữ tên và lưu thành tích sau mỗi trận.</p>
+        <p class="account-sub">Đăng nhập hoặc tạo tài khoản mới để vào sảnh. Thành tích được lưu sau mỗi trận.</p>
         <div class="account-tabs" role="tablist">
           <button type="button" class="account-tab active" data-tab="login">Đăng nhập</button>
           <button type="button" class="account-tab" data-tab="register">Tạo tài khoản</button>
         </div>
         <form id="account-form" data-mode="login" autocomplete="on">
-          <label>Tên đăng nhập
+          <label>Tên tài khoản
             <input id="account-username" type="text" maxlength="20" autocomplete="username" placeholder="vd: kien_2am" required />
-          </label>
-          <label class="register-only hidden">Tên hiển thị trong game
-            <input id="account-display-new" type="text" maxlength="16" placeholder="vd: Kien" />
           </label>
           <label>Mật khẩu
             <input id="account-password" type="password" maxlength="128" autocomplete="current-password" required />
@@ -468,6 +465,16 @@
           </label>
           <p id="account-error" class="account-error"></p>
           <button type="submit" id="account-submit" class="btn primary glow-btn">Đăng nhập</button>
+        </form>
+      </div>
+
+      <div id="account-name-view" class="hidden">
+        <h2>Chọn tên trong game</h2>
+        <p class="account-sub">Tài khoản <b id="account-name-hello"></b> đã sẵn sàng. Đặt tên mà người chơi khác sẽ thấy trong phòng và trong trận. Có thể đổi lại sau trong mục Tài khoản.</p>
+        <form id="account-name-form">
+          <input id="account-name-input" type="text" maxlength="16" placeholder="vd: Kien" required />
+          <p id="account-name-error" class="account-error"></p>
+          <button type="submit" id="account-name-submit" class="btn primary glow-btn">Vào sảnh</button>
         </form>
       </div>
 
@@ -488,9 +495,9 @@
           </div>
         </div>
         <details class="account-settings">
-          <summary>Đổi tên hiển thị / mật khẩu</summary>
+          <summary>Đổi tên trong game / mật khẩu</summary>
           <div class="account-row">
-            <input id="account-display-input" type="text" maxlength="16" placeholder="Tên hiển thị" />
+            <input id="account-display-input" type="text" maxlength="16" placeholder="Tên trong game" />
             <button type="button" id="account-save-name" class="btn secondary">Lưu tên</button>
           </div>
           <div class="account-row">

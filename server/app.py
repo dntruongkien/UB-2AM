@@ -105,9 +105,13 @@ def _forget_player(player_id: str):
     player_accounts.pop(player_id, None)
 
 
-def _player_name(player_id: str, requested: str) -> str:
+def _player_name(player_id: str):
+    """Tên trong game của tài khoản. None nếu chưa đăng nhập hoặc chưa đặt tên."""
     acc = player_accounts.get(player_id)
-    return acc["displayName"] if acc else (requested or "Player")
+    return (acc.get("displayName") or None) if acc else None
+
+
+NEED_LOGIN = "Bạn cần đăng nhập và đặt tên trong game trước khi chơi."
 
 
 def _public_account(profile):
@@ -122,7 +126,7 @@ async def _attach_account(player_id: str, auth_token: str):
     if profile:
         player_accounts[player_id] = profile
         room = room_manager.get_room_by_player(player_id)
-        if room and player_id in room.players:
+        if room and player_id in room.players and profile["displayName"]:
             room.players[player_id].name = profile["displayName"]
             if room.engine and player_id in room.engine.heroes:
                 room.engine.heroes[player_id]["name"] = profile["displayName"]
@@ -234,12 +238,18 @@ async def ws_handler(request: web.Request):
                 profile = await _attach_account(player_id, str(data.get("token", "")))
                 await send_json(conn, {"type": "account", "account": _public_account(profile)})
             elif mtype == "create_room":
-                room = room_manager.create_room(player_id, _player_name(player_id, data.get("name", "Player")))
+                name = _player_name(player_id)
+                if not name:
+                    await send_json(conn, {"type": "error", "message": NEED_LOGIN})
+                    continue
+                room = room_manager.create_room(player_id, name)
                 await broadcast_room(room)
             elif mtype == "join_room":
-                ok, err = room_manager.join_room(
-                    data.get("code", ""), player_id, _player_name(player_id, data.get("name", "Player"))
-                )
+                name = _player_name(player_id)
+                if not name:
+                    await send_json(conn, {"type": "error", "message": NEED_LOGIN})
+                    continue
+                ok, err = room_manager.join_room(data.get("code", ""), player_id, name)
                 if not ok:
                     await send_json(conn, {"type": "error", "message": err})
                 else:
@@ -438,7 +448,7 @@ async def api_register(request: web.Request):
     data = await _read_json(request)
     try:
         token, profile = await asyncio.to_thread(
-            accounts.register, data.get("username", ""), data.get("password", ""), data.get("displayName", "")
+            accounts.register, data.get("username", ""), data.get("password", "")
         )
     except AccountError as exc:
         return _err(str(exc))

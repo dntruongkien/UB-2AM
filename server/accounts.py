@@ -137,14 +137,14 @@ class AccountStore:
         return token
 
     # ---------- đăng ký / đăng nhập ----------
-    def register(self, username: str, password: str, display_name: str = "") -> Tuple[str, dict]:
+    def register(self, username: str, password: str) -> Tuple[str, dict]:
+        """Tạo tài khoản. Tên trong game để trống, người chơi chọn ngay sau khi tạo xong."""
         username = str(username or "").strip()
         password = str(password or "")
         if not USERNAME_RE.match(username):
-            raise AccountError("Tên đăng nhập 3-20 ký tự, chỉ gồm chữ không dấu, số, dấu _ hoặc dấu chấm.")
+            raise AccountError("Tên tài khoản 3-20 ký tự, chỉ gồm chữ không dấu, số, dấu _ hoặc dấu chấm.")
         if not (PASSWORD_MIN <= len(password) <= PASSWORD_MAX):
             raise AccountError(f"Mật khẩu phải dài từ {PASSWORD_MIN} ký tự trở lên.")
-        display = clean_display_name(display_name, fallback=username[:DISPLAY_MAX])
         salt = secrets.token_bytes(16)
         pw_hash = _hash_password(password, salt)
         with self._lock, self._db:
@@ -152,10 +152,10 @@ class AccountStore:
                 cur = self._db.execute(
                     "INSERT INTO users (username, display_name, pw_salt, pw_hash, created_at, last_login)"
                     " VALUES (?, ?, ?, ?, ?, ?)",
-                    (username, display, salt, pw_hash, time.time(), time.time()),
+                    (username, "", salt, pw_hash, time.time(), time.time()),
                 )
             except sqlite3.IntegrityError:
-                raise AccountError("Tên đăng nhập này đã có người dùng.")
+                raise AccountError("Tên tài khoản này đã có người dùng.")
             user_id = cur.lastrowid
             token = self._new_session(user_id)
             return token, self._profile(self._user_row(user_id))
@@ -168,9 +168,9 @@ class AccountStore:
         if row is None:
             # Vẫn băm để thời gian phản hồi giống trường hợp sai mật khẩu
             _hash_password(password, b"0" * 16)
-            raise AccountError("Sai tên đăng nhập hoặc mật khẩu.")
+            raise AccountError("Sai tên tài khoản hoặc mật khẩu.")
         if not hmac.compare_digest(_hash_password(password, row["pw_salt"]), row["pw_hash"]):
-            raise AccountError("Sai tên đăng nhập hoặc mật khẩu.")
+            raise AccountError("Sai tên tài khoản hoặc mật khẩu.")
         with self._lock, self._db:
             self._db.execute("UPDATE users SET last_login = ? WHERE id = ?", (time.time(), row["id"]))
             token = self._new_session(row["id"])
@@ -217,10 +217,10 @@ class AccountStore:
             if row is None:
                 raise AccountError("Tài khoản không tồn tại.")
             if display_name is not None:
-                self._db.execute(
-                    "UPDATE users SET display_name = ? WHERE id = ?",
-                    (clean_display_name(display_name, fallback=row["display_name"]), user_id),
-                )
+                name = clean_display_name(display_name, fallback="")
+                if len(name) < 2:
+                    raise AccountError("Tên trong game cần ít nhất 2 ký tự.")
+                self._db.execute("UPDATE users SET display_name = ? WHERE id = ?", (name, user_id))
             if settings is not None:
                 if not isinstance(settings, dict):
                     raise AccountError("Cài đặt không hợp lệ.")

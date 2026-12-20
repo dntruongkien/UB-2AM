@@ -1,4 +1,5 @@
 // Tài khoản người chơi: đăng ký, đăng nhập, hồ sơ và thành tích.
+// Bắt buộc: phải đăng nhập (hoặc tạo tài khoản) và đặt tên trong game mới vào được sảnh.
 // Token đăng nhập lưu trong localStorage nên lần sau mở game vẫn còn đăng nhập.
 
 const AUTH_KEY = 'ub2am_auth';
@@ -21,11 +22,17 @@ export function onAccountChange(fn) {
   listeners.push(fn);
 }
 
+// Chưa đăng nhập hoặc chưa đặt tên trong game -> chưa được vào sảnh
+function needsGate() {
+  return !profile || !profile.displayName;
+}
+
 function emit() {
   listeners.forEach((fn) => {
     try { fn(profile); } catch (err) { console.error(err); }
   });
   renderAccountChip();
+  if (needsGate()) openAccountModal();
 }
 
 function setToken(token) {
@@ -85,7 +92,7 @@ function escapeHtml(s) {
 function renderAccountChip() {
   const btn = $('btn-account');
   if (!btn) return;
-  btn.textContent = profile ? `👤 ${profile.displayName}` : 'Đăng nhập';
+  btn.textContent = profile ? `👤 ${profile.displayName || profile.username}` : 'Đăng nhập';
   btn.classList.toggle('logged-in', !!profile);
   btn.title = profile ? 'Xem tài khoản và thành tích' : 'Đăng nhập hoặc tạo tài khoản để lưu thành tích';
 }
@@ -96,6 +103,7 @@ function setAuthTab(tab) {
   });
   const isReg = tab === 'register';
   document.querySelectorAll('.register-only').forEach((el) => el.classList.toggle('hidden', !isReg));
+  $('account-password2').required = isReg;
   $('account-submit').textContent = isReg ? 'Tạo tài khoản' : 'Đăng nhập';
   $('account-password').autocomplete = isReg ? 'new-password' : 'current-password';
   $('account-error').textContent = '';
@@ -105,19 +113,31 @@ function setAuthTab(tab) {
 export function openAccountModal() {
   const modal = $('account-modal');
   if (!modal) return;
+  const view = !profile ? 'auth' : (!profile.displayName ? 'name' : 'profile');
+  const wasOpen = !modal.classList.contains('hidden') && modal.dataset.view === view;
+  modal.dataset.view = view;
   modal.classList.remove('hidden');
-  $('account-auth-view').classList.toggle('hidden', !!profile);
-  $('account-profile-view').classList.toggle('hidden', !profile);
-  if (profile) {
+  modal.classList.toggle('gate', view !== 'profile');
+  $('account-close').classList.toggle('hidden', view !== 'profile');
+  $('account-auth-view').classList.toggle('hidden', view !== 'auth');
+  $('account-name-view').classList.toggle('hidden', view !== 'name');
+  $('account-profile-view').classList.toggle('hidden', view !== 'profile');
+  if (wasOpen) return;
+  if (view === 'profile') {
     renderProfile(profile, null);
     loadProfile();
+  } else if (view === 'name') {
+    $('account-name-error').textContent = '';
+    $('account-name-hello').textContent = `@${profile.username}`;
+    setTimeout(() => $('account-name-input')?.focus(), 50);
   } else {
-    setAuthTab('login');
+    setAuthTab($('account-form').dataset.mode || 'login');
     setTimeout(() => $('account-username')?.focus(), 50);
   }
 }
 
 function closeAccountModal() {
+  if (needsGate()) return; // chưa đăng nhập / chưa đặt tên thì không đóng được
   $('account-modal')?.classList.add('hidden');
 }
 
@@ -185,7 +205,6 @@ async function submitAuth(e) {
   const btn = $('account-submit');
   btn.disabled = true;
   const body = { username, password };
-  if (mode === 'register') body.displayName = $('account-display-new').value.trim() || $('player-name')?.value || '';
   const data = await api(mode === 'register' ? '/api/register' : '/api/login', body);
   btn.disabled = false;
   if (!data.ok) {
@@ -197,8 +216,31 @@ async function submitAuth(e) {
   $('account-password').value = '';
   $('account-password2').value = '';
   opts.sendAuth(authToken);
+  emit(); // chưa có tên trong game -> chuyển sang bước đặt tên
+  closeAccountModal(); // đã có tên -> vào sảnh luôn
+}
+
+async function submitGameName(e) {
+  e.preventDefault();
+  const name = $('account-name-input').value.trim();
+  const errEl = $('account-name-error');
+  errEl.textContent = '';
+  if (name.length < 2) {
+    errEl.textContent = 'Tên trong game cần ít nhất 2 ký tự.';
+    return;
+  }
+  const btn = $('account-name-submit');
+  btn.disabled = true;
+  const data = await api('/api/profile', { displayName: name });
+  btn.disabled = false;
+  if (!data.ok) {
+    errEl.textContent = data.error;
+    return;
+  }
+  profile = data.account;
+  opts.sendAuth(authToken);
   emit();
-  openAccountModal();
+  closeAccountModal();
 }
 
 async function saveDisplayName() {
@@ -234,8 +276,8 @@ async function logout() {
   setToken(null);
   profile = null;
   opts.sendAuth('');
-  emit();
-  closeAccountModal();
+  $('account-form').dataset.mode = 'login';
+  emit(); // quay lại màn đăng nhập
 }
 
 export function initAccountUI(options) {
@@ -249,6 +291,7 @@ export function initAccountUI(options) {
     b.addEventListener('click', () => setAuthTab(b.dataset.tab));
   });
   $('account-form')?.addEventListener('submit', submitAuth);
+  $('account-name-form')?.addEventListener('submit', submitGameName);
   $('account-save-name')?.addEventListener('click', saveDisplayName);
   $('account-change-pass')?.addEventListener('click', changePassword);
   $('account-logout')?.addEventListener('click', logout);
@@ -256,4 +299,7 @@ export function initAccountUI(options) {
     if (e.key === 'Escape' && !$('account-modal')?.classList.contains('hidden')) closeAccountModal();
   });
   renderAccountChip();
+  // Chưa có token đăng nhập: hiện màn đăng nhập ngay khi mở link game.
+  // Có token: chờ server xác nhận (tin welcome) rồi mới quyết định.
+  if (!authToken) openAccountModal();
 }

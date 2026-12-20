@@ -6,7 +6,7 @@ import { GameRenderer } from './renderer.js';
 import { SoundFX } from './audio.js';
 import { NetClient } from './netcode.js';
 import {
-  initAccountUI, getAuthToken, getAccount, onAccountChange, setAccountFromServer, saveAccountSetting,
+  initAccountUI, openAccountModal, getAuthToken, getAccount, onAccountChange, setAccountFromServer, saveAccountSetting,
 } from './account.js';
 
 const screens = {
@@ -194,19 +194,15 @@ function leaveMatch() {
   resetToHome();
 }
 
-// Đăng nhập: dùng tên hiển thị của tài khoản, khoá ô nhập tên; áp cài đặt đã lưu
+// Đăng nhập: dùng tên trong game của tài khoản, khoá ô nhập tên; áp cài đặt đã lưu
 let accountWasLoggedIn = false;
 function applyAccountToUI(acc) {
   const nameInput = document.getElementById('player-name');
   if (nameInput) {
-    if (acc) {
-      nameInput.value = acc.displayName;
-      nameInput.readOnly = true;
-      nameInput.title = 'Đổi tên hiển thị trong mục Tài khoản';
-    } else {
-      nameInput.readOnly = false;
-      nameInput.title = '';
-    }
+    // Tên trong game lấy từ tài khoản, chỉ đổi được trong mục Tài khoản
+    nameInput.value = acc?.displayName || '';
+    nameInput.readOnly = true;
+    nameInput.title = 'Đổi tên trong game ở mục Tài khoản';
   }
   if (acc && !accountWasLoggedIn && acc.settings?.quality) applyQuality(acc.settings.quality);
   accountWasLoggedIn = !!acc;
@@ -253,10 +249,7 @@ function bindUI() {
     };
   }
   if (playerChip) {
-    playerChip.onclick = () => {
-      setHomeView('play');
-      setTimeout(() => playerNameInput?.focus(), 60);
-    };
+    playerChip.onclick = () => openAccountModal();
   }
   if (playerNameInput) {
     playerNameInput.addEventListener('input', syncPlayerBadge);
