@@ -42,6 +42,7 @@
       </div>
 
       <div class="topbar-controls">
+        <button type="button" id="btn-account" class="account-chip-btn">Đăng nhập</button>
         <div class="topbar-player-chip" id="home-player-chip" title="Bấm để đổi tên hiển thị">
           <span class="topbar-avatar" id="topbar-avatar">K</span>
           <span id="home-player-badge">Kien</span>
@@ -433,11 +434,76 @@
         <div class="end-badge">KẾT THÚC TRẬN ĐẤU</div>
         <h1 id="end-title">CHIẾN THẮNG!</h1>
         <p id="end-subtitle"></p>
+        <p id="end-account-note" class="end-account-note hidden"></p>
         <button id="btn-back-lobby" class="btn primary glow-btn hidden">Quay lại phòng</button>
         <button id="btn-end-leave" class="btn secondary">Rời phòng</button>
       </div>
     </div>
   </section>
+
+  <!-- Tài khoản: đăng nhập / đăng ký / hồ sơ -->
+  <div id="account-modal" class="account-modal hidden" role="dialog" aria-modal="true" aria-labelledby="account-title">
+    <div class="card account-dialog">
+      <button type="button" id="account-close" class="account-close" aria-label="Đóng">×</button>
+
+      <div id="account-auth-view">
+        <h2 id="account-title">Tài khoản UB-2AM</h2>
+        <p class="account-sub">Đăng nhập để giữ tên và lưu thành tích sau mỗi trận.</p>
+        <div class="account-tabs" role="tablist">
+          <button type="button" class="account-tab active" data-tab="login">Đăng nhập</button>
+          <button type="button" class="account-tab" data-tab="register">Tạo tài khoản</button>
+        </div>
+        <form id="account-form" data-mode="login" autocomplete="on">
+          <label>Tên đăng nhập
+            <input id="account-username" type="text" maxlength="20" autocomplete="username" placeholder="vd: kien_2am" required />
+          </label>
+          <label class="register-only hidden">Tên hiển thị trong game
+            <input id="account-display-new" type="text" maxlength="16" placeholder="vd: Kien" />
+          </label>
+          <label>Mật khẩu
+            <input id="account-password" type="password" maxlength="128" autocomplete="current-password" required />
+          </label>
+          <label class="register-only hidden">Nhập lại mật khẩu
+            <input id="account-password2" type="password" maxlength="128" autocomplete="new-password" />
+          </label>
+          <p id="account-error" class="account-error"></p>
+          <button type="submit" id="account-submit" class="btn primary glow-btn">Đăng nhập</button>
+        </form>
+      </div>
+
+      <div id="account-profile-view" class="hidden">
+        <div class="account-head">
+          <h2 id="account-hello">Người chơi</h2>
+          <span id="account-username-label"></span>
+        </div>
+        <div id="account-stats" class="account-stats"></div>
+        <div class="account-cols">
+          <div>
+            <h3>Tướng hay chơi</h3>
+            <ul id="account-heroes" class="account-list"></ul>
+          </div>
+          <div>
+            <h3>Trận gần đây</h3>
+            <ul id="account-history" class="account-list"></ul>
+          </div>
+        </div>
+        <details class="account-settings">
+          <summary>Đổi tên hiển thị / mật khẩu</summary>
+          <div class="account-row">
+            <input id="account-display-input" type="text" maxlength="16" placeholder="Tên hiển thị" />
+            <button type="button" id="account-save-name" class="btn secondary">Lưu tên</button>
+          </div>
+          <div class="account-row">
+            <input id="account-old-pass" type="password" placeholder="Mật khẩu cũ" autocomplete="current-password" />
+            <input id="account-new-pass" type="password" placeholder="Mật khẩu mới" autocomplete="new-password" />
+            <button type="button" id="account-change-pass" class="btn secondary">Đổi</button>
+          </div>
+        </details>
+        <p id="account-profile-msg" class="account-msg"></p>
+        <button type="button" id="account-logout" class="btn btn-danger">Đăng xuất</button>
+      </div>
+    </div>
+  </div>
 
   <script type="module" src="/js/main.js"></script>
 </body>

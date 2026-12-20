@@ -5,6 +5,9 @@ import { InputHandler } from './input.js';
 import { GameRenderer } from './renderer.js';
 import { SoundFX } from './audio.js';
 import { NetClient } from './netcode.js';
+import {
+  initAccountUI, getAuthToken, getAccount, onAccountChange, setAccountFromServer, saveAccountSetting,
+} from './account.js';
 
 const screens = {
   home: document.getElementById('screen-home'),
@@ -39,6 +42,7 @@ let renderer = null;
 function applyQuality(level) {
   const q = (level === 'low' || level === 'medium' || level === 'high') ? level : 'high';
   try { localStorage.setItem('ub2am_quality', q); } catch (_) {}
+  saveAccountSetting('quality', q);
   document.querySelectorAll('.quality-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.quality === q);
   });
@@ -70,6 +74,11 @@ async function init() {
     setHomeView('play');
   }
 
+  initAccountUI({
+    sendAuth: (token) => send({ type: 'auth', token }),
+    getConfig: () => config,
+  });
+  onAccountChange(applyAccountToUI);
   connectWS();
   bindUI();
   requestAnimationFrame(renderLoop);
@@ -91,7 +100,11 @@ function setNetBanner(text) {
 
 function connectWS() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const q = wsToken ? `?token=${encodeURIComponent(wsToken)}` : '';
+  const qs = new URLSearchParams();
+  if (wsToken) qs.set('token', wsToken);
+  const authToken = getAuthToken();
+  if (authToken) qs.set('auth', authToken);
+  const q = qs.toString() ? `?${qs}` : '';
   const sock = new WebSocket(`${proto}//${location.host}/ws${q}`);
   ws = sock;
   sock.onopen = () => {
@@ -111,6 +124,7 @@ function connectWS() {
       myId = msg.playerId;
       wsToken = msg.token;
       try { sessionStorage.setItem('ub2am_token', wsToken); } catch (_) {}
+      setAccountFromServer(msg.account);
       if (net) net.reset();
       currSnap = null;
       if (!msg.resumed && currentRoom) {
@@ -119,6 +133,8 @@ function connectWS() {
         showScreen('home');
         document.getElementById('home-error').textContent = 'Đã mất chỗ trong phòng do mất kết nối quá lâu.';
       }
+    } else if (msg.type === 'account') {
+      setAccountFromServer(msg.account);
     } else if (msg.type === 'left_room') {
       resetToHome();
     } else if (msg.type === 'error') {
@@ -176,6 +192,25 @@ function leaveMatch() {
     try { sessionStorage.removeItem('ub2am_token'); } catch (_) {}
   }
   resetToHome();
+}
+
+// Đăng nhập: dùng tên hiển thị của tài khoản, khoá ô nhập tên; áp cài đặt đã lưu
+let accountWasLoggedIn = false;
+function applyAccountToUI(acc) {
+  const nameInput = document.getElementById('player-name');
+  if (nameInput) {
+    if (acc) {
+      nameInput.value = acc.displayName;
+      nameInput.readOnly = true;
+      nameInput.title = 'Đổi tên hiển thị trong mục Tài khoản';
+    } else {
+      nameInput.readOnly = false;
+      nameInput.title = '';
+    }
+  }
+  if (acc && !accountWasLoggedIn && acc.settings?.quality) applyQuality(acc.settings.quality);
+  accountWasLoggedIn = !!acc;
+  syncPlayerBadge();
 }
 
 function setHomeView(view) {
@@ -1096,6 +1131,12 @@ function updateHUD(snap) {
     document.getElementById('end-title').textContent = won ? 'CHIẾN THẮNG!' : 'THẤT BẠI!';
     document.getElementById('end-subtitle').textContent = `Đội ${snap.winner === 'blue' ? 'Xanh' : 'Đỏ'} đã phá hủy Nhà chính.`;
     document.getElementById('btn-back-lobby').classList.toggle('hidden', currentRoom?.hostId !== myId);
+    const note = document.getElementById('end-account-note');
+    if (note) {
+      const acc = getAccount();
+      note.textContent = acc ? `Kết quả trận đã được lưu vào tài khoản ${acc.displayName}.` : '';
+      note.classList.toggle('hidden', !acc);
+    }
   }
 }
 

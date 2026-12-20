@@ -14,11 +14,16 @@ if str(ROOT) not in sys.path:
 
 from server.room_manager import RoomManager
 from server.game_engine import GameEngine, load_config
+from server.accounts import AccountStore, AccountError
 
 PUBLIC_DIR = ROOT / "public"
 SHARED_DIR = ROOT / "shared"
 
 room_manager = RoomManager()
+
+# Tài khoản người chơi lưu trong SQLite (mặc định data/accounts.db)
+DB_PATH = os.environ.get("UB2AM_DB", str(ROOT / "data" / "accounts.db"))
+accounts = AccountStore(DB_PATH)
 
 # Tần số gửi snapshot cho client (Hz). Mô phỏng chạy theo map.tickRate trong
 # shared/game_config.json; snapshot được gửi mỗi N tick sao cho gần SNAPSHOT_HZ nhất.
@@ -74,6 +79,10 @@ clients = {}  # player_id -> Conn
 sessions = {}  # token -> player_id
 player_tokens = {}  # player_id -> token
 pending_leave = {}  # player_id -> asyncio.Task
+player_accounts = {}  # player_id -> hồ sơ tài khoản đã đăng nhập (dict)
+login_failures = {}  # ip -> [thời điểm đăng nhập sai gần đây]
+LOGIN_FAIL_LIMIT = 8
+LOGIN_FAIL_WINDOW = 300.0
 
 
 async def send_json(conn, payload: dict):
@@ -93,6 +102,58 @@ def _forget_player(player_id: str):
     tok = player_tokens.pop(player_id, None)
     if tok:
         sessions.pop(tok, None)
+    player_accounts.pop(player_id, None)
+
+
+def _player_name(player_id: str, requested: str) -> str:
+    acc = player_accounts.get(player_id)
+    return acc["displayName"] if acc else (requested or "Player")
+
+
+def _public_account(profile):
+    if not profile:
+        return None
+    return {k: profile[k] for k in ("id", "username", "displayName", "stats", "heroStats", "settings")}
+
+
+async def _attach_account(player_id: str, auth_token: str):
+    """Gắn tài khoản (theo token đăng nhập) vào người chơi đang kết nối."""
+    profile = await asyncio.to_thread(accounts.user_for_token, auth_token) if auth_token else None
+    if profile:
+        player_accounts[player_id] = profile
+        room = room_manager.get_room_by_player(player_id)
+        if room and player_id in room.players:
+            room.players[player_id].name = profile["displayName"]
+            if room.engine and player_id in room.engine.heroes:
+                room.engine.heroes[player_id]["name"] = profile["displayName"]
+            await broadcast_room(room)
+    else:
+        player_accounts.pop(player_id, None)
+    return profile
+
+
+def _collect_match_results(room):
+    """Kết quả trận vừa xong của những người chơi có tài khoản."""
+    eng = room.engine
+    results = []
+    for pid, acc in list(player_accounts.items()):
+        h = eng.heroes.get(pid)
+        if not h or pid not in room.players:
+            continue
+        results.append((acc["id"], dict(
+            hero_id=h["heroId"], team=h["team"], won=h["team"] == eng.winner,
+            kills=h["kills"], deaths=h["deaths"], assists=h["assists"],
+            level=h["level"], duration=eng.time,
+        )))
+    return results
+
+
+async def _save_match_results(results):
+    for user_id, res in results:
+        try:
+            await asyncio.to_thread(accounts.record_match, user_id, **res)
+        except Exception as exc:
+            print(f"[accounts] lưu kết quả trận lỗi: {exc}", flush=True)
 
 
 async def _leave_after(player_id: str, delay: float):
@@ -145,7 +206,11 @@ async def ws_handler(request: web.Request):
     player_id, token, resumed = _resolve_identity(request.query.get("token", ""))
     conn = Conn(ws)
     clients[player_id] = conn
-    conn.send({"type": "welcome", "playerId": player_id, "token": token, "resumed": resumed})
+    profile = await _attach_account(player_id, request.query.get("auth", ""))
+    conn.send({
+        "type": "welcome", "playerId": player_id, "token": token, "resumed": resumed,
+        "account": _public_account(profile),
+    })
 
     room = room_manager.get_room_by_player(player_id)
     if room and player_id in room.players:
@@ -164,12 +229,16 @@ async def ws_handler(request: web.Request):
                 continue
 
             mtype = data.get("type")
-            if mtype == "create_room":
-                room = room_manager.create_room(player_id, data.get("name", "Player"))
+            if mtype == "auth":
+                # Đăng nhập / đăng xuất ngay trên kết nối hiện tại
+                profile = await _attach_account(player_id, str(data.get("token", "")))
+                await send_json(conn, {"type": "account", "account": _public_account(profile)})
+            elif mtype == "create_room":
+                room = room_manager.create_room(player_id, _player_name(player_id, data.get("name", "Player")))
                 await broadcast_room(room)
             elif mtype == "join_room":
                 ok, err = room_manager.join_room(
-                    data.get("code", ""), player_id, data.get("name", "Player")
+                    data.get("code", ""), player_id, _player_name(player_id, data.get("name", "Player"))
                 )
                 if not ok:
                     await send_json(conn, {"type": "error", "message": err})
@@ -209,6 +278,7 @@ async def ws_handler(request: web.Request):
                     ]
                     room.engine = GameEngine(specs)
                     room.state = "playing"
+                    room.results_saved = False
                     await broadcast_room(room)
             elif mtype == "back_to_lobby":
                 room = room_manager.get_room_by_player(player_id)
@@ -284,6 +354,11 @@ async def game_loop():
             try:
                 if room.state == "playing" and room.engine:
                     room.engine.step(dt)
+                    if room.engine.winner and not room.results_saved:
+                        room.results_saved = True
+                        results = _collect_match_results(room)
+                        if results:
+                            asyncio.create_task(_save_match_results(results))
                     if not send_now:
                         continue
                     # Mã hoá JSON 1 lần cho mỗi phe, không phải mỗi người
@@ -326,12 +401,131 @@ async def index_handler(request: web.Request):
     return web.FileResponse(PUBLIC_DIR / "index.html")
 
 
+# ---------- API tài khoản ----------
+def _bearer(request: web.Request) -> str:
+    auth = request.headers.get("Authorization", "")
+    return auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+
+
+async def _read_json(request: web.Request) -> dict:
+    try:
+        data = await request.json()
+    except Exception:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _err(message: str, status: int = 400):
+    return web.json_response({"ok": False, "error": message}, status=status)
+
+
+def _client_ip(request: web.Request) -> str:
+    # Qua cloudflared: IP thật nằm trong CF-Connecting-IP
+    return request.headers.get("CF-Connecting-IP") or request.remote or "?"
+
+
+def _too_many_failures(ip: str) -> bool:
+    now = time.time()
+    recent = [t for t in login_failures.get(ip, []) if now - t < LOGIN_FAIL_WINDOW]
+    if recent:
+        login_failures[ip] = recent
+    else:
+        login_failures.pop(ip, None)
+    return len(recent) >= LOGIN_FAIL_LIMIT
+
+
+async def api_register(request: web.Request):
+    data = await _read_json(request)
+    try:
+        token, profile = await asyncio.to_thread(
+            accounts.register, data.get("username", ""), data.get("password", ""), data.get("displayName", "")
+        )
+    except AccountError as exc:
+        return _err(str(exc))
+    return web.json_response({"ok": True, "token": token, "account": _public_account(profile)})
+
+
+async def api_login(request: web.Request):
+    ip = _client_ip(request)
+    if _too_many_failures(ip):
+        return _err("Đăng nhập sai quá nhiều lần, hãy thử lại sau vài phút.", 429)
+    data = await _read_json(request)
+    try:
+        token, profile = await asyncio.to_thread(
+            accounts.login, data.get("username", ""), data.get("password", "")
+        )
+    except AccountError as exc:
+        login_failures.setdefault(ip, []).append(time.time())
+        return _err(str(exc), 401)
+    login_failures.pop(ip, None)
+    return web.json_response({"ok": True, "token": token, "account": _public_account(profile)})
+
+
+async def api_logout(request: web.Request):
+    await asyncio.to_thread(accounts.logout, _bearer(request))
+    return web.json_response({"ok": True})
+
+
+async def _require_user(request: web.Request):
+    return await asyncio.to_thread(accounts.user_for_token, _bearer(request))
+
+
+async def api_me(request: web.Request):
+    profile = await _require_user(request)
+    if not profile:
+        return _err("Phiên đăng nhập đã hết hạn.", 401)
+    history = await asyncio.to_thread(accounts.recent_matches, profile["id"], 10)
+    return web.json_response({"ok": True, "account": _public_account(profile), "history": history})
+
+
+def _refresh_live_profile(profile: dict):
+    """Cập nhật tên mới cho các kết nối đang dùng tài khoản này."""
+    for pid, acc in list(player_accounts.items()):
+        if acc["id"] == profile["id"]:
+            player_accounts[pid] = profile
+
+
+async def api_profile(request: web.Request):
+    profile = await _require_user(request)
+    if not profile:
+        return _err("Phiên đăng nhập đã hết hạn.", 401)
+    data = await _read_json(request)
+    try:
+        profile = await asyncio.to_thread(
+            accounts.update_profile, profile["id"], data.get("displayName"), data.get("settings")
+        )
+    except AccountError as exc:
+        return _err(str(exc))
+    _refresh_live_profile(profile)
+    return web.json_response({"ok": True, "account": _public_account(profile)})
+
+
+async def api_password(request: web.Request):
+    profile = await _require_user(request)
+    if not profile:
+        return _err("Phiên đăng nhập đã hết hạn.", 401)
+    data = await _read_json(request)
+    try:
+        await asyncio.to_thread(
+            accounts.change_password, profile["id"], data.get("oldPassword", ""), data.get("newPassword", "")
+        )
+    except AccountError as exc:
+        return _err(str(exc))
+    return web.json_response({"ok": True})
+
+
 def create_app() -> web.Application:
     app = web.Application()
     app.on_startup.append(on_startup)
     app.on_cleanup.append(on_cleanup)
     app.router.add_get("/", index_handler)
     app.router.add_get("/ws", ws_handler)
+    app.router.add_post("/api/register", api_register)
+    app.router.add_post("/api/login", api_login)
+    app.router.add_post("/api/logout", api_logout)
+    app.router.add_get("/api/me", api_me)
+    app.router.add_post("/api/profile", api_profile)
+    app.router.add_post("/api/password", api_password)
     app.router.add_static("/shared/", SHARED_DIR)
     app.router.add_static("/", PUBLIC_DIR)
     return app

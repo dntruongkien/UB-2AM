@@ -23,6 +23,7 @@ class Room:
     players: Dict[str, PlayerSlot] = field(default_factory=dict)
     engine: object = None
     select_deadline: float = 0.0
+    results_saved: bool = False  # đã lưu kết quả trận vào tài khoản chưa
 
     def team_count(self, team: str) -> int:
         return sum(1 for p in self.players.values() if p.team == team)

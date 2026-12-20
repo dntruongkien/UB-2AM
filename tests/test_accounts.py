@@ -1,0 +1,172 @@
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from server.accounts import AccountStore, AccountError
+
+
+class TestAccountStore(unittest.TestCase):
+    def setUp(self):
+        self.store = AccountStore(":memory:")
+
+    def test_register_login_and_token(self):
+        token, prof = self.store.register("kien_2am", "matkhau123", "Kien")
+        self.assertEqual(prof["displayName"], "Kien")
+        self.assertEqual(self.store.user_for_token(token)["username"], "kien_2am")
+        # Đăng nhập không phân biệt hoa thường tên đăng nhập
+        token2, prof2 = self.store.login("KIEN_2AM", "matkhau123")
+        self.assertEqual(prof2["id"], prof["id"])
+        self.assertNotEqual(token, token2)
+        self.store.logout(token)
+        self.assertIsNone(self.store.user_for_token(token))
+        self.assertIsNotNone(self.store.user_for_token(token2))
+
+    def test_password_not_stored_plain(self):
+        self.store.register("abc", "secret99")
+        row = self.store._db.execute("SELECT pw_hash FROM users").fetchone()
+        self.assertNotIn(b"secret99", bytes(row["pw_hash"]))
+
+    def test_rejects_bad_input(self):
+        with self.assertRaises(AccountError):
+            self.store.register("ab", "123456")  # tên quá ngắn
+        with self.assertRaises(AccountError):
+            self.store.register("tên có dấu", "123456")
+        with self.assertRaises(AccountError):
+            self.store.register("hople", "123")  # mật khẩu quá ngắn
+        self.store.register("hople", "123456")
+        with self.assertRaises(AccountError):
+            self.store.register("HoPle", "abcdef")  # trùng tên
+        with self.assertRaises(AccountError):
+            self.store.login("hople", "sai_mat_khau")
+        with self.assertRaises(AccountError):
+            self.store.login("khongton", "123456")
+
+    def test_record_match_and_history(self):
+        _, prof = self.store.register("minhanh", "123456")
+        uid = prof["id"]
+        self.store.record_match(uid, "kien", "blue", True, 5, 2, 3, 9, 600.0)
+        self.store.record_match(uid, "kien", "red", False, 1, 4, 0, 6, 420.0)
+        self.store.record_match(uid, "bach", "red", True, 2, 0, 7, 8, 500.0)
+        token, prof = self.store.login("minhanh", "123456")
+        s = prof["stats"]
+        self.assertEqual((s["matches"], s["wins"], s["losses"]), (3, 2, 1))
+        self.assertEqual((s["kills"], s["deaths"], s["assists"]), (8, 6, 10))
+        self.assertEqual(prof["heroStats"]["kien"]["matches"], 2)
+        self.assertEqual(prof["heroStats"]["bach"]["wins"], 1)
+        hist = self.store.recent_matches(uid)
+        self.assertEqual(len(hist), 3)
+        self.assertEqual(hist[0]["heroId"], "bach")
+
+    def test_profile_and_password_change(self):
+        token, prof = self.store.register("player1", "123456", "P1")
+        prof = self.store.update_profile(prof["id"], display_name="  Tên   Mới  ", settings={"quality": "low"})
+        self.assertEqual(prof["displayName"], "Tên Mới")
+        self.assertEqual(prof["settings"], {"quality": "low"})
+        with self.assertRaises(AccountError):
+            self.store.change_password(prof["id"], "sai", "abcdef")
+        self.store.change_password(prof["id"], "123456", "abcdef")
+        with self.assertRaises(AccountError):
+            self.store.login("player1", "123456")
+        self.store.login("player1", "abcdef")
+
+    def test_data_persists_on_disk(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "sub", "acc.db")
+            token, _ = AccountStore(path).register("luu_lai", "123456")
+            again = AccountStore(path)
+            self.assertEqual(again.user_for_token(token)["username"], "luu_lai")
+            again._db.close()
+
+
+try:
+    from aiohttp.test_utils import TestClient, TestServer
+except ImportError:  # máy không cài aiohttp thì bỏ qua phần kiểm thử API
+    TestClient = None
+
+
+@unittest.skipIf(TestClient is None, "cần aiohttp")
+class TestAccountApi(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        os.environ.setdefault("UB2AM_DB", ":memory:")
+        from server import app as app_module
+        self.app_module = app_module
+        self._old_store = app_module.accounts
+        app_module.accounts = AccountStore(":memory:")
+        app_module.login_failures.clear()
+        app = app_module.web.Application()
+        for method, path, handler in [
+            ("POST", "/api/register", app_module.api_register),
+            ("POST", "/api/login", app_module.api_login),
+            ("POST", "/api/logout", app_module.api_logout),
+            ("GET", "/api/me", app_module.api_me),
+            ("POST", "/api/profile", app_module.api_profile),
+            ("GET", "/ws", app_module.ws_handler),
+        ]:
+            app.router.add_route(method, path, handler)
+        self.client = TestClient(TestServer(app))
+        await self.client.start_server()
+
+    async def asyncTearDown(self):
+        await self.client.close()
+        self.app_module.accounts = self._old_store
+
+    async def test_register_me_and_ws_name(self):
+        r = await self.client.post("/api/register", json={"username": "kien", "password": "123456", "displayName": "Kiên"})
+        data = await r.json()
+        self.assertTrue(data["ok"])
+        token = data["token"]
+        r = await self.client.get("/api/me", headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual((await r.json())["account"]["displayName"], "Kiên")
+        r = await self.client.get("/api/me")
+        self.assertEqual(r.status, 401)
+
+        ws = await self.client.ws_connect(f"/ws?auth={token}")
+        welcome = await ws.receive_json()
+        self.assertEqual(welcome["account"]["username"], "kien")
+        await ws.send_json({"type": "create_room", "name": "TenKhac"})
+        msg = await ws.receive_json()
+        self.assertEqual(msg["room"]["players"][0]["name"], "Kiên")
+        await ws.send_json({"type": "leave_room"})
+        await ws.close()
+
+    async def test_login_rate_limit(self):
+        await self.client.post("/api/register", json={"username": "abc", "password": "123456"})
+        for _ in range(self.app_module.LOGIN_FAIL_LIMIT):
+            r = await self.client.post("/api/login", json={"username": "abc", "password": "sai"})
+            self.assertEqual(r.status, 401)
+        r = await self.client.post("/api/login", json={"username": "abc", "password": "123456"})
+        self.assertEqual(r.status, 429)
+
+
+    async def test_match_results_saved_for_logged_in_players(self):
+        from server.game_engine import GameEngine
+        m = self.app_module
+        _, prof = m.accounts.register("thang", "123456")
+        rm = m.room_manager
+        room = rm.create_room("pA", "A")
+        rm.join_room(room.code, "pB", "B")
+        m.player_accounts["pA"] = prof
+        try:
+            specs = [{"id": p.id, "name": p.name, "team": p.team, "hero_id": p.hero_id} for p in room.players.values()]
+            room.engine = GameEngine(specs)
+            room.engine.heroes["pA"]["kills"] = 4
+            room.engine.winner = room.engine.heroes["pA"]["team"]
+            results = m._collect_match_results(room)
+            self.assertEqual(len(results), 1)  # pB chơi khách, không lưu
+            await m._save_match_results(results)
+            stats = m.accounts.user_for_token(m.accounts.login("thang", "123456")[0])["stats"]
+            self.assertEqual((stats["matches"], stats["wins"], stats["kills"]), (1, 1, 4))
+        finally:
+            m.player_accounts.pop("pA", None)
+            rm.leave_room("pA")
+            rm.leave_room("pB")
+
+
+if __name__ == "__main__":
+    unittest.main()
