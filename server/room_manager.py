@@ -153,3 +153,17 @@ class RoomManager:
         if room.host_id == player_id:
             room.host_id = next(iter(room.players))
         return room
+
+    def list_rooms(self):
+        out = []
+        for r in self.rooms.values():
+            host_slot = r.players.get(r.host_id)
+            host = host_slot.name if host_slot else "?"
+            out.append({
+                "code": r.code,
+                "host": host,
+                "players": len(r.players),
+                "maxPlayers": self.MAX_PER_TEAM * 2,
+                "state": r.state,
+            })
+        return sorted(out, key=lambda x: (x["state"] != "lobby", -x["players"]))

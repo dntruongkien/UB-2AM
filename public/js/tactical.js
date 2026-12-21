@@ -21,21 +21,41 @@ function loadHeroConfig() {
 }
 
 // Dựng ngoại hình tướng ARAM ở tỉ lệ người thật (mét). Không có chiêu Q/E/R.
+// Mọi nhân vật trong trận đều cao bằng nhau và có cùng hộp trúng đạn (công bằng khi bắn).
+const HERO_H = 1.8;
+// Hộp trúng đạn chuẩn theo tỉ lệ mô hình chibi (chân 0–16, thân 16–34, đầu cầu tâm 44 bán kính 10.5 trên ~58 đơn vị)
+const HERO_HITBOX = {
+  leg: { x: 0, y: 0.25, z: 0, w: 0.5, h: 0.5, d: 0.32 },
+  body: { x: 0, y: 0.77, z: 0, w: 0.8, h: 0.54, d: 0.66 },
+  head: { x: 0, y: 1.42, z: 0, w: 0.68, h: 0.76, d: 0.68 },
+  height: HERO_H,
+};
+
 function buildHeroAvatar(heroId, cfg, side) {
-  const fake = { id: `fps_${heroId}`, heroId, team: side === 'atk' ? 'red' : 'blue', x: 0, y: 0, aimAngle: 0, anim: 'idle' };
+  const fake = { id: `fps_${heroId}`, heroId, team: side === 'atk' ? 'red' : 'blue', x: 0, y: 0, aimAngle: -Math.PI / 2, anim: 'idle' };
   const mesh = createHeroMesh(fake, cfg, false);
   // Bỏ vòng đội dưới chân (của chế độ MOBA)
   const ring = mesh.children.find((c) => c.isMesh && c.geometry?.type === 'RingGeometry');
   if (ring) ring.visible = false;
+  updateHeroMesh(mesh, fake, 0);
   mesh.updateMatrixWorld(true);
-  const bb = new THREE.Box3().setFromObject(mesh);
-  const h = Math.max(1, bb.max.y - Math.max(0, bb.min.y));
+  // Đo chiều cao phần thân đang hiện (bỏ qua các vật ẩn như hiệu ứng chiêu, và vật bay cao)
+  let top = 0;
+  mesh.traverse((o) => {
+    if (!o.isMesh || o === ring) return;
+    for (let q = o; q; q = q.parent) if (!q.visible) return;
+    const bb = new THREE.Box3().setFromObject(o);
+    const cy = (bb.min.y + bb.max.y) / 2;
+    if (cy > 70 || Math.hypot((bb.min.x + bb.max.x) / 2, (bb.min.z + bb.max.z) / 2) > 25) return;
+    top = Math.max(top, bb.max.y);
+  });
+  const h = top > 30 ? top : 58;
   const wrapper = new THREE.Group();
   wrapper.add(mesh);
-  const s = ((cfg?.heightCm || 172) / 100) / h;
-  wrapper.scale.setScalar(s);
+  wrapper.scale.setScalar(HERO_H / h);
   wrapper.userData.fake = fake;
   wrapper.userData.mesh = mesh;
+  wrapper.userData.hit = HERO_HITBOX;
   return wrapper;
 }
 
@@ -44,10 +64,10 @@ const ARENA = { hx: 18, hz: 26, h: 7 };
 const SPAWN = { x: 0, z: 23, yaw: 0 };
 const EYE = 1.62;
 const EYE_CROUCH = 1.15;
-const RUN_SPEED = 6.2;
-const WALK_MUL = 0.52;
-const CROUCH_MUL = 0.4;
-const GROUND_ACCEL = 62; // m/s² — dừng gần như tức thì để counter-strafe
+const RUN_SPEED = 5.0; // Giảm tốc độ di chuyển đầm, giống nhịp di chuyển chiến thuật Valorant
+const WALK_MUL = 0.50;
+const CROUCH_MUL = 0.38;
+const GROUND_ACCEL = 52; // m/s² — dừng nhanh để counter-strafe nhưng không bị giật quá gắt
 const AIR_ACCEL = 7;
 const GRAVITY = 17;
 const JUMP_V = 5.3;
@@ -777,9 +797,28 @@ class Avatar {
     if (this.model) this.group.remove(this.model);
     this.model = buildHeroAvatar(heroId, cfg, side);
     this.group.add(this.model);
-    // Hộp va chạm (đầu / thân / chân) vẫn giữ để bắn, nhưng ẩn đi
-    for (const part of this.parts) part.visible = false;
+    this._fitHitbox(this.model.userData.hit);
     this.gun.visible = false;
+  }
+  // Thay hộp trúng đạn mặc định bằng hộp đo từ mô hình nhân vật (ẩn, chỉ dùng để tính trúng)
+  _fitHitbox(hit) {
+    if (!hit) return;
+    for (const part of this.parts) { this.body.remove(part); part.geometry.dispose(); }
+    this.parts = [];
+    const mat = new THREE.MeshBasicMaterial({ color: 0xff00ff, wireframe: true });
+    for (const zone of ['leg', 'body', 'head']) {
+      const z = hit[zone];
+      const m = new THREE.Mesh(new THREE.BoxGeometry(z.w, z.h, z.d), mat);
+      m.position.set(z.x, z.y, z.z);
+      m.userData = { player: this.id, zone };
+      m.visible = !!window.__fpsShowHitbox; // window.__fpsShowHitbox = true để xem hộp khi thử
+      this.body.add(m);
+      this.parts.push(m);
+    }
+    if (this.tag) this.tag.position.y = hit.height + 0.35;
+    this.backpack.position.y = hit.body.y;
+    this.backpack.position.z = hit.body.z + hit.body.d / 2 + 0.06;
+    this.hitHeight = hit.height;
   }
   setInfo(info, mySquad) {
     this.squad = info.squad;
@@ -794,7 +833,7 @@ class Avatar {
       if (this.tag) { this.group.remove(this.tag); this.tag.material.map.dispose(); }
       this.tag = textSprite(info.name, friend ? '#4ade80' : '#f87171');
       this.tag.scale.set(1.6, 0.6, 1);
-      this.tag.position.set(0, 2.15, 0);
+      this.tag.position.set(0, (this.hitHeight || 1.8) + 0.35, 0);
       this.tag.material.depthTest = !friend; // đồng đội: thấy tên xuyên tường
       this.group.add(this.tag);
     }
@@ -951,27 +990,48 @@ export class TacticalRange {
       <div class="fps-board hidden"></div>
       <div class="fps-rooms hidden"><div class="fps-panel fps-rooms-panel"></div></div>
       <div class="fps-overlay">
-        <div class="fps-panel">
-          <div class="fps-panel-tag">04 • FPS CHIẾN THUẬT</div>
-          <h2>VALORANT — Chọn chế độ</h2>
-          <p class="fps-panel-sub">Hộp rỗng để thử súng, lựu đạn, khói và chớp sáng. Hình nộm đỏ đứng yên, cam chạy ngang. Vạch trên sàn đánh dấu 10 / 20 / 30 / 40 m.</p>
-          <div class="fps-keys">
-            <span><b>WASD</b> Di chuyển</span><span><b>Shift</b> Đi bộ (chính xác)</span><span><b>C / Ctrl</b> Ngồi</span>
-            <span><b>Space</b> Nhảy</span><span><b>Chuột trái</b> Bắn</span><span><b>Chuột phải</b> Ngắm / ống ngắm</span>
-            <span><b>R</b> Nạp đạn</span><span><b>1 2 3</b> Súng chính / phụ / dao</span><span><b>4 5 6</b> Lựu đạn / Khói / Chớp</span>
-            <span><b>Q</b> Vũ khí trước</span><span><b>B</b> Mua / chọn súng</span><span><b>Esc</b> Tạm dừng</span>
+        <div class="fps-panel fps-mode-panel">
+          <div class="fps-ui-head">
+            <div>
+              <div class="fps-panel-tag">VALORANT • FPS CHIẾN THUẬT</div>
+              <h2>Chọn chế độ chơi</h2>
+            </div>
+            <button type="button" class="btn secondary fps-back-btn" data-act="exit">← Thoát về sảnh</button>
           </div>
-          <p class="fps-panel-sub">Ném: chuột trái ném xa, chuột phải lăn gần.</p>
-          <div class="fps-xhair-pick"><span>Tâm ngắm</span>${Object.entries(CROSSHAIRS).map(([id, c]) => `<button type="button" class="fps-xhair-opt${id === this.crosshair ? ' active' : ''}" data-xhair="${id}" title="${c.name}"><span class="fps-xhair-prev" style="background-image:url('${c.src}')"></span><small>${c.name}</small></button>`).join('')}</div>
-          <label class="fps-sens">Độ nhạy chuột <input type="range" min="0.2" max="3" step="0.05" value="${this.sens}"><output>${this.sens.toFixed(2)}</output></label>
+          <div class="fps-mode-grid">
+            <button type="button" class="fps-mode-card featured" data-act="rooms">
+              <span class="fps-mode-badge">5V5 • ĐẶT / GỠ BOM</span>
+              <strong>PLAY</strong>
+              <span>Đấu 2 đội Công / Thủ trên map <b>THPT Uông Bí</b>. Tạo hoặc vào phòng bằng mã, thắng 8 hiệp trước.</span>
+              <span class="fps-mode-cta">PLAY →</span>
+            </button>
+            <button type="button" class="fps-mode-card" data-act="campus">
+              <span class="fps-mode-badge">KHÁM PHÁ 3D</span>
+              <strong>THPT Uông Bí</strong>
+              <span>Chạy thử toàn bộ sân trường, hành lang 2 tầng, sân khấu Tòa 2–3 và cầu Site B.</span>
+              <span class="fps-mode-cta">VÀO MAP →</span>
+            </button>
+            <button type="button" class="fps-mode-card" data-act="play">
+              <span class="fps-mode-badge">PHÒNG TẬP BẮN</span>
+              <strong>The Range</strong>
+              <span>Luyện aim với hình nộm tĩnh &amp; di động ở cự ly 10 / 20 / 30 / 40m và thử toàn bộ súng.</span>
+              <span class="fps-mode-cta">LUYỆN TẬP →</span>
+            </button>
+          </div>
+          <div class="fps-settings-bar">
+            <div class="fps-xhair-pick"><span>Tâm ngắm</span>${Object.entries(CROSSHAIRS).map(([id, c]) => `<button type="button" class="fps-xhair-opt${id === this.crosshair ? ' active' : ''}" data-xhair="${id}" title="${c.name}"><span class="fps-xhair-prev" style="background-image:url('${c.src}')"></span><small>${c.name}</small></button>`).join('')}</div>
+            <div class="fps-settings-right">
+              <label class="fps-sens">Độ nhạy <input type="range" min="0.2" max="3" step="0.05" value="${this.sens}"><output>${this.sens.toFixed(2)}</output></label>
+              <button type="button" class="btn secondary fps-back-btn" data-act="buy">🛒 Kho súng (B)</button>
+            </div>
+          </div>
+          <div class="fps-keys-compact">
+            <span><b>WASD</b> Di chuyển</span><span><b>Shift</b> Đi bộ</span><span><b>C/Ctrl</b> Ngồi</span>
+            <span><b>Space</b> Nhảy</span><span><b>Chuột trái</b> Bắn</span><span><b>Chuột phải</b> Ngắm</span>
+            <span><b>R</b> Nạp</span><span><b>1-3</b> Súng/Dao</span><span><b>4-6</b> Lựu/Khói/Chớp</span>
+            <span><b>Q</b> Đổi lại</span><span><b>B</b> Mua súng</span><span><b>Esc</b> Menu</span>
+          </div>
           <div class="fps-touch-note">Chế độ này cần chuột và bàn phím.</div>
-          <div class="fps-actions">
-            <button type="button" class="btn primary glow-btn" data-act="rooms">⚔ Đấu 2 đội (tạo / vào phòng)</button>
-            <button type="button" class="btn secondary" data-act="campus">🏫 Map THPT Uông Bí</button>
-            <button type="button" class="btn secondary" data-act="play">🎯 The Range</button>
-            <button type="button" class="btn secondary" data-act="buy">🛒 Chọn súng (B)</button>
-            <button type="button" class="btn secondary" data-act="exit">← Thoát về sảnh</button>
-          </div>
         </div>
       </div>
       <div class="fps-buy hidden">
@@ -3014,18 +3074,40 @@ export class TacticalRange {
   _renderBrowse() {
     const panel = this.root.querySelector('.fps-rooms-panel');
     panel.innerHTML = `
-      <div class="fps-panel-tag">VALORANT • ĐẤU 2 ĐỘI</div>
-      <h2>Phòng đấu</h2>
-      <p class="fps-panel-sub">Map THPT Uông Bí • 2 phe Công / Thủ • Đặt bom / Gỡ bom • Đội nào thắng <b>8 hiệp</b> trước sẽ thắng trận.</p>
-      <div class="fps-room-actions">
-        <button type="button" class="btn primary glow-btn" data-r="create">＋ Tạo phòng</button>
-        <input class="fps-code-input" maxlength="5" placeholder="Nhập mã phòng" autocomplete="off" spellcheck="false">
-        <button type="button" class="btn secondary" data-r="join">Vào phòng</button>
+      <div class="fps-ui-head">
+        <div>
+          <div class="fps-panel-tag">VALORANT • PLAY</div>
+          <h2>Phòng đấu 2 đội</h2>
+          <p class="fps-panel-sub">Map <b>THPT Uông Bí</b> • Công / Thủ đặt &amp; gỡ bom • Đội nào thắng <b>8 hiệp</b> trước sẽ thắng trận.</p>
+        </div>
+        <button type="button" class="btn secondary fps-back-btn" data-r="back">← Quay lại</button>
+      </div>
+      <div class="fps-room-hub">
+        <div class="fps-room-card create">
+          <div class="fps-rc-label">CHỦ PHÒNG</div>
+          <h3>Tạo phòng mới</h3>
+          <p>Mở sảnh chờ 5v5 riêng và chia sẻ mã phòng cho bạn bè.</p>
+          <button type="button" class="btn primary fps-val-btn" data-r="create">＋ TẠO PHÒNG</button>
+        </div>
+        <div class="fps-room-card join">
+          <div class="fps-rc-label">THAM GIA</div>
+          <h3>Vào bằng mã phòng</h3>
+          <p>Nhập mã phòng 5 ký tự để vào sảnh chờ ngay lập tức.</p>
+          <div class="fps-join-inline">
+            <input class="fps-code-input" maxlength="5" placeholder="A1B2C" autocomplete="off" spellcheck="false">
+            <button type="button" class="btn primary fps-val-btn-alt" data-r="join">VÀO PHÒNG</button>
+          </div>
+        </div>
       </div>
       <div class="fps-rooms-msg"></div>
-      <h4 class="fps-room-h">Phòng đang mở</h4>
-      <div class="fps-room-list"><p class="fps-panel-sub">Đang tải…</p></div>
-      <div class="fps-actions"><button type="button" class="btn secondary" data-r="back">← Quay lại</button></div>`;
+      <div class="fps-room-list-wrap">
+        <div class="fps-room-list-head">
+          <h4>Phòng đang mở</h4>
+          <span class="fps-live-dot">● Tự động cập nhật</span>
+        </div>
+        <div class="fps-room-cols"><span>MÃ</span><span>CHỦ PHÒNG</span><span>SĨ SỐ</span><span>TRẠNG THÁI</span><span></span></div>
+        <div class="fps-room-list"><p class="fps-panel-sub">Đang tải…</p></div>
+      </div>`;
     this.send({ type: 'fps_room_list' });
     clearInterval(this._roomListTimer);
     this._roomListTimer = setInterval(() => { if (this.roomsOpen && !this.room) this.send({ type: 'fps_room_list' }); }, 3000);
@@ -3034,12 +3116,17 @@ export class TacticalRange {
   _renderRoomList(rooms) {
     const box = this.root.querySelector('.fps-room-list');
     if (!box || this.room) return;
-    if (!rooms.length) { box.innerHTML = '<p class="fps-panel-sub">Chưa có phòng nào. Hãy tạo phòng mới!</p>'; return; }
-    const st = { lobby: 'Đang chờ', select: 'Chọn nhân vật', playing: 'Đang đấu' };
+    if (!rooms.length) {
+      box.innerHTML = '<div class="fps-room-empty">Chưa có phòng nào đang mở. Nhấn <b>TẠO PHÒNG</b> để bắt đầu trận đấu!</div>';
+      return;
+    }
+    const st = { lobby: 'Đang chờ', select: 'Chọn tướng', playing: 'Đang đấu' };
     box.innerHTML = rooms.map((r) => `<div class="fps-room-row">
-        <b>${escHtml(r.code)}</b><span>Chủ phòng: ${escHtml(r.host)}</span><span>${r.players}/10 người</span>
-        <span class="st ${r.state}">${st[r.state] || r.state}${r.score ? ` ${r.score['1']}-${r.score['2']}` : ''}</span>
-        ${r.state === 'lobby' ? `<button type="button" class="btn secondary" data-r="join" data-code="${escHtml(r.code)}">Vào</button>` : '<span></span>'}
+        <b>${escHtml(r.code)}</b>
+        <span class="fps-host">${escHtml(r.host)}</span>
+        <span class="fps-cap">${r.players}/10</span>
+        <span class="st ${r.state}">${st[r.state] || r.state}${r.score ? ` · ${r.score['1']}-${r.score['2']}` : ''}</span>
+        ${r.state === 'lobby' ? `<button type="button" class="btn primary fps-row-join" data-r="join" data-code="${escHtml(r.code)}">VÀO</button>` : '<span></span>'}
       </div>`).join('');
   }
 

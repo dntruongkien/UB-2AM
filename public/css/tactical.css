@@ -170,24 +170,54 @@
 .fps-xhair-opt:hover { border-color: #7dd3fc; }
 .fps-xhair-opt.active { border-color: #4ade80; box-shadow: 0 0 0 2px rgba(74,222,128,.25); }
 
-/* ----- Phòng đấu 2 đội: tạo / vào phòng, chọn nhân vật ----- */
+/* ----- Phòng đấu 2 đội: tạo / vào phòng, chọn nhân vật (Phong cách Valorant) ----- */
 .fps-rooms { inset: 0; display: flex; align-items: center; justify-content: center; z-index: 30;
-  background: radial-gradient(ellipse at top, rgba(127,29,29,.35), rgba(3,6,14,.92) 60%); backdrop-filter: blur(4px); }
-.fps-rooms-panel { width: min(980px, 95vw); }
-.fps-room-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0 6px; }
-.fps-code-input { width: 170px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(148,163,184,.35);
-  background: rgba(15,23,42,.8); color: #fff; font: 800 18px ui-monospace, monospace; letter-spacing: .25em; text-transform: uppercase; }
-.fps-code-input:focus { outline: none; border-color: #f87171; }
-.fps-room-h { margin: 14px 0 6px; font-size: 14px; color: #cbd5e1; }
-.fps-room-list { display: grid; gap: 6px; max-height: 260px; overflow: auto; }
-.fps-room-row { display: grid; grid-template-columns: 90px 1fr 110px 120px 70px; gap: 10px; align-items: center;
-  padding: 8px 12px; border-radius: 10px; background: rgba(30,41,59,.6); font-size: 13px; }
-.fps-room-row b { font-family: ui-monospace, monospace; letter-spacing: .15em; color: #fca5a5; }
-.fps-room-row .st.lobby { color: #4ade80; } .fps-room-row .st.select { color: #fbbf24; } .fps-room-row .st.playing { color: #f87171; }
-.fps-room-row .btn { padding: 4px 10px; font-size: 12px; }
+  background: radial-gradient(ellipse at top, rgba(255,70,85,.22), rgba(11,17,24,.94) 62%); backdrop-filter: blur(8px); }
+.fps-rooms-panel { width: min(940px, 95vw); }
+.fps-ui-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
+.fps-back-btn { flex-shrink: 0; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.16); color: #ece8e1; font-weight: 700; }
+.fps-back-btn:hover { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.35); }
+.fps-room-hub { display: grid; grid-template-columns: 1fr 1.25fr; gap: 14px; }
+.fps-room-card { padding: 18px 20px; border-radius: 12px; display: flex; flex-direction: column; gap: 6px;
+  background: linear-gradient(145deg, rgba(26,38,52,.92), rgba(15,25,35,.95)); border: 1px solid rgba(255,255,255,.1); }
+.fps-room-card.create { border-color: rgba(255,70,85,.45); box-shadow: 0 10px 28px rgba(255,70,85,.1); }
+.fps-rc-label { font: 800 10px/1 system-ui, sans-serif; letter-spacing: .16em; color: #ff4655; }
+.fps-room-card h3 { margin: 2px 0; font-size: 19px; color: #ece8e1; letter-spacing: .02em; }
+.fps-room-card p { margin: 0 0 10px; font-size: 13px; color: #94a3b8; line-height: 1.4; }
+.fps-val-btn { width: 100%; padding: 11px 16px; border: none; border-radius: 8px; font-weight: 900; letter-spacing: .12em;
+  background: linear-gradient(135deg, #ff4655, #d93240); color: #fff; cursor: pointer; margin-top: auto;
+  box-shadow: 0 8px 22px rgba(255,70,85,.28); }
+.fps-val-btn:hover { filter: brightness(1.08); }
+.fps-val-btn-alt { padding: 11px 18px; border: 1px solid rgba(255,255,255,.22); border-radius: 8px; font-weight: 800; letter-spacing: .08em;
+  background: rgba(255,255,255,.08); color: #ece8e1; cursor: pointer; white-space: nowrap; }
+.fps-val-btn-alt:hover { background: rgba(255,70,85,.2); border-color: #ff4655; color: #fff; }
+.fps-join-inline { display: flex; gap: 10px; align-items: stretch; margin-top: auto; }
+.fps-code-input { flex: 1; min-width: 130px; padding: 10px 14px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18);
+  background: rgba(9,14,20,.9); color: #fff; font: 800 18px ui-monospace, monospace; letter-spacing: .28em; text-transform: uppercase; text-align: center; }
+.fps-code-input:focus { outline: none; border-color: #ff4655; box-shadow: 0 0 0 2px rgba(255,70,85,.2); }
+.fps-room-list-wrap { margin-top: 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,.1);
+  background: rgba(11,18,26,.72); padding: 12px 14px; }
+.fps-room-list-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.fps-room-list-head h4 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .12em; color: #ece8e1; }
+.fps-live-dot { font-size: 11px; color: #4ade80; font-weight: 700; }
+.fps-room-cols { display: grid; grid-template-columns: 92px 1fr 84px 136px 76px; gap: 10px;
+  padding: 0 12px 6px; font: 700 10px system-ui, sans-serif; letter-spacing: .12em; color: #64748b; border-bottom: 1px solid rgba(255,255,255,.07); }
+.fps-room-list { display: grid; gap: 6px; max-height: 220px; overflow-y: auto; margin-top: 8px; }
+.fps-room-empty { text-align: center; padding: 24px 12px; color: #94a3b8; font-size: 13px; }
+.fps-room-row { display: grid; grid-template-columns: 92px 1fr 84px 136px 76px; gap: 10px; align-items: center;
+  padding: 9px 12px; border-radius: 8px; background: rgba(30,41,59,.55); border: 1px solid rgba(255,255,255,.05); font-size: 13px; }
+.fps-room-row:hover { border-color: rgba(255,70,85,.35); background: rgba(30,41,59,.78); }
+.fps-room-row b { font-family: ui-monospace, monospace; letter-spacing: .16em; color: #ff8a93; }
+.fps-room-row .fps-host { color: #ece8e1; font-weight: 600; }
+.fps-room-row .fps-cap { color: #cbd5e1; font-weight: 700; }
+.fps-room-row .st { display: inline-block; width: fit-content; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.fps-room-row .st.lobby { color: #4ade80; background: rgba(74,222,128,.14); }
+.fps-room-row .st.select { color: #fbbf24; background: rgba(251,191,36,.14); }
+.fps-room-row .st.playing { color: #f87171; background: rgba(248,113,113,.14); }
+.fps-room-row .fps-row-join { padding: 5px 12px; font-size: 12px; font-weight: 800; border: none; border-radius: 6px; background: #ff4655; color: #fff; cursor: pointer; }
 .fps-room-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.fps-code { font-family: ui-monospace, monospace; letter-spacing: .25em; color: #fca5a5; background: rgba(127,29,29,.35);
-  padding: 2px 10px; border-radius: 8px; }
+.fps-code { font-family: ui-monospace, monospace; letter-spacing: .25em; color: #ff8a93; background: rgba(255,70,85,.18);
+  padding: 2px 10px; border-radius: 8px; border: 1px solid rgba(255,70,85,.4); }
 .fps-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
 .fps-team { padding: 12px; border-radius: 14px; background: rgba(15,23,42,.65); border: 1px solid rgba(148,163,184,.2);
   display: flex; flex-direction: column; gap: 6px; min-height: 180px; }
@@ -222,5 +252,29 @@
   background: rgba(51,65,85,.5); font-size: 12px; }
 .fps-mate b { grid-column: 1 / -1; color: #fde68a; font-size: 13px; } .fps-mate i { grid-row: 1; grid-column: 2; font-style: normal; }
 .fps-mate.locked { border-left: 3px solid #4ade80; }
+
+/* ----- Menu chọn chế độ Valorant (PLAY / THPT Uông Bí / The Range) ----- */
+.fps-panel.fps-mode-panel { width: min(940px, 95vw); padding: 24px 26px; border-radius: 14px;
+  background: linear-gradient(155deg, rgba(19,29,40,.97), rgba(10,16,24,.98)); border: 1px solid rgba(255,255,255,.12); }
+.fps-mode-grid { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 14px; margin: 4px 0 16px; }
+.fps-mode-card { text-align: left; display: flex; flex-direction: column; gap: 8px; padding: 18px; border-radius: 12px; cursor: pointer;
+  background: linear-gradient(155deg, rgba(28,40,54,.92), rgba(15,24,34,.95)); border: 1px solid rgba(255,255,255,.12);
+  color: #ece8e1; font-family: inherit; transition: transform .14s ease, border-color .14s ease, box-shadow .14s ease; }
+.fps-mode-card:hover { transform: translateY(-2px); border-color: rgba(255,70,85,.65); box-shadow: 0 12px 26px rgba(0,0,0,.35); }
+.fps-mode-card.featured { background: linear-gradient(145deg, rgba(153,27,36,.42), rgba(19,29,40,.96) 65%); border-color: rgba(255,70,85,.6); }
+.fps-mode-badge { font: 800 10px/1 system-ui, sans-serif; letter-spacing: .16em; color: #ff8a93; text-transform: uppercase; }
+.fps-mode-card strong { font-size: 22px; letter-spacing: .04em; color: #fff; }
+.fps-mode-card.featured strong { font-size: 28px; letter-spacing: .1em; }
+.fps-mode-card span { font-size: 12.5px; color: #cbd5e1; line-height: 1.45; }
+.fps-mode-cta { margin-top: auto; padding-top: 8px; font: 800 12px system-ui, sans-serif; letter-spacing: .12em; color: #ff4655; }
+.fps-mode-card.featured .fps-mode-cta { display: inline-block; width: fit-content; margin-top: auto; padding: 7px 14px; border-radius: 6px;
+  background: #ff4655; color: #fff; }
+.fps-settings-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 12px 14px; border-radius: 10px; background: rgba(9,14,20,.65); border: 1px solid rgba(255,255,255,.08); }
+.fps-settings-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.fps-keys-compact { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 12px; font-size: 12px; color: #94a3b8; }
+.fps-keys-compact b { color: #ece8e1; background: rgba(255,255,255,.1); padding: 1px 6px; border-radius: 4px; font-size: 11px; margin-right: 3px; }
 @media (max-width: 860px) { .fps-select-body { grid-template-columns: 1fr; } .fps-preview { max-width: 260px; }
-  .fps-room-row { grid-template-columns: 70px 1fr 90px 60px; } .fps-room-row > :nth-child(4) { display: none; } }
+  .fps-mode-grid, .fps-room-hub { grid-template-columns: 1fr; }
+  .fps-room-cols { display: none; }
+  .fps-room-row { grid-template-columns: 70px 1fr 64px 60px; } .fps-room-row > :nth-child(4) { display: none; } }

@@ -282,6 +282,8 @@ function connectWS() {
       document.getElementById('home-error').textContent = msg.message;
     } else if (msg.type === 'room_state') {
       handleRoomState(msg.room);
+    } else if (msg.type === 'room_list') {
+      renderAramRoomList(msg.rooms || []);
     } else if (msg.type === 'chat') {
       appendChat(msg);
     } else if (typeof msg.type === 'string' && msg.type.startsWith('fps_')) {
@@ -370,6 +372,33 @@ function applyAccountToUI(acc) {
   refreshShopUI(acc);
 }
 
+let aramRoomListTimer = null;
+
+function escRoomHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function renderAramRoomList(rooms) {
+  const box = document.getElementById('aram-room-list');
+  if (!box) return;
+  if (!rooms || !rooms.length) {
+    box.innerHTML = '<div class="aram-room-empty">Chưa có phòng nào đang mở. Nhấn <b>TẠO PHÒNG</b> để bắt đầu trận đấu!</div>';
+    return;
+  }
+  const st = { lobby: 'Đang chờ', select: 'Chọn tướng', playing: 'Đang đấu', ended: 'Kết thúc' };
+  box.innerHTML = rooms.map((r) => `
+    <div class="aram-room-row">
+      <b>${escRoomHtml(r.code)}</b>
+      <span class="aram-host">${escRoomHtml(r.host)}</span>
+      <span class="aram-cap">${r.players}/${r.maxPlayers || 10}</span>
+      <span class="st ${escRoomHtml(r.state)}">${st[r.state] || escRoomHtml(r.state)}</span>
+      ${(r.state === 'lobby' || r.state === 'select') && r.players < (r.maxPlayers || 10)
+        ? `<button type="button" class="aram-row-join" data-code="${escRoomHtml(r.code)}">VÀO</button>`
+        : '<span></span>'}
+    </div>
+  `).join('');
+}
+
 function setHomeView(view) {
   const mainEl = document.getElementById('home-view-main');
   const modesEl = document.getElementById('home-view-modes');
@@ -379,6 +408,15 @@ function setHomeView(view) {
   if (modesEl) modesEl.classList.toggle('active', view === 'modes');
   if (shopEl) shopEl.classList.toggle('active', view === 'shop');
   if (playEl) playEl.classList.toggle('active', view === 'play');
+  clearInterval(aramRoomListTimer);
+  aramRoomListTimer = null;
+  if (view === 'play') {
+    send({ type: 'list_rooms' });
+    aramRoomListTimer = setInterval(() => {
+      const active = document.getElementById('home-view-play')?.classList.contains('active');
+      if (active && !currentRoom) send({ type: 'list_rooms' });
+    }, 3000);
+  }
 }
 
 function syncPlayerBadge() {
@@ -530,6 +568,18 @@ function bindUI() {
   if (roomCodeInput) {
     roomCodeInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') document.getElementById('btn-join-room')?.click();
+    });
+  }
+  const aramRoomListEl = document.getElementById('aram-room-list');
+  if (aramRoomListEl) {
+    aramRoomListEl.addEventListener('click', (e) => {
+      const btn = e.target.closest?.('.aram-row-join');
+      if (!btn) return;
+      const code = btn.dataset.code || '';
+      if (!code) return;
+      document.getElementById('home-error').textContent = '';
+      const name = document.getElementById('player-name').value;
+      send({ type: 'join_room', code, name });
     });
   }
   document.getElementById('btn-copy-link').onclick = () => {

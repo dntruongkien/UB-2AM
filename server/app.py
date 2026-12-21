@@ -255,6 +255,8 @@ async def ws_handler(request: web.Request):
                 await _handle_taixiu(player_id, conn, mtype, data)
             elif isinstance(mtype, str) and mtype.startswith("fps_"):
                 await _handle_fps(player_id, conn, mtype, data)
+            elif mtype == "list_rooms":
+                await send_json(conn, {"type": "room_list", "rooms": room_manager.list_rooms()})
             elif mtype == "create_room":
                 name = _player_name(player_id)
                 if not name:
