@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createHeroMesh, updateHeroMesh, createBasketball, createSyringe, createShuttlecock, createBilliardBall } from './animator.js';
+import { createHeroMesh, updateHeroMesh, createBasketball, createSyringe, createShuttlecock, createBilliardBall, createBoxingGlove, createPrincessBoxingGlove } from './animator.js';
 import { polishHeroMesh, updateHeroPolish } from './heroPolish.js';
 import { HeroFX } from './fx.js';
 import { createVoidEye, createKunai } from './bachAssets.js';
@@ -1020,6 +1020,9 @@ export class GameRenderer {
       syringeGroup.add(syringeAura);
       syringeGroup.userData.aura = { group: syringeAura, auraShell, auraCore, auraRings };
 
+      const boxingGloveGroup = createBoxingGlove(0.9);
+      boxingGloveGroup.visible = false;
+
       // Đạn súng lục (Dũng đánh thường)
       const bulletGroup = new THREE.Group();
       const bulletTip = new THREE.Mesh(
@@ -1040,12 +1043,12 @@ export class GameRenderer {
       // Dây xích sắt (Dũng chiêu E)
       const chainGroup = new THREE.Group();
       const chainLine = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.0, 2.0, 1, 6),
+        new THREE.CylinderGeometry(4.0, 4.0, 1, 6),
         new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.3 })
       );
       chainLine.rotation.z = Math.PI / 2;
       const chainHook = new THREE.Mesh(
-        new THREE.TorusGeometry(6.2, 1.5, 6, 12, Math.PI * 1.4),
+        new THREE.TorusGeometry(12.4, 3.0, 6, 12, Math.PI * 1.4),
         new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.25 })
       );
       chainHook.rotation.x = Math.PI / 2;
@@ -1065,14 +1068,77 @@ export class GameRenderer {
       cuffsGroup.add(cuffL, cuffR, cuffLink);
       cuffsGroup.visible = false;
 
-      grp.add(orb, arcGroup, flaskGroup, ballGroup, billiardBallGroup, eightBallGroup, shuttlecockGroup, syringeGroup, bulletGroup, chainGroup, cuffsGroup);
+      const boxingGloveV2Group = new THREE.Group();
+      const v2Glove = createPrincessBoxingGlove(1.35);
+      const v2Ring = new THREE.Mesh(
+        new THREE.TorusGeometry(9.5, 0.9, 8, 18),
+        new THREE.MeshBasicMaterial({ color: 0xf9a8d4, transparent: true, opacity: 0.65 }),
+      );
+      v2Ring.rotation.y = Math.PI / 2;
+      v2Ring.position.set(-2, 0, 0);
+      boxingGloveV2Group.add(v2Glove, v2Ring);
+      boxingGloveV2Group.visible = false;
+
+      // Vanh: 3 vết xước mèo cào phát sáng bay về phía trước
+      const catClawSlashGroup = new THREE.Group();
+      const clawOuterMat = new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
+      const clawCoreMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb, transparent: true, opacity: 0.96, side: THREE.DoubleSide });
+      const clawGlowMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.35, side: THREE.DoubleSide });
+      const clawSpecs = [
+        { z: -7.5, y: 2.2, len: 1.0, spread: -0.14 },
+        { z: 0.0, y: 0.0, len: 1.24, spread: 0.0 },
+        { z: 7.5, y: -2.2, len: 1.0, spread: 0.14 },
+      ];
+      for (const spec of clawSpecs) {
+        const scratch = new THREE.Group();
+        const outerArc = new THREE.Mesh(new THREE.RingGeometry(11.5, 14.8, 18, 1, -Math.PI * 0.34, Math.PI * 0.68), clawOuterMat);
+        outerArc.rotation.x = Math.PI / 2;
+        const coreArc = new THREE.Mesh(new THREE.RingGeometry(12.6, 13.9, 18, 1, -Math.PI * 0.3, Math.PI * 0.6), clawCoreMat);
+        coreArc.rotation.x = Math.PI / 2;
+        coreArc.position.y = 0.25;
+        const tailGlow = new THREE.Mesh(new THREE.RingGeometry(8.5, 13.2, 16, 1, -Math.PI * 0.38, Math.PI * 0.76), clawGlowMat);
+        tailGlow.rotation.x = Math.PI / 2;
+        tailGlow.position.y = -0.2;
+        scratch.add(outerArc, coreArc, tailGlow);
+        scratch.scale.set(spec.len, 1, 0.52);
+        scratch.position.set(-2.5, spec.y, spec.z);
+        scratch.rotation.y = spec.spread;
+        catClawSlashGroup.add(scratch);
+      }
+      catClawSlashGroup.visible = false;
+
+      // Kai: đồng xu bet casino đỏ-vàng-trắng xoay tròn phát sáng bay về phía trước
+      const casinoChipGroup = new THREE.Group();
+      const chipRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.32, metalness: 0.25 });
+      const chipWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+      const chipGoldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.38, roughness: 0.25, metalness: 0.72 });
+      const chipDisc = new THREE.Mesh(new THREE.CylinderGeometry(8.8, 8.8, 2.2, 22), chipRedMat);
+      const chipInner = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 2.35, 18), chipWhiteMat);
+      const chipCore = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 2.48, 16), chipGoldMat);
+      casinoChipGroup.add(chipDisc, chipInner, chipCore);
+      for (let s = 0; s < 6; s++) {
+        const ang = (s / 6) * Math.PI * 2;
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.32, 1.5), chipWhiteMat);
+        stripe.position.set(Math.cos(ang) * 7.6, 0, Math.sin(ang) * 7.6);
+        stripe.rotation.y = -ang;
+        casinoChipGroup.add(stripe);
+      }
+      const chipAura = new THREE.Mesh(
+        new THREE.TorusGeometry(10.6, 0.75, 8, 24),
+        new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.65 })
+      );
+      chipAura.rotation.x = Math.PI / 2;
+      casinoChipGroup.add(chipAura);
+      casinoChipGroup.visible = false;
+
+      grp.add(orb, arcGroup, flaskGroup, ballGroup, billiardBallGroup, eightBallGroup, shuttlecockGroup, syringeGroup, boxingGloveGroup, boxingGloveV2Group, catClawSlashGroup, casinoChipGroup, bulletGroup, chainGroup, cuffsGroup);
       // Bách: con mắt hư không (Q) và kunai khổng lồ (R)
       const voidEye = createVoidEye(50);
       voidEye.visible = false;
       const kunaiGroup = createKunai(72);
       kunaiGroup.visible = false;
       grp.add(voidEye, kunaiGroup);
-      grp.userData = { orb, arcGroup, arcMain, arcRim, flaskGroup, ballGroup, billiardBallGroup, eightBallGroup, shuttlecockGroup, syringeGroup, bulletGroup, chainGroup, chainLine, chainHook, cuffsGroup };
+      grp.userData = { orb, arcGroup, arcMain, arcRim, flaskGroup, ballGroup, billiardBallGroup, eightBallGroup, shuttlecockGroup, syringeGroup, boxingGloveGroup, boxingGloveV2Group, catClawSlashGroup, casinoChipGroup, bulletGroup, chainGroup, chainLine, chainHook, cuffsGroup };
       grp.userData.voidEye = voidEye;
       grp.userData.kunaiGroup = kunaiGroup;
       this.scene.add(grp);
@@ -1088,7 +1154,7 @@ export class GameRenderer {
         grp.userData.lastY = grp.userData.curY;
         grp.userData.curX = p.x;
         grp.userData.curY = p.y;
-        const { orb, arcGroup, arcMain, arcRim, flaskGroup, ballGroup, billiardBallGroup, eightBallGroup, shuttlecockGroup, syringeGroup, bulletGroup, chainGroup, chainLine, chainHook, cuffsGroup } = grp.userData;
+        const { orb, arcGroup, arcMain, arcRim, flaskGroup, ballGroup, billiardBallGroup, eightBallGroup, shuttlecockGroup, syringeGroup, boxingGloveGroup, boxingGloveV2Group, catClawSlashGroup, casinoChipGroup, bulletGroup, chainGroup, chainLine, chainHook, cuffsGroup } = grp.userData;
         eightBallGroup.visible = false;
         orb.visible = false;
         grp.userData.voidEye.visible = false;
@@ -1099,6 +1165,10 @@ export class GameRenderer {
         billiardBallGroup.visible = false;
         shuttlecockGroup.visible = false;
         syringeGroup.visible = false;
+        boxingGloveGroup.visible = false;
+        boxingGloveV2Group.visible = false;
+        catClawSlashGroup.visible = false;
+        casinoChipGroup.visible = false;
         bulletGroup.visible = false;
         chainGroup.visible = false;
         cuffsGroup.visible = false;
@@ -1154,9 +1224,30 @@ export class GameRenderer {
             ring.rotation.x = timeSec * (index % 2 ? -4.5 : 4.5);
             ring.rotation.z = Math.sin(timeSec * 8 + index) * 0.18;
           });
+        } else if (p.shape === 'boxing_glove') {
+          boxingGloveGroup.visible = true;
+          boxingGloveGroup.rotation.y = -(p.angle || 0);
+          boxingGloveGroup.rotation.x = Math.sin(timeSec * 12 + p.x * 0.03) * 0.08;
+        } else if (p.shape === 'boxing_glove_v2') {
+          boxingGloveV2Group.visible = true;
+          boxingGloveV2Group.rotation.y = -(p.angle || 0);
+          boxingGloveV2Group.rotation.x = Math.sin(timeSec * 16 + p.x * 0.03) * 0.09;
+        } else if (p.shape === 'cat_claw_slash') {
+          catClawSlashGroup.visible = true;
+          catClawSlashGroup.rotation.y = -(p.angle || 0);
+          catClawSlashGroup.rotation.x = -0.34 + Math.sin(timeSec * 22 + p.x * 0.04) * 0.06;
+          const pulse = 1.0 + Math.sin(timeSec * 28) * 0.06;
+          catClawSlashGroup.scale.set(pulse, 1, pulse);
+        } else if (p.shape === 'casino_chip') {
+          casinoChipGroup.visible = true;
+          casinoChipGroup.rotation.y = timeSec * 22 + (p.x || 0) * 0.08;
+          casinoChipGroup.rotation.x = 0.22;
+          casinoChipGroup.rotation.z = Math.sin(timeSec * 14 + (p.y || 0) * 0.05) * 0.14;
         } else if (p.shape === 'bullet') {
           bulletGroup.visible = true;
           bulletGroup.rotation.y = -(p.angle || 0);
+          bulletGroup.children[0].material.color.set(p.color || '#facc15');
+          bulletGroup.children[1].material.color.set(p.color || '#fef08a');
         } else if (p.shape === 'chain') {
           chainGroup.visible = true;
           const ox = p.ox != null ? p.ox : p.x;
@@ -1286,13 +1377,11 @@ export class GameRenderer {
           fanRim.visible = false;
           arrowGroup.visible = false;
           core.visible = false;
-          fillDisc.visible = true;
-          ring.material.color.set(e.color || '#4ade80');
-          ring.material.opacity = 0.62 + Math.sin(timeSec * 4.2) * 0.1;
+          // Keep Minh's healing zone readable without the bright cyan-green fill.
+          fillDisc.visible = false;
+          ring.material.color.set('#718778');
+          ring.material.opacity = 0.28;
           ring.rotation.z = timeSec * 0.22;
-          fillDisc.material.color.set('#22c55e');
-          fillDisc.material.opacity = 0.09 + (0.5 + Math.sin(timeSec * 3.2) * 0.5) * 0.08;
-          fillDisc.scale.setScalar(0.93 + Math.sin(timeSec * 3.2) * 0.025);
         } else if (e.type === 'minh_landing') {
           ring.visible = true;
           fanMesh.visible = false;
@@ -1307,6 +1396,21 @@ export class GameRenderer {
           fillDisc.material.color.set('#4ade80');
           fillDisc.material.opacity = alpha * (0.2 - progress * 0.1);
           fillDisc.scale.setScalar(0.2 + progress * 0.8);
+        } else if (e.type === 'bench_pulse') {
+          ring.visible = true;
+          fanMesh.visible = false;
+          fanRim.visible = false;
+          arrowGroup.visible = false;
+          core.visible = false;
+          fillDisc.visible = true;
+          const maxTtl = e.maxTtl || 0.42;
+          const prog = Math.min(1, Math.max(0, 1 - e.ttl / maxTtl));
+          grp.scale.setScalar(e.radius * (0.25 + 0.75 * prog));
+          ring.material.color.set(e.color || '#f97316');
+          ring.material.opacity = (1 - prog) * 0.95;
+          fillDisc.material.color.set('#fb923c');
+          fillDisc.material.opacity = (1 - prog) * 0.22;
+          fillDisc.scale.setScalar(1.0);
         } else if (e.type === 'indra_warn') {
           ring.visible = true;
           fanMesh.visible = false;

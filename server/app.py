@@ -14,11 +14,19 @@ if str(ROOT) not in sys.path:
 
 from server.room_manager import RoomManager
 from server.game_engine import GameEngine, load_config
+from server.accounts import AccountStore, AccountError
+from server.shop import SHOP_BY_ID, SHOP_ITEMS, SHOP_SLOTS
+from server.taixiu import TaiXiuTable
+from server.fps_rooms import FpsRooms
 
 PUBLIC_DIR = ROOT / "public"
 SHARED_DIR = ROOT / "shared"
 
 room_manager = RoomManager()
+
+# Tài khoản người chơi lưu trong SQLite (mặc định data/accounts.db)
+DB_PATH = os.environ.get("UB2AM_DB", str(ROOT / "data" / "accounts.db"))
+accounts = AccountStore(DB_PATH)
 
 # Tần số gửi snapshot cho client (Hz). Mô phỏng chạy theo map.tickRate trong
 # shared/game_config.json; snapshot được gửi mỗi N tick sao cho gần SNAPSHOT_HZ nhất.
@@ -74,6 +82,14 @@ clients = {}  # player_id -> Conn
 sessions = {}  # token -> player_id
 player_tokens = {}  # player_id -> token
 pending_leave = {}  # player_id -> asyncio.Task
+player_accounts = {}  # player_id -> hồ sơ tài khoản đã đăng nhập (dict)
+login_failures = {}  # ip -> [thời điểm đăng nhập sai gần đây]
+LOGIN_FAIL_LIMIT = 8
+tx_table = None  # bàn Tài Xỉu 7xbet dùng chung, tạo khi server khởi động
+tx_viewers = set()  # player_id đang mở màn 7xbet
+fps_rooms = None  # các phòng đấu Valorant (UB Tactical), tạo khi server khởi động
+SERVER_START_BONUS = 200_000
+LOGIN_FAIL_WINDOW = 300.0
 
 
 async def send_json(conn, payload: dict):
@@ -82,7 +98,11 @@ async def send_json(conn, payload: dict):
 
 
 async def broadcast_room(room):
-    data = {"type": "room_state", "room": room.to_dict()}
+    room_dict = room.to_dict()
+    for p in room_dict["players"]:
+        acc = player_accounts.get(p["id"])
+        p["equipped"] = (acc.get("equipped") or {}) if acc else {}
+    data = {"type": "room_state", "room": room_dict}
     for pid in list(room.players.keys()):
         conn = clients.get(pid)
         if conn:
@@ -93,6 +113,65 @@ def _forget_player(player_id: str):
     tok = player_tokens.pop(player_id, None)
     if tok:
         sessions.pop(tok, None)
+    player_accounts.pop(player_id, None)
+
+
+def _player_name(player_id: str):
+    """Tên trong game của tài khoản. None nếu chưa đăng nhập hoặc chưa đặt tên."""
+    acc = player_accounts.get(player_id)
+    return (acc.get("displayName") or None) if acc else None
+
+
+NEED_LOGIN = "Bạn cần đăng nhập và đặt tên trong game trước khi chơi."
+
+
+def _public_account(profile):
+    if not profile:
+        return None
+    return {
+        k: profile[k]
+        for k in ("id", "username", "displayName", "stats", "heroStats", "settings", "walletBalance", "inventory", "equipped")
+    }
+
+
+async def _attach_account(player_id: str, auth_token: str):
+    """Gắn tài khoản (theo token đăng nhập) vào người chơi đang kết nối."""
+    profile = await asyncio.to_thread(accounts.user_for_token, auth_token) if auth_token else None
+    if profile:
+        player_accounts[player_id] = profile
+        room = room_manager.get_room_by_player(player_id)
+        if room and player_id in room.players and profile["displayName"]:
+            room.players[player_id].name = profile["displayName"]
+            if room.engine and player_id in room.engine.heroes:
+                room.engine.heroes[player_id]["name"] = profile["displayName"]
+            await broadcast_room(room)
+    else:
+        player_accounts.pop(player_id, None)
+    return profile
+
+
+def _collect_match_results(room):
+    """Kết quả trận vừa xong của những người chơi có tài khoản."""
+    eng = room.engine
+    results = []
+    for pid, acc in list(player_accounts.items()):
+        h = eng.heroes.get(pid)
+        if not h or pid not in room.players:
+            continue
+        results.append((acc["id"], dict(
+            hero_id=h["heroId"], team=h["team"], won=h["team"] == eng.winner,
+            kills=h["kills"], deaths=h["deaths"], assists=h["assists"],
+            level=h["level"], duration=eng.time,
+        )))
+    return results
+
+
+async def _save_match_results(results):
+    for user_id, res in results:
+        try:
+            await asyncio.to_thread(accounts.record_match, user_id, **res)
+        except Exception as exc:
+            print(f"[accounts] lưu kết quả trận lỗi: {exc}", flush=True)
 
 
 async def _leave_after(player_id: str, delay: float):
@@ -145,7 +224,11 @@ async def ws_handler(request: web.Request):
     player_id, token, resumed = _resolve_identity(request.query.get("token", ""))
     conn = Conn(ws)
     clients[player_id] = conn
-    conn.send({"type": "welcome", "playerId": player_id, "token": token, "resumed": resumed})
+    profile = await _attach_account(player_id, request.query.get("auth", ""))
+    conn.send({
+        "type": "welcome", "playerId": player_id, "token": token, "resumed": resumed,
+        "account": _public_account(profile),
+    })
 
     room = room_manager.get_room_by_player(player_id)
     if room and player_id in room.players:
@@ -164,13 +247,27 @@ async def ws_handler(request: web.Request):
                 continue
 
             mtype = data.get("type")
-            if mtype == "create_room":
-                room = room_manager.create_room(player_id, data.get("name", "Player"))
+            if mtype == "auth":
+                # Đăng nhập / đăng xuất ngay trên kết nối hiện tại
+                profile = await _attach_account(player_id, str(data.get("token", "")))
+                await send_json(conn, {"type": "account", "account": _public_account(profile)})
+            elif mtype in ("tx_join", "tx_leave", "tx_bet"):
+                await _handle_taixiu(player_id, conn, mtype, data)
+            elif isinstance(mtype, str) and mtype.startswith("fps_"):
+                await _handle_fps(player_id, conn, mtype, data)
+            elif mtype == "create_room":
+                name = _player_name(player_id)
+                if not name:
+                    await send_json(conn, {"type": "error", "message": NEED_LOGIN})
+                    continue
+                room = room_manager.create_room(player_id, name)
                 await broadcast_room(room)
             elif mtype == "join_room":
-                ok, err = room_manager.join_room(
-                    data.get("code", ""), player_id, data.get("name", "Player")
-                )
+                name = _player_name(player_id)
+                if not name:
+                    await send_json(conn, {"type": "error", "message": NEED_LOGIN})
+                    continue
+                ok, err = room_manager.join_room(data.get("code", ""), player_id, name)
                 if not ok:
                     await send_json(conn, {"type": "error", "message": err})
                 else:
@@ -209,15 +306,29 @@ async def ws_handler(request: web.Request):
                     ]
                     room.engine = GameEngine(specs)
                     room.state = "playing"
+                    room.surrender_return_at = 0.0
+                    room.results_saved = False
                     await broadcast_room(room)
             elif mtype == "back_to_lobby":
                 room = room_manager.get_room_by_player(player_id)
-                if room and room.host_id == player_id:
+                surrender_ended = bool(room and room.engine and room.engine.end_reason == "surrender")
+                if room and (room.host_id == player_id or surrender_ended):
                     room.engine = None
                     room.state = "lobby"
+                    room.surrender_return_at = 0.0
                     for p in room.players.values():
                         p.ready = False
                     await broadcast_room(room)
+            elif mtype == "surrender":
+                room = room_manager.get_room_by_player(player_id)
+                if room and room.state == "playing" and room.engine and player_id in room.players and not room.engine.winner:
+                    losing_team = room.players[player_id].team
+                    room.engine.winner = "red" if losing_team == "blue" else "blue"
+                    room.engine.end_reason = "surrender"
+                    room.engine.surrendered_team = losing_team
+                    room.surrender_return_at = time.perf_counter() + 3.0
+                else:
+                    await send_json(conn, {"type": "error", "message": "Không thể đầu hàng lúc này."})
             elif mtype == "leave_room":
                 # Thoát chủ động: rời hẳn phòng/trận, không giữ chỗ chờ kết nối lại
                 await _leave_now(player_id)
@@ -245,6 +356,9 @@ async def ws_handler(request: web.Request):
                         for pid in list(room.players.keys()):
                             await send_json(clients.get(pid), payload)
     finally:
+        tx_viewers.discard(player_id)
+        if fps_rooms and fps_rooms.room_of(player_id):
+            _fps_leave(player_id, time.monotonic())
         conn.close()
         if clients.get(player_id) is conn:
             clients.pop(player_id, None)
@@ -260,6 +374,142 @@ async def ws_handler(request: web.Request):
                 _forget_player(player_id)
 
     return ws
+
+
+# ---------------- 7xbet Tài Xỉu ----------------
+def _tx_state_for(player_id: str, now: float) -> dict:
+    state = tx_table.public_state(now)
+    state["type"] = "tx_state"
+    state["myBet"] = tx_table.my_bet(player_id)
+    return state
+
+
+def _tx_broadcast(now: float):
+    for pid in list(tx_viewers):
+        conn = clients.get(pid)
+        if conn:
+            conn.send(_tx_state_for(pid, now))
+        else:
+            tx_viewers.discard(pid)
+
+
+def _push_account(user_id: int, profile: dict):
+    _refresh_live_profile(profile)
+    for pid, acc in list(player_accounts.items()):
+        if acc and acc.get("id") == user_id:
+            conn = clients.get(pid)
+            if conn:
+                conn.send({"type": "account", "account": _public_account(acc)})
+
+
+TX_LB_PUSH_SEC = 120.0  # chu kỳ server tự đẩy BXH Top 10 đại gia (giây)
+_tx_lb_last = None  # BXH đã gửi gần nhất, để chỉ đẩy lại khi có thay đổi
+
+
+async def _tx_broadcast_leaderboard(target_conn=None, only_if_changed=False):
+    global _tx_lb_last
+    if target_conn is None and not tx_viewers:
+        return
+    try:
+        top10 = await asyncio.to_thread(accounts.top_wallet_leaderboard, 10)
+    except Exception as exc:
+        print(f"[taixiu] leaderboard lỗi: {exc}", flush=True)
+        return
+    if target_conn is None:
+        if only_if_changed and top10 == _tx_lb_last:
+            return
+        _tx_lb_last = top10
+    payload = {"type": "tx_leaderboard", "leaderboard": top10}
+    if target_conn is not None:
+        target_conn.send(payload)
+        return
+    for pid in list(tx_viewers):
+        conn = clients.get(pid)
+        if conn:
+            conn.send(payload)
+        else:
+            tx_viewers.discard(pid)
+
+
+async def _tx_pay(results):
+    paid_any = False
+    for res in results:
+        profile = None
+        if res["payout"] > 0:
+            try:
+                profile = await asyncio.to_thread(accounts.adjust_wallet, res["userId"], res["payout"])
+                paid_any = True
+            except Exception as exc:
+                print(f"[taixiu] trả thưởng lỗi: {exc}", flush=True)
+        res["balance"] = profile["walletBalance"] if profile else None
+        conn = clients.get(res["playerId"])
+        if conn:
+            conn.send({"type": "tx_result", **{k: v for k, v in res.items() if k != "userId"}})
+        if profile:
+            _push_account(res["userId"], profile)
+    # BXH không gửi ngay sau khi trả thưởng: server tự đẩy theo chu kỳ (TX_LB_PUSH_SEC)
+
+
+async def _handle_taixiu(player_id: str, conn, mtype: str, data: dict):
+    now = time.monotonic()
+    if mtype == "tx_join":
+        tx_viewers.add(player_id)
+        conn.send(_tx_state_for(player_id, now))
+        await _tx_broadcast_leaderboard(conn)
+        return
+    if mtype == "tx_leave":
+        tx_viewers.discard(player_id)
+        return
+    acc = player_accounts.get(player_id)
+    if not acc:
+        conn.send({"type": "tx_error", "message": "Bạn cần đăng nhập để chơi 7xbet."})
+        return
+    user_id = acc["id"]
+    try:
+        side = data.get("side")
+        amount = data.get("amount")
+        err = tx_table.check_bet(player_id, side, amount)
+        if err:
+            conn.send({"type": "tx_error", "message": err})
+            return
+        session = tx_table.session
+        profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, -amount)
+        # Trong lúc trừ tiền, phiên có thể đã khoá cược: hoàn lại
+        err = tx_table.check_bet(player_id, side, amount)
+        if err or tx_table.session != session:
+            profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, amount)
+            _push_account(user_id, profile)
+            conn.send({"type": "tx_error", "message": err or "Phiên đã đổi, tiền cược đã được hoàn lại."})
+            return
+        tx_table.add_bet(player_id, user_id, side, amount)
+        _push_account(user_id, profile)
+        conn.send({"type": "tx_bet_ok", "side": side, "amount": amount, "myBet": tx_table.my_bet(player_id)})
+        _tx_broadcast(time.monotonic())
+    except AccountError as exc:
+        conn.send({"type": "tx_error", "message": str(exc)})
+
+
+async def taixiu_loop():
+    last_push = 0.0
+    last_lb = 0.0
+    while True:
+        await asyncio.sleep(0.1)
+        try:
+            now = time.monotonic()
+            events = tx_table.tick(now)
+            if "revealing" in events:
+                results = tx_table.settle()
+                if results:
+                    asyncio.create_task(_tx_pay(results))
+            if events or now - last_push >= 1.0:
+                last_push = now
+                _tx_broadcast(now)
+            # BXH Top 10 đại gia: server tự đẩy cho mọi người đang xem 7xbet mỗi 2 phút
+            if now - last_lb >= TX_LB_PUSH_SEC:
+                last_lb = now
+                asyncio.create_task(_tx_broadcast_leaderboard())
+        except Exception as exc:
+            print(f"[taixiu_loop error] {exc}", flush=True)
 
 
 async def game_loop():
@@ -284,6 +534,19 @@ async def game_loop():
             try:
                 if room.state == "playing" and room.engine:
                     room.engine.step(dt)
+                    if room.surrender_return_at and time.perf_counter() >= room.surrender_return_at:
+                        room.engine = None
+                        room.state = "lobby"
+                        room.surrender_return_at = 0.0
+                        for slot in room.players.values():
+                            slot.ready = False
+                        await broadcast_room(room)
+                        continue
+                    if room.engine.winner and not room.results_saved:
+                        room.results_saved = True
+                        results = _collect_match_results(room)
+                        if results:
+                            asyncio.create_task(_save_match_results(results))
                     if not send_now:
                         continue
                     # Mã hoá JSON 1 lần cho mỗi phe, không phải mỗi người
@@ -313,25 +576,344 @@ def _enable_high_res_timer():
             print(f"[timer] không bật được timer 1ms: {exc}", flush=True)
 
 
+# ===================== UB Tactical (Valorant) — phòng đấu 2 đội =====================
+def _fps_send(pids, payload: dict):
+    for pid in list(pids):
+        conn = clients.get(pid)
+        if conn:
+            conn.send(payload)
+
+
+def _fps_room_broadcast(room, now: float):
+    state = fps_rooms.room_state(room, now)
+    _fps_send(room.members.keys(), {"type": "fps_room", "room": state})
+
+
+def _fps_match_broadcast(room, now: float):
+    if not room.match:
+        return
+    base = room.match.public_state(now)
+    for pid in list(room.members.keys()):
+        conn = clients.get(pid)
+        if conn:
+            conn.send({**base, "type": "fps_state", "you": room.match.private_state(pid)})
+
+
+def _fps_emit(room, events):
+    if events and room:
+        _fps_send(room.members.keys(), {"type": "fps_events", "events": events})
+
+
+def _fps_leave(player_id: str, now: float):
+    room, events = fps_rooms.leave(player_id, now)
+    if room:
+        _fps_emit(room, events)
+        _fps_room_broadcast(room, now)
+
+
+async def _handle_fps(player_id: str, conn, mtype: str, data: dict):
+    now = time.monotonic()
+    if mtype == "fps_room_list":
+        conn.send({"type": "fps_room_list", "rooms": fps_rooms.list_rooms()})
+        return
+    if mtype in ("fps_room_create", "fps_room_join"):
+        name = _player_name(player_id)
+        if not name:
+            conn.send({"type": "fps_error", "message": NEED_LOGIN})
+            return
+        try:
+            if mtype == "fps_room_create":
+                room = fps_rooms.create(player_id, name)
+            else:
+                room = fps_rooms.join(player_id, name, str(data.get("code", "")))
+        except ValueError as exc:
+            conn.send({"type": "fps_error", "message": str(exc)})
+            return
+        conn.send({"type": "fps_joined", "id": player_id})
+        _fps_room_broadcast(room, now)
+        return
+    room = fps_rooms.room_of(player_id)
+    if not room:
+        if mtype != "fps_room_leave":
+            conn.send({"type": "fps_room", "room": None})
+        return
+    if mtype == "fps_room_leave":
+        _fps_leave(player_id, now)
+        conn.send({"type": "fps_room", "room": None})
+        return
+    err = None
+    events = []
+    if mtype == "fps_room_team":
+        err = fps_rooms.set_team(player_id, int(data.get("squad") or 0))
+    elif mtype == "fps_room_start":
+        err = fps_rooms.start(player_id, now)
+    elif mtype == "fps_room_pick":
+        err = fps_rooms.pick(player_id, str(data.get("hero", "")))
+    elif mtype == "fps_room_lock":
+        err, events = fps_rooms.lock(player_id, now)
+    elif room.match and player_id in room.match.players:
+        m = room.match
+        if mtype == "fps_input":
+            m.input(player_id, data, now)
+            return
+        if mtype == "fps_shot":
+            _fps_emit(room, m.shot(player_id, data, now))
+        elif mtype == "fps_throw":
+            _fps_emit(room, m.throw(player_id, data, now))
+        elif mtype == "fps_detonate":
+            _fps_emit(room, m.detonate(player_id, data, now))
+        elif mtype == "fps_buy":
+            e = m.buy(player_id, str(data.get("item", "")))
+            if e:
+                conn.send({"type": "fps_error", "message": e})
+            conn.send({**m.public_state(now), "type": "fps_state", "you": m.private_state(player_id)})
+        elif mtype == "fps_action":
+            e = m.action(player_id, str(data.get("act", "")), bool(data.get("on")), now)
+            if e:
+                conn.send({"type": "fps_error", "message": e})
+        return
+    else:
+        return
+    if err:
+        conn.send({"type": "fps_error", "message": err})
+    _fps_emit(room, events)
+    _fps_room_broadcast(room, now)
+    if room.match:
+        _fps_match_broadcast(room, now)
+
+
+async def fps_loop():
+    last_push = 0.0
+    last_room_push = 0.0
+    prev = time.monotonic()
+    while True:
+        await asyncio.sleep(1.0 / 30)
+        try:
+            now = time.monotonic()
+            dt = min(0.2, now - prev)
+            prev = now
+            for room, events, changed in fps_rooms.tick(now, dt):
+                _fps_emit(room, events)
+                if changed:
+                    _fps_room_broadcast(room, now)
+            if now - last_push >= 0.05:
+                last_push = now
+                for room in list(fps_rooms.rooms.values()):
+                    _fps_match_broadcast(room, now)
+            # Đồng hồ chọn nhân vật
+            if now - last_room_push >= 1.0:
+                last_room_push = now
+                for room in list(fps_rooms.rooms.values()):
+                    if room.state == "select":
+                        _fps_room_broadcast(room, now)
+        except Exception as exc:
+            print(f"[fps_loop error] {exc}", flush=True)
+
+
 async def on_startup(app: web.Application):
     _enable_high_res_timer()
+    credited_accounts = await asyncio.to_thread(accounts.credit_all_wallets, SERVER_START_BONUS)
+    print(
+        f"[accounts] Added 200000 VND to {credited_accounts} accounts at server startup.",
+        flush=True,
+    )
     app["game_loop_task"] = asyncio.create_task(game_loop())
+    global tx_table
+    tx_table = TaiXiuTable(time.monotonic())
+    app["taixiu_task"] = asyncio.create_task(taixiu_loop())
+    global fps_rooms
+    fps_rooms = FpsRooms(list(load_config()["heroes"].keys()))
+    app["fps_task"] = asyncio.create_task(fps_loop())
 
 
 async def on_cleanup(app: web.Application):
     app["game_loop_task"].cancel()
+    app["taixiu_task"].cancel()
+    app["fps_task"].cancel()
+
+
+@web.middleware
+async def no_cache_middleware(request: web.Request, handler):
+    resp = await handler(request)
+    path = request.path
+    if path == "/" or path.endswith((".html", ".js", ".css", ".json")):
+        resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    return resp
 
 
 async def index_handler(request: web.Request):
     return web.FileResponse(PUBLIC_DIR / "index.html")
 
 
+# ---------- API tài khoản ----------
+def _bearer(request: web.Request) -> str:
+    auth = request.headers.get("Authorization", "")
+    return auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+
+
+async def _read_json(request: web.Request) -> dict:
+    try:
+        data = await request.json()
+    except Exception:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _err(message: str, status: int = 400):
+    return web.json_response({"ok": False, "error": message}, status=status)
+
+
+def _client_ip(request: web.Request) -> str:
+    # Qua cloudflared: IP thật nằm trong CF-Connecting-IP
+    return request.headers.get("CF-Connecting-IP") or request.remote or "?"
+
+
+def _too_many_failures(ip: str) -> bool:
+    now = time.time()
+    recent = [t for t in login_failures.get(ip, []) if now - t < LOGIN_FAIL_WINDOW]
+    if recent:
+        login_failures[ip] = recent
+    else:
+        login_failures.pop(ip, None)
+    return len(recent) >= LOGIN_FAIL_LIMIT
+
+
+async def api_register(request: web.Request):
+    data = await _read_json(request)
+    try:
+        token, profile = await asyncio.to_thread(
+            accounts.register, data.get("username", ""), data.get("password", "")
+        )
+    except AccountError as exc:
+        return _err(str(exc))
+    return web.json_response({"ok": True, "token": token, "account": _public_account(profile)})
+
+
+async def api_login(request: web.Request):
+    ip = _client_ip(request)
+    if _too_many_failures(ip):
+        return _err("Đăng nhập sai quá nhiều lần, hãy thử lại sau vài phút.", 429)
+    data = await _read_json(request)
+    try:
+        token, profile = await asyncio.to_thread(
+            accounts.login, data.get("username", ""), data.get("password", "")
+        )
+    except AccountError as exc:
+        login_failures.setdefault(ip, []).append(time.time())
+        return _err(str(exc), 401)
+    login_failures.pop(ip, None)
+    return web.json_response({"ok": True, "token": token, "account": _public_account(profile)})
+
+
+async def api_logout(request: web.Request):
+    await asyncio.to_thread(accounts.logout, _bearer(request))
+    return web.json_response({"ok": True})
+
+
+async def _require_user(request: web.Request):
+    return await asyncio.to_thread(accounts.user_for_token, _bearer(request))
+
+
+async def api_me(request: web.Request):
+    profile = await _require_user(request)
+    if not profile:
+        return _err("Phiên đăng nhập đã hết hạn.", 401)
+    history = await asyncio.to_thread(accounts.recent_matches, profile["id"], 10)
+    return web.json_response({"ok": True, "account": _public_account(profile), "history": history})
+
+
+def _refresh_live_profile(profile: dict):
+    """Cập nhật tên mới cho các kết nối đang dùng tài khoản này."""
+    for pid, acc in list(player_accounts.items()):
+        if acc["id"] == profile["id"]:
+            player_accounts[pid] = profile
+
+
+async def api_profile(request: web.Request):
+    profile = await _require_user(request)
+    if not profile:
+        return _err("Phiên đăng nhập đã hết hạn.", 401)
+    data = await _read_json(request)
+    try:
+        profile = await asyncio.to_thread(
+            accounts.update_profile, profile["id"], data.get("displayName"), data.get("settings")
+        )
+    except AccountError as exc:
+        return _err(str(exc))
+    _refresh_live_profile(profile)
+    return web.json_response({"ok": True, "account": _public_account(profile)})
+
+
+async def api_password(request: web.Request):
+    profile = await _require_user(request)
+    if not profile:
+        return _err("Phiên đăng nhập đã hết hạn.", 401)
+    data = await _read_json(request)
+    try:
+        await asyncio.to_thread(
+            accounts.change_password, profile["id"], data.get("oldPassword", ""), data.get("newPassword", "")
+        )
+    except AccountError as exc:
+        return _err(str(exc))
+    return web.json_response({"ok": True})
+
+
+async def api_shop_catalog(request: web.Request):
+    return web.json_response({"ok": True, "items": SHOP_ITEMS})
+
+
+async def api_shop_buy(request: web.Request):
+    profile = await _require_user(request)
+    if not profile:
+        return _err("Phiên đăng nhập đã hết hạn.", 401)
+    data = await _read_json(request)
+    item_id = str(data.get("itemId", "")).strip()
+    try:
+        updated = await asyncio.to_thread(accounts.buy_shop_item, profile["id"], item_id, SHOP_BY_ID)
+    except AccountError as exc:
+        return _err(str(exc))
+    _refresh_live_profile(updated)
+    return web.json_response({"ok": True, "account": _public_account(updated), "item": SHOP_BY_ID.get(item_id)})
+
+
+async def api_shop_equip(request: web.Request):
+    profile = await _require_user(request)
+    if not profile:
+        return _err("Phiên đăng nhập đã hết hạn.", 401)
+    data = await _read_json(request)
+    slot = str(data.get("slot", "")).strip()
+    item_id = data.get("itemId")
+    try:
+        updated = await asyncio.to_thread(
+            accounts.equip_shop_item, profile["id"], slot, item_id, SHOP_BY_ID, SHOP_SLOTS
+        )
+    except AccountError as exc:
+        return _err(str(exc))
+    _refresh_live_profile(updated)
+    return web.json_response({"ok": True, "account": _public_account(updated)})
+
+
+async def api_wallet_leaderboard(request: web.Request):
+    top10 = await asyncio.to_thread(accounts.top_wallet_leaderboard, 10)
+    return web.json_response({"ok": True, "leaderboard": top10})
+
+
 def create_app() -> web.Application:
-    app = web.Application()
+    app = web.Application(middlewares=[no_cache_middleware])
     app.on_startup.append(on_startup)
     app.on_cleanup.append(on_cleanup)
     app.router.add_get("/", index_handler)
     app.router.add_get("/ws", ws_handler)
+    app.router.add_post("/api/register", api_register)
+    app.router.add_post("/api/login", api_login)
+    app.router.add_post("/api/logout", api_logout)
+    app.router.add_get("/api/me", api_me)
+    app.router.add_post("/api/profile", api_profile)
+    app.router.add_post("/api/password", api_password)
+    app.router.add_get("/api/shop/catalog", api_shop_catalog)
+    app.router.add_post("/api/shop/buy", api_shop_buy)
+    app.router.add_post("/api/shop/equip", api_shop_equip)
+    app.router.add_get("/api/leaderboard/wallet", api_wallet_leaderboard)
     app.router.add_static("/shared/", SHARED_DIR)
     app.router.add_static("/", PUBLIC_DIR)
     return app

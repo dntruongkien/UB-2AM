@@ -2,9 +2,29 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta id="app-viewport" name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <script>
+    // Điện thoại xoay ngang: dàn trang như màn hình rộng 1180px (bố cục máy tính),
+    // trình duyệt tự thu nhỏ cho vừa bề ngang; fit.js thu tiếp theo chiều cao.
+    (function () {
+      var vp = document.getElementById('app-viewport');
+      function update() {
+        var shortSide = Math.min(screen.width, screen.height);
+        var touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+        var landscape = window.matchMedia && window.matchMedia('(orientation: landscape)').matches;
+        var want = touch && shortSide < 600 && landscape
+          ? 'width=1180, viewport-fit=cover'
+          : 'width=device-width, initial-scale=1.0, viewport-fit=cover';
+        if (vp.getAttribute('content') !== want) vp.setAttribute('content', want);
+      }
+      update();
+      window.addEventListener('orientationchange', function () { setTimeout(update, 60); });
+      window.addEventListener('resize', update);
+    })();
+  </script>
   <title>UB-2AM — MOBA 3D (5v5)</title>
   <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/tactical.css" />
   <script type="importmap">
     {
       "imports": {
@@ -42,15 +62,18 @@
       </div>
 
       <div class="topbar-controls">
-        <div class="topbar-player-chip" id="home-player-chip" title="Bấm để đổi tên hiển thị">
+        <button type="button" id="home-wallet-pill" class="home-wallet-pill" aria-label="Số dư tiền ảo VNĐ — Mở SHOP" title="Bấm để mở SHOP vật phẩm VNĐ">
+          <span class="home-wallet-icon" aria-hidden="true">₫</span>
+          <span class="home-wallet-copy"><small>SỐ DƯ TÀI KHOẢN</small><strong id="home-wallet-balance">— VNĐ</strong></span>
+        </button>
+        <button type="button" id="btn-account" class="account-chip-btn">Đăng nhập</button>
+        <div class="topbar-player-chip" id="home-player-chip" title="Tài khoản và tên trong game">
           <span class="topbar-avatar" id="topbar-avatar">K</span>
           <span id="home-player-badge">Kien</span>
         </div>
-        <div class="quality-switcher compact" role="group" aria-label="Chọn cấu hình đồ họa">
-          <button type="button" class="quality-btn" data-quality="low" title="Tắt bóng đổ, ưu tiên FPS">Thấp</button>
-          <button type="button" class="quality-btn" data-quality="medium" title="Cân bằng đồ họa và FPS">Vừa</button>
-          <button type="button" class="quality-btn active" data-quality="high" title="Bóng đổ sắc nét, đầy đủ hiệu ứng">Cao</button>
-        </div>
+        <button type="button" class="btn-settings-pill" data-open-settings title="Cài đặt (Đồ họa &amp; Phím tắt)">
+          <span aria-hidden="true">⚙</span> Cài đặt
+        </button>
       </div>
     </header>
 
@@ -88,7 +111,7 @@
           </span>
           <span class="cta-text">
             <strong>PLAY</strong>
-            <small>Tạo phòng hoặc nhập mã tham gia</small>
+            <small>Chọn chế độ chơi: ARAM, FC Online...</small>
           </span>
           <span class="cta-arrow" aria-hidden="true">›</span>
         </button>
@@ -108,18 +131,231 @@
           </span>
           <span class="cta-arrow" aria-hidden="true">›</span>
         </button>
+
+        <button id="btn-menu-shop" type="button" class="menu-cta shop-cta">
+          <span class="cta-bg-sheen"></span>
+          <span class="cta-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="26" height="26">
+              <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/>
+              <line x1="3" y1="6" x2="21" y2="6"/>
+              <path d="M16 10a4 4 0 0 1-8 0"/>
+            </svg>
+          </span>
+          <span class="cta-text">
+            <strong>SHOP</strong>
+            <small>Avatar, hiệu ứng tên &amp; bảng tên kiểu Discord bằng VNĐ</small>
+          </span>
+          <span class="cta-arrow" aria-hidden="true">›</span>
+        </button>
+
+        <button id="btn-menu-settings" type="button" class="menu-cta settings-cta" data-open-settings>
+          <span class="cta-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="26" height="26">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </span>
+          <span class="cta-text">
+            <strong>SETTINGS</strong>
+            <small>Chỉnh đồ họa &amp; phím tắt kỹ năng</small>
+          </span>
+          <span class="cta-arrow" aria-hidden="true">›</span>
+        </button>
       </nav>
     </div>
 
-    <!-- View 2: Menu PLAY (Tạo phòng / Nhập mã vào phòng) -->
+    <!-- View 2: HUD Chọn chế độ chơi (ARAM / FC Online / Đang cập nhật) -->
+    <div id="home-view-modes" class="play-stage">
+      <div class="card modes-hub-card">
+        <div class="play-hub-header">
+          <button id="btn-modes-back" type="button" class="btn-back-menu">
+            <span aria-hidden="true">←</span> Quay lại sảnh
+          </button>
+          <div class="play-hub-title">
+            <span class="room-tag">CHỌN CHẾ ĐỘ CHƠI</span>
+            <h2>Đấu trường UB-2AM</h2>
+          </div>
+        </div>
+
+        <div class="modes-grid">
+          <!-- Mode 1: ARAM -->
+          <div class="mode-card mode-aram" data-mode="aram" role="button" tabindex="0">
+            <div class="mode-card-glow" aria-hidden="true"></div>
+            <div class="mode-card-top">
+              <div class="mode-icon aram" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="28" height="28">
+                  <path d="M14.5 17.5 3 6V3h3l11.5 11.5"/>
+                  <path d="M13 19l6-6"/>
+                  <path d="M16 16l4 4"/>
+                  <path d="M19 21l2-2"/>
+                  <path d="M14.5 6.5 18 3h3v3l-3.5 3.5"/>
+                  <path d="M5 14l4 4"/>
+                  <path d="M7 17l-3 3"/>
+                  <path d="M3 19l2 2"/>
+                </svg>
+              </div>
+              <span class="mode-badge live"><i class="live-dot"></i>Đang mở</span>
+            </div>
+            <div class="mode-card-body">
+              <div class="mode-index">01 • MOBA 3D</div>
+              <h3>ARAM</h3>
+              <p>Bản đồ 1 đường giữa kinh điển — giao tranh 5v5 liên tục, phá trụ và Nhà Chính cùng bạn bè.</p>
+              <div class="mode-tags">
+                <span>5v5</span>
+                <span>1 Lane</span>
+                <span>Không Bot</span>
+              </div>
+            </div>
+            <button id="btn-mode-aram" type="button" class="btn primary glow-btn mode-cta">Chọn chế độ ARAM →</button>
+          </div>
+
+          <!-- Mode 2: FC Online -->
+          <div class="mode-card mode-fc" data-mode="fc_online" role="button" tabindex="0">
+            <div class="mode-card-glow" aria-hidden="true"></div>
+            <div class="mode-card-top">
+              <div class="mode-icon fc" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="28" height="28">
+                  <circle cx="12" cy="12" r="9"/>
+                  <polygon points="12 7.5 16 10.4 14.5 15 9.5 15 8 10.4"/>
+                  <line x1="12" y1="3" x2="12" y2="7.5"/>
+                  <line x1="20.5" y1="9.2" x2="16" y2="10.4"/>
+                  <line x1="17.3" y1="19.3" x2="14.5" y2="15"/>
+                  <line x1="6.7" y1="19.3" x2="9.5" y2="15"/>
+                  <line x1="3.5" y1="9.2" x2="8" y2="10.4"/>
+                </svg>
+              </div>
+              <span class="mode-badge soon">Chuẩn bị ra mắt</span>
+            </div>
+            <div class="mode-card-body">
+              <div class="mode-index">02 • BÓNG ĐÁ 3D</div>
+              <h3>FC Online</h3>
+              <p>Chế độ bóng đá đối kháng đang được chuẩn bị — cầm bóng, phối hợp đồng đội và sút tung lưới đối thủ.</p>
+              <div class="mode-tags">
+                <span>Sân cỏ 3D</span>
+                <span>Đang phát triển</span>
+              </div>
+            </div>
+            <button id="btn-mode-fc" type="button" class="btn secondary mode-cta mode-cta-soon">Sắp mở cửa</button>
+          </div>
+
+          <!-- Mode 3: 7xbet -->
+          <div class="mode-card mode-casino" data-mode="7xbet" role="button" tabindex="0">
+            <div class="mode-card-glow" aria-hidden="true"></div>
+            <div class="mode-card-top">
+              <div class="mode-icon casino" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="28" height="28">
+                  <rect x="3" y="3" width="18" height="18" rx="3.5"/>
+                  <circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/>
+                  <circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/>
+                  <circle cx="12" cy="12" r="1.2" fill="currentColor"/>
+                  <circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/>
+                  <circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/>
+                </svg>
+              </div>
+              <span class="mode-badge live"><i class="live-dot"></i>Đang mở</span>
+            </div>
+            <div class="mode-card-body">
+              <div class="mode-index">03 • CASINO LOUNGE</div>
+              <h3>7xbet</h3>
+              <p>Sòng Tài Xỉu 3 xúc xắc dùng tiền ảo VNĐ — đếm ngược trực tiếp, soi cầu và nặn bát chân thực.</p>
+              <div class="mode-tags">
+                <span>Tài Xỉu</span>
+                <span>VNĐ ảo</span>
+              </div>
+            </div>
+            <button id="btn-mode-7xbet" type="button" class="btn secondary mode-cta mode-cta-casino">Vào sòng 7xbet →</button>
+          </div>
+
+          <!-- Mode 4: UB Tactical (FPS chiến thuật) -->
+          <div class="mode-card mode-tactical" data-mode="tactical" role="button" tabindex="0">
+            <div class="mode-card-glow" aria-hidden="true"></div>
+            <div class="mode-card-top">
+              <div class="mode-icon tactical" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="28" height="28">
+                  <circle cx="12" cy="12" r="8"/>
+                  <line x1="12" y1="1.5" x2="12" y2="6"/>
+                  <line x1="12" y1="18" x2="12" y2="22.5"/>
+                  <line x1="1.5" y1="12" x2="6" y2="12"/>
+                  <line x1="18" y1="12" x2="22.5" y2="12"/>
+                  <circle cx="12" cy="12" r="1.3" fill="currentColor"/>
+                </svg>
+              </div>
+              <span class="mode-badge live"><i class="live-dot"></i>Bản thử</span>
+            </div>
+            <div class="mode-card-body">
+              <div class="mode-index">04 • FPS CHIẾN THUẬT</div>
+              <h3>Valorant</h3>
+              <p>Bắn súng chiến thuật góc nhìn thứ nhất: Vandal, Phantom, Operator, đặt/gỡ Spike và Map Trường THPT Uông Bí.</p>
+              <div class="mode-tags">
+                <span>FPS</span>
+                <span>THPT Uông Bí</span>
+              </div>
+            </div>
+            <button id="btn-mode-tactical" type="button" class="btn secondary mode-cta mode-cta-tactical">Vào Valorant →</button>
+          </div>
+        </div>
+
+        <p id="modes-notice" class="modes-notice" aria-live="polite"></p>
+      </div>
+    </div>
+
+    <!-- View 2.5: HUD SHOP Vật Phẩm VNĐ -->
+    <div id="home-view-shop" class="play-stage">
+      <div class="card shop-hub-card">
+        <div class="play-hub-header shop-hub-header">
+          <button id="btn-shop-back" type="button" class="btn-back-menu">
+            <span aria-hidden="true">←</span> Quay lại sảnh
+          </button>
+          <div class="play-hub-title">
+            <span class="room-tag shop-tag">CỬA HÀNG UB-2AM • VNĐ</span>
+            <h2>SHOP Vật Phẩm</h2>
+          </div>
+          <div class="shop-header-wallet">
+            <span class="shop-owned-pill" id="shop-owned-count">0/0 đã sở hữu</span>
+            <div class="shop-balance-chip">
+              <small>SỐ DƯ HIỆN CÓ</small>
+              <strong id="shop-wallet-balance">— VNĐ</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="shop-preview-bar">
+          <div class="shop-preview-label">XEM TRƯỚC BẢNG TÊN PHÒNG CHỜ ARAM</div>
+          <div id="shop-preview-plate" class="shop-preview-plate">
+            <div class="player-main">
+              <span class="player-avatar blue shop-preview-avatar" id="shop-preview-avatar">K</span>
+              <span class="player-name-text" id="shop-preview-name">Kien</span>
+            </div>
+            <div class="player-tags">
+              <span class="p-badge host">Chủ phòng</span>
+              <span class="p-badge me">Bạn</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="shop-tabs" class="shop-tabs" role="tablist" aria-label="Danh mục SHOP">
+          <button type="button" class="shop-tab-btn active" data-category="all">Tất cả</button>
+          <button type="button" class="shop-tab-btn" data-category="avatar">Avatar</button>
+          <button type="button" class="shop-tab-btn" data-category="nameColor">Hiệu ứng tên</button>
+          <button type="button" class="shop-tab-btn" data-category="nameplate">Hiệu ứng bảng tên</button>
+          <button type="button" class="shop-tab-btn" data-category="owned">Kho đồ của tôi</button>
+        </div>
+
+        <p id="shop-notice" class="shop-notice" aria-live="polite"></p>
+
+        <div id="shop-grid" class="shop-grid"></div>
+      </div>
+    </div>
+
+    <!-- View 3: Menu PLAY ARAM (Tạo phòng / Nhập mã vào phòng) -->
     <div id="home-view-play" class="play-stage">
       <div class="card play-hub-card">
         <div class="play-hub-header">
           <button id="btn-play-back" type="button" class="btn-back-menu">
-            <span aria-hidden="true">←</span> Quay lại sảnh
+            <span aria-hidden="true">←</span> Đổi chế độ
           </button>
           <div class="play-hub-title">
-            <span class="room-tag">CHẾ ĐỘ ĐỐI KHÁNG 5v5</span>
+            <span class="room-tag">CHẾ ĐỘ ARAM • 5v5</span>
             <h2>Chọn phòng chiến đấu</h2>
           </div>
         </div>
@@ -127,7 +363,7 @@
         <div class="play-profile-bar">
           <div class="profile-avatar-lg" id="play-avatar-letter">K</div>
           <div class="profile-input-wrap">
-            <label for="player-name">Tên hiển thị của bạn</label>
+            <label for="player-name">Tên trong game (đổi trong mục Tài khoản)</label>
             <input id="player-name" type="text" maxlength="16" placeholder="Nhập tên (vd: Kien)" value="Kien" />
           </div>
         </div>
@@ -197,14 +433,11 @@
           <p class="muted">Chia sẻ link mời cho bạn bè để vào chung phòng (tối đa 5v5, không Bot AI)</p>
         </div>
         <div class="lobby-actions">
-          <div class="quality-switcher compact" role="group" aria-label="Chọn cấu hình đồ họa">
-            <button type="button" class="quality-btn" data-quality="low" title="Tắt bóng đổ, ưu tiên FPS">Thấp</button>
-            <button type="button" class="quality-btn" data-quality="medium" title="Cân bằng đồ họa và FPS">Vừa</button>
-            <button type="button" class="quality-btn active" data-quality="high" title="Bóng đổ sắc nét, đầy đủ hiệu ứng">Cao</button>
-          </div>
+          <button type="button" class="btn secondary btn-settings-lobby" data-open-settings title="Cài đặt (Đồ họa &amp; Phím tắt)">⚙ Cài đặt</button>
           <button id="btn-open-roster" class="btn secondary">Danh sách Tướng</button>
           <button id="btn-copy-link" class="btn secondary">Copy link mời</button>
           <button id="btn-goto-select" class="btn primary glow-btn hidden">Chọn tướng</button>
+          <button id="btn-lobby-leave" class="btn btn-danger">Rời phòng</button>
         </div>
       </div>
 
@@ -250,6 +483,82 @@
       <div class="roster-body">
         <aside id="roster-list" class="roster-sidebar"></aside>
         <div id="roster-detail" class="roster-detail"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HUD Cài đặt (Đồ họa & Phím tắt kỹ năng) -->
+  <div id="settings-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="settings-dialog">
+      <div class="settings-header">
+        <div>
+          <h3 id="settings-title">⚙ Cài đặt</h3>
+          <p class="muted">Tùy chỉnh chất lượng đồ họa và phím tắt kỹ năng</p>
+        </div>
+        <button id="btn-close-settings" type="button" class="btn small secondary" aria-label="Đóng">✕</button>
+      </div>
+
+      <div class="settings-body">
+        <section class="settings-section">
+          <div class="settings-section-title">Đồ họa</div>
+          <div class="quality-cards-grid" role="group" aria-label="Chọn cấu hình đồ họa">
+            <button type="button" class="quality-btn quality-card" data-quality="low">
+              <strong>Thấp</strong>
+              <small>Tắt bóng đổ, ưu tiên FPS cao</small>
+            </button>
+            <button type="button" class="quality-btn quality-card" data-quality="medium">
+              <strong>Trung bình</strong>
+              <small>Cân bằng hình ảnh &amp; mượt mà</small>
+            </button>
+            <button type="button" class="quality-btn quality-card active" data-quality="high">
+              <strong>Cao</strong>
+              <small>Bóng đổ sắc nét, đầy đủ hiệu ứng</small>
+            </button>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <div class="settings-section-head">
+            <div class="settings-section-title">Phím tắt kỹ năng</div>
+            <button id="btn-reset-keybinds" type="button" class="btn small secondary">Mặc định</button>
+          </div>
+          <div class="keybind-list">
+            <div class="keybind-row">
+              <div class="keybind-meta">
+                <strong>Chiêu Q</strong>
+                <small>Kỹ năng 1 (Ctrl + phím / 1 để nâng)</small>
+              </div>
+              <button type="button" class="keybind-btn" data-bind="skillQ">Q</button>
+            </div>
+            <div class="keybind-row">
+              <div class="keybind-meta">
+                <strong>Chiêu E</strong>
+                <small>Kỹ năng 2 (Ctrl + phím / 2 để nâng)</small>
+              </div>
+              <button type="button" class="keybind-btn" data-bind="skillE">E</button>
+            </div>
+            <div class="keybind-row">
+              <div class="keybind-meta">
+                <strong>Chiêu R</strong>
+                <small>Chiêu cuối (Ctrl + phím / 3 để nâng)</small>
+              </div>
+              <button type="button" class="keybind-btn ult" data-bind="skillR">R</button>
+            </div>
+            <div class="keybind-row">
+              <div class="keybind-meta">
+                <strong>Tốc biến</strong>
+                <small>Dịch chuyển ngắn về hướng chuột</small>
+              </div>
+              <button type="button" class="keybind-btn flash" data-bind="flash">SPC</button>
+            </div>
+          </div>
+          <p id="settings-bind-hint" class="settings-hint">Bấm vào ô phím rồi nhấn phím mới trên bàn phím. Nhấn <b>Esc</b> để hủy.</p>
+        </section>
+      </div>
+
+      <div class="settings-footer">
+        <span class="settings-saved-note">Tự động lưu trên trình duyệt này</span>
+        <button id="btn-settings-done" type="button" class="btn primary small">Xong</button>
       </div>
     </div>
   </div>
@@ -334,7 +643,9 @@
       </div>
       <div class="hud-divider"></div>
       <span id="hud-fps">0 FPS</span>
+      <button id="btn-open-settings-game" class="btn-icon" data-open-settings title="Cài đặt (Đồ họa &amp; Phím tắt)">⚙</button>
       <button id="btn-mute" class="btn-icon" title="Bật/Tắt âm thanh">🔊</button>
+      <button id="btn-surrender" class="btn-icon btn-surrender" title="Đầu hàng">🏳</button>
       <button id="btn-leave-match" class="btn-icon btn-leave" title="Thoát trận (Esc)">🚪</button>
     </div>
 
@@ -351,27 +662,27 @@
           <div class="skills-wrap">
             <div class="skill-slot locked" data-key="Q">
               <button class="skill-up hidden" id="up-Q" data-up="Q" title="Nâng chiêu Q (Ctrl+Q / 1)">+</button>
-              <span class="key-badge">Q</span>
+              <span class="key-badge" id="badge-Q">Q</span>
               <span class="skill-title" id="name-Q">Q</span>
               <span class="cd" id="cd-Q"></span>
               <div class="skill-pips" id="pips-Q"></div>
             </div>
             <div class="skill-slot locked" data-key="E">
               <button class="skill-up hidden" id="up-E" data-up="E" title="Nâng chiêu E (Ctrl+E / 2)">+</button>
-              <span class="key-badge">E</span>
+              <span class="key-badge" id="badge-E">E</span>
               <span class="skill-title" id="name-E">E</span>
               <span class="cd" id="cd-E"></span>
               <div class="skill-pips" id="pips-E"></div>
             </div>
             <div class="skill-slot ult locked" data-key="R">
               <button class="skill-up hidden" id="up-R" data-up="R" title="Nâng chiêu R (Ctrl+R / 3)">+</button>
-              <span class="key-badge ult">R</span>
+              <span class="key-badge ult" id="badge-R">R</span>
               <span class="skill-title" id="name-R">R</span>
               <span class="cd" id="cd-R"></span>
               <div class="skill-pips" id="pips-R"></div>
             </div>
             <div class="skill-slot flash" data-key="Space" title="Tốc biến (Space)">
-              <span class="key-badge flash">SPC</span>
+              <span class="key-badge flash" id="badge-Flash">SPC</span>
               <span class="skill-icon">⚡</span>
               <span class="cd" id="cd-Flash"></span>
             </div>
@@ -427,18 +738,421 @@
       </div>
     </div>
 
+    <!-- Xác nhận đầu hàng -->
+    <div id="surrender-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="surrender-title">
+      <div class="card surrender-card">
+        <h2 id="surrender-title">Đầu hàng trận đấu?</h2>
+        <p>Đội của bạn sẽ chịu thua. Sau khi xác nhận, mọi người sẽ thấy kết quả rồi quay về phòng hiện tại.</p>
+        <div class="leave-actions">
+          <button id="btn-surrender-cancel" class="btn secondary">Tiếp tục chơi</button>
+          <button id="btn-surrender-confirm" class="btn btn-danger">Xác nhận đầu hàng</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Victory / Defeat Overlay -->
     <div id="end-overlay" class="hidden">
       <div class="card end-card">
         <div class="end-badge">KẾT THÚC TRẬN ĐẤU</div>
         <h1 id="end-title">CHIẾN THẮNG!</h1>
         <p id="end-subtitle"></p>
+        <p id="end-account-note" class="end-account-note hidden"></p>
         <button id="btn-back-lobby" class="btn primary glow-btn hidden">Quay lại phòng</button>
         <button id="btn-end-leave" class="btn secondary">Rời phòng</button>
       </div>
     </div>
   </section>
 
+  <!-- Màn hình 7xbet — Tài Xỉu (Tiền ảo VNĐ) -->
+  <!-- Màn hình UB Tactical (FPS) — nội dung do js/tactical.js dựng -->
+  <section id="screen-fps" class="screen fps-screen"></section>
+
+  <section id="screen-taixiu" class="screen tx-screen">
+    <div class="tx-backdrop" aria-hidden="true"></div>
+
+    <!-- Thanh đỉnh sòng bạc: Avatar + Số dư VNĐ ảo + Quay lại -->
+    <header class="tx-topbar">
+      <div class="tx-top-left">
+        <div class="tx-user-pill">
+          <span class="tx-user-avatar" id="tx-player-avatar">K</span>
+          <span class="tx-user-name" id="tx-player-name">Kien</span>
+        </div>
+      </div>
+
+      <div class="tx-balance-box">
+        <span class="tx-currency-icon" aria-hidden="true">₫</span>
+        <span id="tx-balance" class="tx-balance-val">200,000 VNĐ</span>
+      </div>
+
+      <div class="tx-top-actions">
+        <button id="tx-btn-exit" type="button" class="tx-back-circle" title="Quay lại chọn chế độ" aria-label="Quay lại chọn chế độ">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 14L4 9l5-5"/>
+            <path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="tx-marquee-strip">
+      <span id="tx-marquee-text">Chào mừng đến sảnh 7xbet Tài Xỉu — Tiền ảo VNĐ giải trí 100%!</span>
+    </div>
+
+    <!-- Bàn Tài Xỉu khung vàng đồng bầu dục -->
+    <main class="tx-stage">
+      <div class="tx-table-wrap">
+        <!-- Tiêu đề nổi TÀI XỈU + 3 xúc xắc đỏ + chồng xu vàng -->
+        <div class="tx-crest">
+          <span class="tx-crest-dice" aria-hidden="true">
+            <svg viewBox="0 0 72 56" width="66" height="52" aria-hidden="true">
+              <defs>
+                <linearGradient id="crestDieR" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#ff6b6b"/>
+                  <stop offset="50%" stop-color="#dc2626"/>
+                  <stop offset="100%" stop-color="#7f1d1d"/>
+                </linearGradient>
+              </defs>
+              <g transform="translate(30,4) rotate(12)">
+                <rect width="26" height="26" rx="5" fill="url(#crestDieR)" stroke="#fca5a5" stroke-width="1.4"/>
+                <circle cx="8" cy="8" r="2.2" fill="#fff"/><circle cx="18" cy="8" r="2.2" fill="#fff"/>
+                <circle cx="8" cy="18" r="2.2" fill="#fff"/><circle cx="18" cy="18" r="2.2" fill="#fff"/>
+              </g>
+              <g transform="translate(4,6) rotate(-10)">
+                <rect width="30" height="30" rx="6" fill="url(#crestDieR)" stroke="#fecaca" stroke-width="1.5"/>
+                <circle cx="9" cy="8" r="2.5" fill="#fff"/><circle cx="21" cy="8" r="2.5" fill="#fff"/>
+                <circle cx="9" cy="15" r="2.5" fill="#fff"/><circle cx="21" cy="15" r="2.5" fill="#fff"/>
+                <circle cx="9" cy="22" r="2.5" fill="#fff"/><circle cx="21" cy="22" r="2.5" fill="#fff"/>
+              </g>
+              <g transform="translate(26,24) rotate(-8)">
+                <rect width="28" height="28" rx="5.5" fill="url(#crestDieR)" stroke="#fecaca" stroke-width="1.5"/>
+                <circle cx="8" cy="8" r="2.3" fill="#fff"/><circle cx="14" cy="14" r="2.3" fill="#fff"/><circle cx="20" cy="20" r="2.3" fill="#fff"/>
+              </g>
+            </svg>
+          </span>
+          <h1 class="tx-crest-title">TÀI XỈU</h1>
+          <span class="tx-crest-coins" aria-hidden="true">
+            <svg viewBox="0 0 64 56" width="58" height="50" aria-hidden="true">
+              <defs>
+                <linearGradient id="crestCoinG" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#fffbeb"/>
+                  <stop offset="45%" stop-color="#facc15"/>
+                  <stop offset="100%" stop-color="#b45309"/>
+                </linearGradient>
+              </defs>
+              <ellipse cx="22" cy="44" rx="14" ry="6.5" fill="#92400e" stroke="#fde68a" stroke-width="1.2"/>
+              <ellipse cx="22" cy="40" rx="14" ry="6.5" fill="url(#crestCoinG)" stroke="#fef9c3" stroke-width="1.2"/>
+              <ellipse cx="42" cy="43" rx="13" ry="6" fill="#92400e" stroke="#fde68a" stroke-width="1.2"/>
+              <ellipse cx="42" cy="39" rx="13" ry="6" fill="url(#crestCoinG)" stroke="#fef9c3" stroke-width="1.2"/>
+              <ellipse cx="24" cy="32" rx="14" ry="6.5" fill="url(#crestCoinG)" stroke="#fef9c3" stroke-width="1.2"/>
+              <ellipse cx="34" cy="24" rx="13.5" ry="6" fill="url(#crestCoinG)" stroke="#fef9c3" stroke-width="1.2"/>
+              <ellipse cx="26" cy="16" rx="13" ry="6" fill="url(#crestCoinG)" stroke="#fef9c3" stroke-width="1.2"/>
+              <ellipse cx="32" cy="9" rx="12" ry="5.5" fill="url(#crestCoinG)" stroke="#fff" stroke-width="1.2"/>
+            </svg>
+          </span>
+        </div>
+        <div class="tx-session-pill" id="tx-session-id">#934042</div>
+
+        <!-- Các nút tròn viền vàng trên vành bàn -->
+        <button id="tx-btn-soicau" type="button" class="tx-rim-btn rim-chart" title="Soi cầu 20 phiên" aria-label="Soi cầu">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 15l5-5 4 4 7-7"/>
+            <circle cx="4" cy="15" r="1.8" fill="currentColor"/>
+            <circle cx="9" cy="10" r="1.8" fill="currentColor"/>
+            <circle cx="13" cy="14" r="1.8" fill="currentColor"/>
+            <circle cx="20" cy="7" r="1.8" fill="currentColor"/>
+          </svg>
+        </button>
+        <button id="tx-btn-rules" type="button" class="tx-rim-btn rim-help" title="Luật chơi" aria-label="Luật chơi">?</button>
+        <button id="tx-btn-myhist" type="button" class="tx-rim-btn rim-info" title="Lịch sử cược của bạn" aria-label="Lịch sử cược">i</button>
+        <button id="tx-btn-stats" type="button" class="tx-rim-btn rim-trophy" title="Thống kê phiên" aria-label="Thống kê phiên">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true">
+            <path d="M7 4h10v3h3v3a4 4 0 0 1-4 4h-.5A5.5 5.5 0 0 1 13 16.9V19h3v2H8v-2h3v-2.1A5.5 5.5 0 0 1 8.5 14H8a4 4 0 0 1-4-4V7h3V4zm-1 5v1a2 2 0 0 0 2 2h.1A5.5 5.5 0 0 1 7 9H6zm12 0h-1a5.5 5.5 0 0 1-1.1 3H16a2 2 0 0 0 2-2V9z"/>
+          </svg>
+        </button>
+        <button id="tx-btn-chat" type="button" class="tx-rim-btn rim-chat" title="Thông tin bàn 7xbet" aria-label="Thông tin bàn">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true">
+            <path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H6a2 2 0 0 1-2-2V5zm4 4v2h2V9H8zm3 0v2h2V9h-2zm3 0v2h2V9h-2z"/>
+          </svg>
+        </button>
+        <button id="tx-btn-close-x" type="button" class="tx-rim-btn rim-close" title="Đóng sòng 7xbet" aria-label="Đóng">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18"/>
+          </svg>
+        </button>
+
+        <!-- Khung bàn chính oval vàng đồng -->
+        <div class="tx-chassis">
+          <!-- Hàng đếm người chơi + đồng hồ nhỏ trên đỉnh -->
+          <div class="tx-top-meta">
+            <div class="tx-side-count left">
+              <span id="tx-players-tai">0</span>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+            </div>
+            <div class="tx-phase-badge" id="tx-phase-timer">15</div>
+            <div class="tx-side-count right">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+              <span id="tx-players-xiu">0</span>
+            </div>
+          </div>
+
+          <!-- 3 vùng chính: Cửa TÀI | Đĩa Xúc Xắc | Cửa XỈU -->
+          <div class="tx-board-main">
+            <!-- Cửa TÀI -->
+            <div id="tx-wing-tai" class="tx-wing tai selected">
+              <div class="tx-wing-title tai">TÀI</div>
+              <div class="tx-pot-bar" id="tx-pot-tai">0</div>
+              <div class="tx-mybet-bar" id="tx-my-tai">0 VNĐ</div>
+              <button id="tx-pick-tai" type="button" class="tx-pick-btn">ĐẶT CƯỢC</button>
+            </div>
+
+            <!-- Đĩa trung tâm -->
+            <div class="tx-center-col">
+              <div id="tx-bowl" class="tx-bowl">
+                <div id="tx-countdown-big" class="tx-countdown-big">15</div>
+                <div id="tx-dice-wrap" class="tx-dice-wrap hidden"></div>
+                <div id="tx-lid" class="tx-lid hidden" title="Kéo nắp bát để nặn xúc xắc">
+                  <span class="tx-lid-knob"></span>
+                  <span class="tx-lid-label">KÉO NẶN</span>
+                </div>
+              </div>
+              <div id="tx-result-banner" class="tx-result-banner hidden">+0 VNĐ</div>
+              <div id="tx-sum-badge" class="tx-sum-badge hidden">15 • TÀI</div>
+            </div>
+
+            <!-- Cửa XỈU -->
+            <div id="tx-wing-xiu" class="tx-wing xiu">
+              <div class="tx-wing-title xiu">XỈU</div>
+              <div class="tx-pot-bar" id="tx-pot-xiu">0</div>
+              <div class="tx-mybet-bar" id="tx-my-xiu">0 VNĐ</div>
+              <button id="tx-pick-xiu" type="button" class="tx-pick-btn">ĐẶT CƯỢC</button>
+            </div>
+          </div>
+
+          <!-- Dải cầu lịch sử dưới đáy bàn -->
+          <div class="tx-bottom-rail">
+            <button id="tx-btn-hist-left" type="button" class="tx-rail-btn" title="Lịch sử cược" aria-label="Lịch sử cược">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="5" y="3" width="14" height="18" rx="2"/>
+                <path d="M9 8h6M9 12h6M9 16h4"/>
+              </svg>
+            </button>
+            <div id="tx-beads" class="tx-beads"></div>
+            <button id="tx-btn-nan" type="button" class="tx-rail-btn tx-nan-btn active" title="Bật/Tắt chế độ Nặn bát" aria-label="Nặn bát">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                <path d="M11 2a1.2 1.2 0 0 1 1.2 1.2V11h.8V4.2a1.2 1.2 0 1 1 2.4 0V11h.8V5.8a1.2 1.2 0 1 1 2.4 0V14c0 4.2-3 7.5-7 7.5-3.2 0-5.4-1.8-6.8-4.7l-1.9-3.9a1.3 1.3 0 0 1 2.2-1.3l1.7 2V6.2a1.2 1.2 0 1 1 2.4 0V11h.6V3.2A1.2 1.2 0 0 1 11 2z"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hàng chọn mệnh giá chip (VNĐ ảo) -->
+      <div class="tx-chips-row" role="group" aria-label="Chọn mệnh giá cược">
+        <button type="button" class="tx-chip-btn" data-amount="1000">1K</button>
+        <button type="button" class="tx-chip-btn" data-amount="10000">10K</button>
+        <button type="button" class="tx-chip-btn" data-amount="50000">50K</button>
+        <button type="button" class="tx-chip-btn" data-amount="100000">100K</button>
+        <button type="button" class="tx-chip-btn" data-amount="500000">500K</button>
+        <button type="button" class="tx-chip-btn" data-amount="5000000">5M</button>
+        <button type="button" class="tx-chip-btn" data-amount="10000000">10M</button>
+        <button type="button" class="tx-chip-btn" data-amount="50000000">50M</button>
+      </div>
+
+      <!-- Hàng 3 nút hành động + thanh dock đáy -->
+      <div class="tx-dock-wrap">
+        <div class="tx-bottom-dock" aria-label="Tiện ích nhanh 7xbet">
+          <button id="tx-dock-stats" type="button" class="tx-dock-item">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M7 4h10v3h3v3a4 4 0 0 1-4 4h-.5A5.5 5.5 0 0 1 13 16.9V19h3v2H8v-2h3v-2.1A5.5 5.5 0 0 1 8.5 14H8a4 4 0 0 1-4-4V7h3V4z"/></svg>
+            <span>Thống Kê</span>
+          </button>
+          <button id="tx-dock-rules" type="button" class="tx-dock-item">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
+            <span>Luật Chơi</span>
+          </button>
+          <div class="tx-dock-spacer" aria-hidden="true"></div>
+          <button id="tx-dock-soicau" type="button" class="tx-dock-item">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 16l5-5 4 4 7-7"/></svg>
+            <span>Soi Cầu</span>
+          </button>
+          <button id="tx-dock-hist" type="button" class="tx-dock-item">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <span>Lịch Sử</span>
+          </button>
+        </div>
+
+        <div class="tx-actions-row">
+          <button id="tx-btn-allin" type="button" class="tx-action-pill allin">ALL-IN</button>
+          <button id="tx-btn-confirm" type="button" class="tx-action-pill confirm">ĐẶT CƯỢC</button>
+          <button id="tx-btn-cancel" type="button" class="tx-action-pill cancel">HỦY</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bảng xếp hạng Top 10 tài khoản nhiều VNĐ nhất (cố định bên phải, không làm lệch bàn giữa) -->
+    <aside id="tx-leaderboard" class="tx-leaderboard" aria-label="Bảng xếp hạng Top 10 số dư VNĐ">
+      <div class="tx-lb-head">
+        <div class="tx-lb-title-wrap">
+          <span class="tx-lb-crown" aria-hidden="true">👑</span>
+          <div class="tx-lb-titles">
+            <strong>BẢNG XẾP HẠNG</strong>
+            <small>TOP 10 ĐẠI GIA VNĐ</small>
+          </div>
+        </div>
+        <button id="tx-lb-toggle" type="button" class="tx-lb-toggle" title="Thu gọn / Mở rộng BXH" aria-label="Thu gọn hoặc mở rộng bảng xếp hạng">❯</button>
+      </div>
+      <ol id="tx-lb-list" class="tx-lb-list">
+        <li class="tx-lb-empty">Đang tải bảng xếp hạng...</li>
+      </ol>
+    </aside>
+
+    <!-- Thông báo nổi -->
+    <div id="tx-toast" class="tx-toast" aria-live="polite"></div>
+
+    <!-- Hộp thoại Luật chơi / Soi cầu / Lịch sử -->
+    <div id="tx-info-modal" class="tx-modal hidden" role="dialog" aria-modal="true">
+      <div class="tx-modal-card">
+        <div class="tx-modal-head">
+          <h3 id="tx-modal-title">Thông tin</h3>
+          <button id="tx-modal-close" type="button" class="btn small secondary">✕</button>
+        </div>
+        <div id="tx-modal-body" class="tx-modal-body"></div>
+      </div>
+    </div>
+  </section>
+  <!-- Tài khoản: đăng nhập / đăng ký / đặt tên / hồ sơ -->
+  <div id="account-modal" class="account-modal hidden" role="dialog" aria-modal="true" aria-labelledby="account-title">
+    <div class="account-dialog">
+      <button type="button" id="account-close" class="account-close" aria-label="Đóng">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+          <path d="M6 6l12 12M18 6L6 18"/>
+        </svg>
+      </button>
+
+      <!-- Bước 1: Đăng nhập / Tạo tài khoản -->
+      <div id="account-auth-view">
+        <div class="account-brand">
+          <div class="account-brand-emblem">
+            <img src="/images/logo.jpg" alt="UB-2AM Logo" />
+          </div>
+          <span class="account-kicker">ARENA 3D • 1 LANE • 5V5</span>
+          <h2 id="account-title">Tài khoản UB-2AM</h2>
+          <p class="account-sub">Đăng nhập hoặc tạo tài khoản mới để vào sảnh và lưu thành tích sau mỗi trận.</p>
+        </div>
+
+        <div class="account-tabs" role="tablist">
+          <button type="button" class="account-tab active" data-tab="login">Đăng nhập</button>
+          <button type="button" class="account-tab" data-tab="register">Tạo tài khoản</button>
+        </div>
+
+        <form id="account-form" data-mode="login" autocomplete="on">
+          <label class="account-field">
+            <span class="account-field-label">Tên tài khoản</span>
+            <span class="account-input-wrap">
+              <svg class="account-input-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+              </svg>
+              <input id="account-username" type="text" maxlength="20" autocomplete="username" placeholder="vd: kien_2am" required />
+            </span>
+          </label>
+
+          <label class="account-field">
+            <span class="account-field-label">Mật khẩu</span>
+            <span class="account-input-wrap">
+              <svg class="account-input-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+              <input id="account-password" type="password" maxlength="128" autocomplete="current-password" placeholder="Nhập mật khẩu" required />
+            </span>
+          </label>
+
+          <label class="account-field register-only hidden">
+            <span class="account-field-label">Nhập lại mật khẩu</span>
+            <span class="account-input-wrap">
+              <svg class="account-input-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/>
+              </svg>
+              <input id="account-password2" type="password" maxlength="128" autocomplete="new-password" placeholder="Xác nhận mật khẩu" />
+            </span>
+          </label>
+
+          <p id="account-error" class="account-error" role="alert"></p>
+          <button type="submit" id="account-submit" class="btn primary glow-btn account-submit-btn">Đăng nhập</button>
+        </form>
+      </div>
+
+      <!-- Bước 2: Chọn tên trong game (sau khi tạo tài khoản) -->
+      <div id="account-name-view" class="hidden">
+        <div class="account-brand">
+          <div class="account-brand-emblem">
+            <img src="/images/logo.jpg" alt="UB-2AM Logo" />
+          </div>
+          <span class="account-kicker">THIẾT LẬP HỒ SƠ</span>
+          <h2>Chọn tên trong game</h2>
+          <p class="account-sub">Tài khoản <b id="account-name-hello"></b> đã sẵn sàng. Đặt tên hiển thị trong phòng chờ và trong trận (có thể đổi lại sau).</p>
+        </div>
+        <form id="account-name-form">
+          <label class="account-field">
+            <span class="account-field-label">Tên hiển thị (2–16 ký tự)</span>
+            <span class="account-input-wrap">
+              <svg class="account-input-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+              </svg>
+              <input id="account-name-input" type="text" maxlength="16" placeholder="vd: Kien" required />
+            </span>
+          </label>
+          <p id="account-name-error" class="account-error" role="alert"></p>
+          <button type="submit" id="account-name-submit" class="btn primary glow-btn account-submit-btn">Vào sảnh</button>
+        </form>
+      </div>
+
+      <!-- Hồ sơ & Thành tích -->
+      <div id="account-profile-view" class="hidden">
+        <div class="account-profile-banner">
+          <div class="account-head">
+            <div class="account-brand-emblem small">
+              <img src="/images/logo.jpg" alt="UB-2AM" />
+            </div>
+            <div class="account-head-meta">
+              <h2 id="account-hello">Người chơi</h2>
+              <span id="account-username-label" class="account-handle-pill"></span>
+            </div>
+          </div>
+          <button type="button" id="account-logout" class="btn btn-danger account-logout-btn">Đăng xuất</button>
+        </div>
+
+        <div id="account-stats" class="account-stats"></div>
+
+        <div class="account-cols">
+          <div class="account-panel">
+            <h3>Tướng hay chơi</h3>
+            <ul id="account-heroes" class="account-list"></ul>
+          </div>
+          <div class="account-panel">
+            <h3>Trận gần đây</h3>
+            <ul id="account-history" class="account-list"></ul>
+          </div>
+        </div>
+
+        <details class="account-settings">
+          <summary>Cài đặt tài khoản (Đổi tên / Mật khẩu)</summary>
+          <div class="account-settings-body">
+            <div class="account-row">
+              <input id="account-display-input" type="text" maxlength="16" placeholder="Tên trong game" />
+              <button type="button" id="account-save-name" class="btn secondary">Lưu tên</button>
+            </div>
+            <div class="account-row">
+              <input id="account-old-pass" type="password" placeholder="Mật khẩu cũ" autocomplete="current-password" />
+              <input id="account-new-pass" type="password" placeholder="Mật khẩu mới" autocomplete="new-password" />
+              <button type="button" id="account-change-pass" class="btn secondary">Đổi mật khẩu</button>
+            </div>
+          </div>
+        </details>
+        <p id="account-profile-msg" class="account-msg"></p>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/fit.js"></script>
   <script type="module" src="/js/main.js"></script>
 </body>
 </html>

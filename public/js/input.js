@@ -9,21 +9,42 @@ export class InputHandler {
     this.showScoreboard = false;
     this.onZoom = null;
     this.onUpgradeSkill = null;
+    this.paused = false;
+    this.keybinds = {
+      skillQ: 'KeyQ',
+      skillE: 'KeyE',
+      skillR: 'KeyR',
+      flash: 'Space',
+    };
 
     window.addEventListener('keydown', (e) => {
+      if (this.paused) return;
       if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
       const k = e.key.toLowerCase();
-      if ((e.ctrlKey && (k === 'q' || k === 'e' || k === 'r')) || k === '1' || k === '2' || k === '3') {
+      const c = e.code;
+      if (
+        (e.ctrlKey && (c === this.keybinds.skillQ || c === this.keybinds.skillE || c === this.keybinds.skillR)) ||
+        k === '1' || k === '2' || k === '3'
+      ) {
         e.preventDefault();
-        const mapKey = (k === 'q' || k === '1') ? 'Q' : ((k === 'e' || k === '2') ? 'E' : 'R');
+        const mapKey = (c === this.keybinds.skillQ || k === '1') ? 'Q' : ((c === this.keybinds.skillE || k === '2') ? 'E' : 'R');
         if (this.onUpgradeSkill) this.onUpgradeSkill(mapKey);
         return;
       }
       this.keys[k] = true;
-      if (k === 'q') this.pendingActions.skillQ = true;
-      if (k === 'e') this.pendingActions.skillE = true;
-      if (k === 'r') this.pendingActions.skillR = true;
-      if (e.code === 'Space') {
+      if (c === this.keybinds.skillQ) {
+        e.preventDefault();
+        this.pendingActions.skillQ = true;
+      }
+      if (c === this.keybinds.skillE) {
+        e.preventDefault();
+        this.pendingActions.skillE = true;
+      }
+      if (c === this.keybinds.skillR) {
+        e.preventDefault();
+        this.pendingActions.skillR = true;
+      }
+      if (c === this.keybinds.flash) {
         e.preventDefault();
         this.pendingActions.flash = true;
       }
@@ -57,6 +78,25 @@ export class InputHandler {
       e.preventDefault();
       if (this.onZoom) this.onZoom(e.deltaY > 0 ? 0.08 : -0.08);
     }, { passive: false });
+  }
+
+  setKeybinds(binds) {
+    if (!binds) return;
+    this.keybinds = {
+      skillQ: binds.skillQ || 'KeyQ',
+      skillE: binds.skillE || 'KeyE',
+      skillR: binds.skillR || 'KeyR',
+      flash: binds.flash || 'Space',
+    };
+  }
+
+  setPaused(paused) {
+    this.paused = Boolean(paused);
+    if (this.paused) {
+      this.keys = {};
+      this.mouseDown = false;
+      this.showScoreboard = false;
+    }
   }
 
   buildInputPacket(renderer, heroX, heroY) {

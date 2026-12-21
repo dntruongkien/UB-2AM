@@ -52,6 +52,38 @@ class TestGameEngine(unittest.TestCase):
         ]
         return GameEngine(players)
 
+    def test_minion_exp_last_hit_full_nearby_share(self):
+        players = [
+            {"id": "b1", "name": "B1", "team": "blue", "hero_id": "kien"},
+            {"id": "b2", "name": "B2", "team": "blue", "hero_id": "minh"},
+            {"id": "r1", "name": "R1", "team": "red", "hero_id": "bach"},
+        ]
+        engine = GameEngine(players)
+        b1, b2 = engine.heroes["b1"], engine.heroes["b2"]
+        m = {"id": "m_x", "team": "red", "kind": "melee", "x": b1["x"] + 50, "y": b1["y"], "hp": 10.0}
+        b2["x"], b2["y"] = m["x"] + 100, m["y"]
+        engine._hit_minion(m, 20, "b1")
+        engine._on_minion_death(m)
+        self.assertEqual(b1["exp"], 42)
+        self.assertEqual(b2["exp"], round(42 * 0.4))
+        self.assertEqual(engine.heroes["r1"]["exp"], 0)
+
+        # Lính chết bởi lính/trụ: tướng đứng gần chỉ nhận phần chia sẻ
+        b1["exp"] = 0
+        m2 = dict(m, id="m_y", hp=10.0)
+        engine._hit_minion(m2, 20, None)
+        engine._on_minion_death(m2)
+        self.assertEqual(b1["exp"], round(42 * 0.4))
+
+    def test_passive_exp_over_time(self):
+        engine = self._make_engine()
+        cfg = engine.config["passiveExp"]
+        steps = int(round(cfg["interval"] * 3 * engine.tick_rate)) + 1
+        for _ in range(steps):
+            engine.step(1.0 / engine.tick_rate)
+        self.assertGreaterEqual(engine.heroes["p1"]["exp"], cfg["amount"] * 3)
+        self.assertGreaterEqual(engine.heroes["p2"]["exp"], cfg["amount"] * 3)
+
     def test_tick_rate_at_least_60hz(self):
         engine = self._make_engine()
         self.assertGreaterEqual(engine.tick_rate, 60)
@@ -205,10 +237,29 @@ class TestGameEngine(unittest.TestCase):
         ])
         t1, e1 = engine.heroes["t1"], engine.heroes["e1"]
         t1["level"] = 4
-        t1["skillPoints"] = 2
-        self.assertFalse(engine.upgrade_skill("t1", "Q"))
+        t1["skillPoints"] = 3
+        self.assertTrue(engine.upgrade_skill("t1", "Q"))
         self.assertTrue(engine.upgrade_skill("t1", "E"))
         self.assertTrue(engine.upgrade_skill("t1", "R"))
+
+        # 0. Chiêu Q: đẩy ngực 1.5s -> nhận giáp ảo + hóa to 4s + tỏa vòng tròn gây dame nhỏ & làm chậm
+        t1["x"], t1["y"] = 1700.0, 1400.0
+        e1["x"], e1["y"] = 1790.0, 1400.0
+        e1_hp_before = e1["hp"]
+        engine.set_input("t1", {"skillQ": True, "aimAngle": 0.0})
+        engine.step(1.0 / 60.0)
+        self.assertGreater(t1["benchChargeUntil"], engine.time)
+        engine.set_input("t1", {"aimAngle": 0.0})
+        for _ in range(95):
+            engine.step(1.0 / 60.0)
+        self.assertGreater(t1["benchBuffUntil"], engine.time)
+        self.assertGreater(t1["shield"], 0.0)
+        self.assertLess(e1["hp"], e1_hp_before)
+        self.assertGreater(e1["slowUntil"], engine.time)
+        t1["benchBuffUntil"] = 0.0
+        t1["shield"] = 0.0
+        t1["shieldUntil"] = 0.0
+        e1["slowUntil"] = 0.0
 
         # 1. Chiêu E: lái SH 2022 tăng tốc trong 3s, va vào địch -> xoay đáp đất, choáng 0.3s
         t1["x"], t1["y"] = 1700.0, 1400.0

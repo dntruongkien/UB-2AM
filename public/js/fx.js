@@ -8,12 +8,15 @@ import { flashHero } from './heroPolish.js';
 
 const FX_COLORS = {
   kien: 0xa855f7,
-  bach: 0xa3e635,
+  bach: 0x7dd3fc,
   the_anh: 0xfb923c,
   dung: 0xfacc15,
   minh: 0x38bdf8,
   minh_anh: 0xf472b6,
   dat_trinh: 0xef4444,
+  dang: 0xf472b6,
+  vanh: 0xfb923c,
+  kai: 0xf59e0b,
 };
 const TEAM_COLORS = { blue: 0x60a5fa, red: 0xf87171 };
 
@@ -28,6 +31,10 @@ const PROJ_THEME = {
   giant_syringe: { color: 0x4ade80, color2: 0x7dd3fc, kind: 'drop' },
   shuttlecock: { color: 0xffffff, color2: 0x7dd3fc, kind: 'feather' },  // Minh Anh: cầu lông (trắng - xanh Argentina)
   billiard_ball: { color: 0xffffff, color2: 0x3b82f6, kind: 'chalk' },  // Đạt Trịnh: bi-a + phấn xanh
+  boxing_glove: { color: 0xec4899, color2: 0xfce7f3, kind: 'spark' },   // Đăng: găng boxing hồng
+  boxing_glove_v2: { color: 0xf472b6, color2: 0xfce7f3, kind: 'spark' }, // Đăng v2: đấm găng boxing hồng
+  cat_claw_slash: { color: 0xfb923c, color2: 0xfffbeb, kind: 'spark' }, // Vanh: vết xước mèo cào
+  casino_chip: { color: 0xf59e0b, color2: 0xdc2626, kind: 'spark' },    // Kai: xu bet casino
   handcuffs: { color: 0xe2e8f0, color2: 0x93c5fd, kind: 'spark' },      // Dũng R: còng tay
   eight_ball: { color: 0x4c1d95, color2: 0x1e1b4b, kind: 'spark' },
   void_eye: { color: 0x7e22ce, color2: 0x1e1b4b, kind: 'spark' },      // Bách Q: mắt hư không
@@ -906,6 +913,10 @@ export class HeroFX {
         this.ring(e.x, e.y, col, 4, r * 1.6, 0.3);
         this.burst(e.x, CHEST_Y, e.y, col, 12, 140, 6, 0.4, { color2: 0xffffff, up: 0.5, grav: 0 });
         break;
+      case 'freeze':
+        this.ring(e.x, e.y, 0x7dd3fc, r * 0.75, r * 1.35, 0.28, CHEST_Y * 0.35);
+        this.burst(e.x, CHEST_Y * 0.35, e.y, 0xbae6fd, 10, 95, 5, 0.24, { color2: 0xffffff, up: 0.25, grav: 0 });
+        break;
       case 'heal_pulse':
         this.ring(e.x, e.y, HEAL, r * 0.4, r * 1.3, 0.5);
         this.rise(e.x, e.y, r * 0.8, col, 12, 110, 6, 0.8);
@@ -1015,8 +1026,10 @@ export class HeroFX {
         this.burst(e.x, 10, e.y, 0x4c1d95, 6, r * 2, 4, 0.3, { up: 0.3, grav: 200 });
         break;
       case 'indra_warn':
-      case 'healing_aura':
         this.ring(e.x, e.y, col, r * 0.1, r, 0.5);
+        break;
+      case 'healing_aura':
+        // The persistent zone is drawn by the renderer; skip the extra bright expanding ring.
         break;
       case 'minh_landing':
         this.ring(e.x, e.y, col, r * 0.2, r * 1.1, 0.5);

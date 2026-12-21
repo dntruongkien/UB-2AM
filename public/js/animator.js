@@ -1,6 +1,42 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+// Găng tay boxing hồng bóng 3D cho Đăng v2 (dùng cho cả 2 tay và đòn đấm bay về phía trước)
+export function createPrincessBoxingGlove(scale = 1) {
+  const g = new THREE.Group();
+  const leatherMat = new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.24, metalness: 0.14 });
+  const highlightMat = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.18, metalness: 0.1 });
+  const cuffMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
+  const strapMat = new THREE.MeshStandardMaterial({ color: 0xdb2777, roughness: 0.35 });
+
+  const mainPad = new THREE.Mesh(new THREE.SphereGeometry(5.6, 14, 12), leatherMat);
+  mainPad.scale.set(1.22, 0.96, 1.02);
+  mainPad.position.set(2.4, 0, 0);
+  mainPad.castShadow = true;
+
+  const knuckle = new THREE.Mesh(new THREE.SphereGeometry(4.2, 12, 10), highlightMat);
+  knuckle.scale.set(0.75, 0.85, 1.04);
+  knuckle.position.set(6.2, 0.4, 0);
+
+  const thumb = new THREE.Mesh(new THREE.SphereGeometry(2.7, 10, 8), leatherMat);
+  thumb.scale.set(1.15, 0.88, 0.85);
+  thumb.position.set(1.8, -1.2, -4.6);
+  thumb.rotation.y = 0.45;
+
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.8, 4.4, 12), cuffMat);
+  cuff.rotation.z = Math.PI / 2;
+  cuff.position.set(-4.2, 0, 0);
+  cuff.castShadow = true;
+
+  const strap = new THREE.Mesh(new THREE.CylinderGeometry(3.85, 3.85, 1.3, 12), strapMat);
+  strap.rotation.z = Math.PI / 2;
+  strap.position.set(-4.3, 0, 0);
+
+  g.add(mainPad, knuckle, thumb, cuff, strap);
+  g.scale.setScalar(scale);
+  return g;
+}
+
 let schoolLogoTexture = null;
 let basketballTexture = null;
 let hustLogoTexture = null;
@@ -305,6 +341,37 @@ export function createShuttlecock() {
   shuttlecock.add(skirt, cork, band);
   shuttlecock.traverse((part) => { if (part.isMesh) part.castShadow = true; });
   return shuttlecock;
+}
+
+export function createBoxingGlove(scale = 1) {
+  const glove = new THREE.Group();
+  const pink = new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.38, metalness: 0.04 });
+  const darkPink = new THREE.MeshStandardMaterial({ color: 0xbe185d, roughness: 0.5 });
+  const palePink = new THREE.MeshStandardMaterial({ color: 0xfce7f3, roughness: 0.48 });
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(3.55, 3.8, 6.2, 14), darkPink);
+  cuff.rotation.z = -Math.PI / 2;
+  cuff.position.x = 0.2;
+  const wristBand = new THREE.Mesh(new THREE.CylinderGeometry(3.9, 3.9, 1.8, 14), palePink);
+  wristBand.rotation.z = -Math.PI / 2;
+  wristBand.position.x = -2.0;
+  const mitt = new THREE.Mesh(new THREE.SphereGeometry(6.4, 14, 12), pink);
+  mitt.position.set(6.7, 0.2, 0);
+  mitt.scale.set(1.12, 0.92, 1.03);
+  const thumb = new THREE.Mesh(new THREE.SphereGeometry(3.0, 10, 8), pink);
+  thumb.position.set(4.8, -3.4, 4.0);
+  thumb.scale.set(1.2, 0.9, 0.82);
+  // Three soft knuckle pads make the projectile read clearly as a boxing glove.
+  const knuckles = [];
+  for (const z of [-2.7, 0, 2.7]) {
+    const pad = new THREE.Mesh(new THREE.SphereGeometry(2.7, 9, 8), palePink);
+    pad.position.set(11.0, 1.0, z);
+    pad.scale.set(0.2, 0.55, 0.48);
+    knuckles.push(pad);
+  }
+  glove.add(cuff, wristBand, mitt, thumb, ...knuckles);
+  glove.traverse((part) => { if (part.isMesh) part.castShadow = true; });
+  glove.scale.setScalar(scale);
+  return glove;
 }
 
 export function createHeroMesh(hero, heroCfg, isSelf) {
@@ -696,6 +763,394 @@ export function createHeroMesh(hero, heroCfg, isSelf) {
       epL, epR, epStarL, epStarR, tabL, tabR,
       leftSleeve, leftArm, leftHand,
     );
+  }
+
+  if (rig.outfit === 'pink_princess_dress_v2') {
+    // Đăng (1m83, 75kg): váy công chúa ngắn màu hồng xòe 2 tầng, cổ ren trắng, nơ eo hồng đậm, hở chân dài
+    bodyGroup.scale.set(1.0, 1.12, 1.0);
+    const dressPink = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.48 });
+    const dressDeep = new THREE.MeshStandardMaterial({ color: 0xdb2777, roughness: 0.42 });
+    const laceWhite = new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.62 });
+    const puffPink = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.46 });
+    const skinLeg = new THREE.MeshStandardMaterial({ color: rig.skinColor || '#c8967c', roughness: 0.56 });
+
+    // Thân áo trên ôm gọn từ eo (y ~ 21) lên cổ (y ~ 38) để không lộ thân dưới chân váy ngắn
+    torso.material = dressPink;
+    torso.scale.set(0.86, 0.74, 0.88);
+    torso.position.y = 29.5;
+
+    // Cổ áo ren trắng + yếm ngực hồng phấn
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(6.6, 1.1, 8, 18), laceWhite);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(0.6, 36.2, 0);
+
+    const bodiceTrim = new THREE.Mesh(new THREE.CylinderGeometry(7.0, 7.6, 9.2, 14), puffPink);
+    bodiceTrim.position.set(0.5, 30.6, 0);
+    bodiceTrim.scale.set(0.96, 1.0, 0.92);
+
+    // Dải ruy-băng thắt eo hồng đậm + nơ sau lưng
+    const waistBelt = new THREE.Mesh(new THREE.CylinderGeometry(8.3, 8.6, 2.5, 16), dressDeep);
+    waistBelt.position.set(0, 22.8, 0);
+    const bowKnot = new THREE.Mesh(new THREE.SphereGeometry(2.0, 10, 8), dressDeep);
+    bowKnot.position.set(-8.6, 22.8, 0);
+    const bowL = new THREE.Mesh(new THREE.ConeGeometry(3.0, 5.2, 8), dressDeep);
+    bowL.rotation.set(0, 0, Math.PI / 2);
+    bowL.rotation.y = 0.45;
+    bowL.position.set(-9.9, 23.0, -3.0);
+    const bowR = bowL.clone();
+    bowR.rotation.y = -0.45;
+    bowR.position.z = 3.0;
+
+    // Chân váy công chúa ngắn xòe nhẹ (chỉ phủ ngang đùi trên: y = 22.5 -> 14.3, hở toàn bộ phần chân bên dưới)
+    const skirtOuter = new THREE.Mesh(new THREE.CylinderGeometry(8.4, 14.2, 8.2, 22), dressPink);
+    skirtOuter.position.set(0, 18.4, 0);
+    skirtOuter.castShadow = true;
+    skirtOuter.receiveShadow = true;
+
+    const skirtPeplum = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 11.8, 4.4, 20), puffPink);
+    skirtPeplum.position.set(0, 20.4, 0);
+    skirtPeplum.castShadow = true;
+
+    const skirtHem = new THREE.Mesh(new THREE.TorusGeometry(14.0, 0.85, 8, 26), laceWhite);
+    skirtHem.rotation.x = Math.PI / 2;
+    skirtHem.position.set(0, 14.3, 0);
+
+    // Quần bảo hộ ren trắng gọn bên trong váy ngắn
+    const innerShorts = new THREE.Mesh(new THREE.CylinderGeometry(7.8, 8.2, 3.0, 14), laceWhite);
+    innerShorts.position.set(0, 16.8, 0);
+
+    // Hai chân trần thon dài gắn trực tiếp vào khớp hông leftLeg/rightLeg (đung đưa tự nhiên khi chạy & đấm)
+    const buildBarePrincessLeg = (legMesh, zPos) => {
+      legMesh.geometry = new THREE.BoxGeometry(0.01, 0.01, 0.01);
+      legMesh.position.set(0, 17.5, zPos);
+      legMesh.scale.set(1, 1, 1);
+
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 2.9, 7.6, 12), skinLeg);
+      thigh.position.set(0, -3.8, 0);
+      thigh.castShadow = true;
+
+      const knee = new THREE.Mesh(new THREE.SphereGeometry(2.85, 10, 8), skinLeg);
+      knee.position.set(0, -7.8, 0);
+
+      const calf = new THREE.Mesh(new THREE.CylinderGeometry(2.85, 2.15, 7.4, 12), skinLeg);
+      calf.position.set(0, -11.6, 0);
+      calf.castShadow = true;
+
+      const sock = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.2, 2.4, 12), laceWhite);
+      sock.position.set(0, -14.8, 0);
+      const sockFrill = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.32, 6, 14), laceWhite);
+      sockFrill.rotation.x = Math.PI / 2;
+      sockFrill.position.set(0, -13.6, 0);
+
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(7.2, 2.4, 4.4), dressDeep);
+      shoe.position.set(1.2, -16.4, 0);
+      shoe.castShadow = true;
+      const shoeStrap = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.6, 4.6), dressPink);
+      shoeStrap.position.set(0.6, -15.2, 0);
+
+      legMesh.add(thigh, knee, calf, sock, sockFrill, shoe, shoeStrap);
+    };
+    buildBarePrincessLeg(leftLeg, -4.6);
+    buildBarePrincessLeg(rightLeg, 4.6);
+
+    bodyGroup.add(collar, bodiceTrim, waistBelt, bowKnot, bowL, bowR, skirtOuter, skirtPeplum, skirtHem, innerShorts);
+  }
+
+  let vanhCat = null;
+  let vanhLeftArm = null;
+  let vanhClawGlint = null;
+  if (rig.outfit === 'vanh_tank_shorts_cat') {
+    // Vanh (1m68, 58kg): dáng gọn gàng, áo ba lỗ trắng, quần đùi thể thao, chân trần + sneaker và dắt 1 con mèo bên cạnh
+    bodyGroup.scale.set(0.92, 0.94, 0.92);
+    const tankWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.52 });
+    const tankTrim = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 });
+    const shortsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.68 });
+    const shortsStripe = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
+    const skinMatVanh = new THREE.MeshStandardMaterial({ color: rig.skinColor || '#d8a989', roughness: 0.56 });
+    const sneakerWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+    const sneakerAccent = new THREE.MeshStandardMaterial({ color: 0xfb923c, roughness: 0.45 });
+
+    // Thân áo ba lỗ trắng ôm gọn
+    torso.material = tankWhite;
+    torso.scale.set(0.84, 0.88, 0.84);
+    torso.position.y = 28.4;
+
+    // Cổ khoét chữ U lộ da ngực + 2 dây áo ba lỗ trắng vắt qua vai trần
+    const chestSkin = new THREE.Mesh(new THREE.BoxGeometry(2.2, 5.4, 7.6), skinMatVanh);
+    chestSkin.position.set(5.4, 34.8, 0);
+    const neckTrim = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.55, 6, 16, Math.PI), tankTrim);
+    neckTrim.rotation.set(0, Math.PI / 2, Math.PI);
+    neckTrim.position.set(6.0, 35.8, 0);
+
+    const strapL = new THREE.Mesh(new THREE.BoxGeometry(10.8, 1.4, 2.6), tankWhite);
+    strapL.position.set(0.0, 38.0, -5.2);
+    const strapR = strapL.clone();
+    strapR.position.z = 5.2;
+
+    const shoulderSkinL = new THREE.Mesh(new THREE.SphereGeometry(3.2, 10, 8), skinMatVanh);
+    shoulderSkinL.position.set(0, 35.4, -9.2);
+    const shoulderSkinR = shoulderSkinL.clone();
+    shoulderSkinR.position.z = 9.2;
+
+    // Quần đùi thể thao tối màu có viền sọc trắng
+    const shortsHip = new THREE.Mesh(new THREE.BoxGeometry(11.6, 6.2, 14.4), shortsMat);
+    shortsHip.position.set(0, 19.2, 0);
+    shortsHip.castShadow = true;
+    const waistCord = new THREE.Mesh(new THREE.BoxGeometry(11.9, 1.2, 14.7), tankTrim);
+    waistCord.position.set(0, 22.1, 0);
+
+    // Hai chân mặc quần đùi (ống ngắn ngang đùi trên) + cẳng chân trần + tất trắng + giày sneaker
+    const buildVanhShortLeg = (legMesh, zPos) => {
+      legMesh.geometry = new THREE.BoxGeometry(0.01, 0.01, 0.01);
+      legMesh.position.set(0, 17.5, zPos);
+      legMesh.scale.set(1, 1, 1);
+
+      const shortTube = new THREE.Mesh(new THREE.CylinderGeometry(3.9, 4.1, 5.6, 12), shortsMat);
+      shortTube.position.set(0, -2.2, 0);
+      shortTube.castShadow = true;
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.1, 5.4, 0.6), shortsStripe);
+      stripe.position.set(0, -2.2, zPos < 0 ? -4.0 : 4.0);
+
+      const knee = new THREE.Mesh(new THREE.SphereGeometry(2.7, 10, 8), skinMatVanh);
+      knee.position.set(0, -6.2, 0);
+      const calf = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.1, 7.6, 12), skinMatVanh);
+      calf.position.set(0, -10.2, 0);
+      calf.castShadow = true;
+
+      const sock = new THREE.Mesh(new THREE.CylinderGeometry(2.25, 2.2, 2.6, 12), sneakerWhite);
+      sock.position.set(0, -14.2, 0);
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(7.6, 2.8, 4.6), sneakerWhite);
+      shoe.position.set(1.2, -16.1, 0);
+      shoe.castShadow = true;
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.9, 4.8), sneakerAccent);
+      sole.position.set(1.2, -17.2, 0);
+
+      legMesh.add(shortTube, stripe, knee, calf, sock, shoe, sole);
+    };
+    buildVanhShortLeg(leftLeg, -4.4);
+    buildVanhShortLeg(rightLeg, 4.4);
+
+    // Chú mèo 3D đi kèm bên cạnh Vanh (lông cam-trắng, tai nhọn, vòng cổ đỏ có chuông vàng, đuôi cong & 4 chân cử động)
+    const catGroup = new THREE.Group();
+    catGroup.position.set(2.5, 0, -21.5);
+    const catFur = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.7 });
+    const catDark = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.72 });
+    const catCream = new THREE.MeshStandardMaterial({ color: 0xfff7ed, roughness: 0.72 });
+    const catPink = new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.55 });
+    const catEyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+    const catGlintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const collarMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 });
+    const bellMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.7, roughness: 0.25 });
+
+    const catBody = new THREE.Mesh(new THREE.CapsuleGeometry(3.6, 6.4, 6, 10), catFur);
+    catBody.rotation.z = Math.PI / 2;
+    catBody.position.set(0, 6.8, 0);
+    catBody.castShadow = true;
+
+    const catChest = new THREE.Mesh(new THREE.SphereGeometry(3.2, 10, 8), catCream);
+    catChest.position.set(3.4, 6.2, 0);
+    const catStripe1 = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.2, 6.8), catDark);
+    catStripe1.position.set(-1.2, 9.2, 0);
+    const catStripe2 = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.2, 6.8), catDark);
+    catStripe2.position.set(1.2, 9.2, 0);
+
+    const catHead = new THREE.Group();
+    catHead.position.set(6.0, 10.6, 0);
+    const headBall = new THREE.Mesh(new THREE.SphereGeometry(3.6, 12, 10), catFur);
+    headBall.scale.set(1.02, 0.94, 1.06);
+    headBall.castShadow = true;
+    const muzzle = new THREE.Mesh(new THREE.SphereGeometry(1.7, 8, 8), catCream);
+    muzzle.position.set(2.8, -0.7, 0);
+    muzzle.scale.set(0.85, 0.75, 1.15);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.5, 6, 6), catPink);
+    nose.position.set(3.8, -0.35, 0);
+
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(1.45, 3.0, 4), catFur);
+      ear.position.set(0.2, 3.3, side * 2.1);
+      ear.rotation.x = side * 0.28;
+      ear.rotation.z = -0.15;
+      const earInner = new THREE.Mesh(new THREE.ConeGeometry(0.8, 1.9, 4), catPink);
+      earInner.position.set(0.65, 3.2, side * 2.1);
+      earInner.rotation.x = side * 0.28;
+      earInner.rotation.z = -0.15;
+
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.62, 8, 6), catEyeMat);
+      eye.position.set(3.05, 0.55, side * 1.45);
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 6), catGlintMat);
+      glint.position.set(3.55, 0.78, side * 1.35);
+
+      const whisker1 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 2.6), catCream);
+      whisker1.position.set(3.1, -0.65, side * 2.4);
+      whisker1.rotation.y = side * 0.22;
+      const whisker2 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 2.4), catCream);
+      whisker2.position.set(3.0, -1.05, side * 2.3);
+      whisker2.rotation.y = side * 0.35;
+
+      catHead.add(ear, earInner, eye, glint, whisker1, whisker2);
+    }
+    catHead.add(headBall, muzzle, nose);
+
+    const catCollar = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.45, 6, 14), collarMat);
+    catCollar.rotation.y = Math.PI / 2;
+    catCollar.position.set(4.5, 8.6, 0);
+    const catBell = new THREE.Mesh(new THREE.SphereGeometry(0.75, 8, 6), bellMat);
+    catBell.position.set(6.2, 7.1, 0);
+
+    const makeCatLeg = (x, z) => {
+      const leg = new THREE.Group();
+      leg.position.set(x, 4.8, z);
+      const limb = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 0.9, 4.4, 8), catFur);
+      limb.position.y = -2.2;
+      limb.castShadow = true;
+      const paw = new THREE.Mesh(new THREE.SphereGeometry(1.05, 8, 6), catCream);
+      paw.position.set(0.35, -4.3, 0);
+      paw.scale.set(1.2, 0.7, 1.0);
+      leg.add(limb, paw);
+      return leg;
+    };
+    const catLegFL = makeCatLeg(3.2, -1.9);
+    const catLegFR = makeCatLeg(3.2, 1.9);
+    const catLegBL = makeCatLeg(-3.2, -1.9);
+    const catLegBR = makeCatLeg(-3.2, 1.9);
+
+    const catTail = new THREE.Group();
+    catTail.position.set(-5.2, 8.2, 0);
+    const tailSeg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.9, 5.8, 8), catFur);
+    tailSeg1.position.set(-1.6, 2.4, 0);
+    tailSeg1.rotation.z = 0.55;
+    const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.95, 8, 6), catCream);
+    tailTip.position.set(-3.1, 5.1, 0);
+    catTail.add(tailSeg1, tailTip);
+
+    // Dây dắt mèo nối từ vòng cổ lên tay trái của Vanh
+    const leashMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.55 });
+    const catLeash = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 17.5, 6), leashMat);
+    catLeash.position.set(3.2, 16.0, 5.4);
+    catLeash.rotation.set(0.62, 0, 0.16);
+
+    catGroup.add(catBody, catChest, catStripe1, catStripe2, catHead, catCollar, catBell, catLegFL, catLegFR, catLegBL, catLegBR, catTail, catLeash);
+    bodyGroup.add(chestSkin, neckTrim, strapL, strapR, shoulderSkinL, shoulderSkinR, shortsHip, waistCord, catGroup);
+    vanhCat = { group: catGroup, head: catHead, tail: catTail, legs: [catLegFL, catLegFR, catLegBL, catLegBR] };
+  }
+
+  let kaiLeftArm = null;
+  if (rig.outfit === 'kai_black_suit') {
+    // Kai (1m70, 65kg): bộ vest đen 2 cúc ôm dáng, sơ mi trắng cổ chữ V rõ nét, cà vạt xanh đen chấm bi nhỏ, khăn túi ngực trắng
+    bodyGroup.scale.set(0.96, 0.96, 0.96);
+    const suitBlack = new THREE.MeshStandardMaterial({ color: 0x0f131a, roughness: 0.58, metalness: 0.05 });
+    const suitLapel = new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.40, metalness: 0.12 });
+    const shirtWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.02 });
+    const tieNavy = new THREE.MeshStandardMaterial({ color: 0x1b2436, roughness: 0.36, metalness: 0.14 });
+    const tieDotMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.45 });
+    const suitBtnMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.30, metalness: 0.45 });
+    const shoeLeather = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.22, metalness: 0.25 });
+
+    // Thân áo vest đen ôm dáng gọn gàng (bề mặt ngực +X từ ~8.14 ở cổ đến ~9.62 ở gấu)
+    torso.material = suitBlack;
+    torso.scale.set(0.74, 0.96, 0.92);
+    torso.position.y = 28.0;
+
+    // Cổ áo sơ mi trắng ôm quanh cổ
+    const neckShirt = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.6, 2.4, 14), shirtWhite);
+    neckShirt.position.set(0, 39.6, 0);
+
+    // Nhóm chi tiết mặt trước ngực bám sát độ nghiêng của thân vest (rotation.z = +0.064)
+    const chestGroup = new THREE.Group();
+    chestGroup.position.set(8.88, 28.0, 0);
+    chestGroup.rotation.z = 0.064;
+
+    // Phần áo sơ mi trắng hình chữ V nổi rõ trên ngực áo vest
+    const shirtVShape = new THREE.Shape();
+    shirtVShape.moveTo(-4.3, 11.2);
+    shirtVShape.lineTo(4.3, 11.2);
+    shirtVShape.lineTo(0.45, -1.9);
+    shirtVShape.lineTo(-0.45, -1.9);
+    shirtVShape.closePath();
+    const shirtVGeo = new THREE.ExtrudeGeometry(shirtVShape, { depth: 1.5, bevelEnabled: false });
+    shirtVGeo.rotateY(Math.PI / 2);
+    const shirtFront = new THREE.Mesh(shirtVGeo, shirtWhite);
+    shirtFront.position.set(-1.05, 0, 0);
+
+    // Hai lá cổ sơ mi trắng sắc nét
+    const collarL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.3, 3.3), shirtWhite);
+    collarL.position.set(0.18, 10.4, -2.35);
+    collarL.rotation.x = 0.34;
+    collarL.rotation.y = 0.22;
+    const collarR = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.3, 3.3), shirtWhite);
+    collarR.position.set(0.18, 10.4, 2.35);
+    collarR.rotation.x = -0.34;
+    collarR.rotation.y = -0.22;
+
+    // Cà vạt xanh than đậm + nút thắt + họa tiết chấm nhỏ tinh tế
+    const tieKnot = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.9, 1.85), tieNavy);
+    tieKnot.position.set(0.55, 9.5, 0);
+    const tieBodyShape = new THREE.Shape();
+    tieBodyShape.moveTo(-0.72, 8.7);
+    tieBodyShape.lineTo(0.72, 8.7);
+    tieBodyShape.lineTo(1.05, -0.3);
+    tieBodyShape.lineTo(0, -1.95);
+    tieBodyShape.lineTo(-1.05, -0.3);
+    tieBodyShape.closePath();
+    const tieBodyGeo = new THREE.ExtrudeGeometry(tieBodyShape, { depth: 0.42, bevelEnabled: false });
+    tieBodyGeo.rotateY(Math.PI / 2);
+    const tieBody = new THREE.Mesh(tieBodyGeo, tieNavy);
+    tieBody.position.set(0.32, 0, 0);
+    chestGroup.add(shirtFront, collarL, collarR, tieKnot, tieBody);
+
+    for (const [dy, dz] of [[6.8, -0.28], [4.9, 0.32], [3.0, -0.34], [1.1, 0.28]]) {
+      const dot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.32, 0.32), tieDotMat);
+      dot.position.set(0.74, dy, dz);
+      chestGroup.add(dot);
+    }
+
+    // Hai ve áo vest đen xám mở chữ V ôm sát mép sơ mi trắng
+    const lapelL = new THREE.Mesh(new THREE.BoxGeometry(1.05, 13.8, 2.35), suitLapel);
+    lapelL.position.set(0.15, 4.6, -2.75);
+    lapelL.rotation.x = 0.28;
+    lapelL.rotation.y = 0.26;
+    const lapelR = new THREE.Mesh(new THREE.BoxGeometry(1.05, 13.8, 2.35), suitLapel);
+    lapelR.position.set(0.15, 4.6, 2.75);
+    lapelR.rotation.x = -0.28;
+    lapelR.rotation.y = -0.26;
+
+    // Khăn túi ngực trắng bên ngực trái (-Z)
+    const pocketWelt = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 2.9), suitLapel);
+    pocketWelt.position.set(-0.62, 4.7, -5.55);
+    pocketWelt.rotation.y = 0.56;
+    const pocketSquare = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 2.55), shirtWhite);
+    pocketSquare.position.set(-0.56, 5.15, -5.52);
+    pocketSquare.rotation.y = 0.56;
+    pocketSquare.rotation.x = 0.10;
+
+    // 2 cúc áo vest tối màu & đường khép vạt áo
+    const btn1 = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.32, 12), suitBtnMat);
+    btn1.rotation.z = Math.PI / 2;
+    btn1.position.set(0.42, -2.2, 0);
+    const btn2 = btn1.clone();
+    btn2.position.y = -5.6;
+    const placketLine = new THREE.Mesh(new THREE.BoxGeometry(0.28, 9.2, 0.25), suitLapel);
+    placketLine.position.set(0.22, -6.6, 0);
+
+    chestGroup.add(lapelL, lapelR, pocketWelt, pocketSquare, btn1, btn2, placketLine);
+
+    // Quần âu đen ống đứng + giày tây da bóng
+    const buildSuitLeg = (legMesh, zPos) => {
+      legMesh.geometry = new THREE.BoxGeometry(0.01, 0.01, 0.01);
+      legMesh.position.set(0, 17.5, zPos);
+      legMesh.scale.set(1, 1, 1);
+      const trouser = new THREE.Mesh(new THREE.CylinderGeometry(3.55, 2.75, 14.8, 12), suitBlack);
+      trouser.position.set(0, -7.4, 0);
+      trouser.castShadow = true;
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(8.2, 2.5, 4.4), shoeLeather);
+      shoe.position.set(1.5, -16.2, 0);
+      shoe.castShadow = true;
+      legMesh.add(trouser, shoe);
+    };
+    buildSuitLeg(leftLeg, -4.4);
+    buildSuitLeg(rightLeg, 4.4);
+
+    bodyGroup.add(neckShirt, chestGroup);
   }
 
   if (rig.outfit === 'white_school_shirt') {
@@ -1170,6 +1625,28 @@ export function createHeroMesh(hero, heroCfg, isSelf) {
     backpack.position.set(-12, 26, 0);
     backpack.castShadow = true;
     bodyGroup.add(shirtChest, tie, backpack);
+  } else if (rig.outfit === 'pink_princess_dress') {
+    const skirtMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.5 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xfce7f3, roughness: 0.42 });
+    const darkPinkMat = new THREE.MeshStandardMaterial({ color: 0xdb2777, roughness: 0.48 });
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 15.2, 19, 18, 1, false), skirtMat);
+    skirt.position.y = 11.5;
+    skirt.scale.set(1.0, 1.0, 1.08);
+    skirt.castShadow = true;
+    const waist = new THREE.Mesh(new THREE.CylinderGeometry(9.2, 9.2, 3.2, 16), darkPinkMat);
+    waist.position.y = 21.8;
+    const hem = new THREE.Mesh(new THREE.TorusGeometry(14.8, 0.72, 7, 20), trimMat);
+    hem.rotation.x = Math.PI / 2;
+    hem.position.y = 2.3;
+    const chestBow = new THREE.Mesh(new THREE.OctahedronGeometry(2.5, 0), trimMat);
+    chestBow.position.set(11.4, 32, 0);
+    chestBow.scale.set(0.55, 1.0, 1.3);
+    const bowL = new THREE.Mesh(new THREE.SphereGeometry(2.7, 10, 8), darkPinkMat);
+    bowL.position.set(10.8, 32, -2.5);
+    bowL.scale.set(0.45, 0.65, 1.0);
+    const bowR = bowL.clone();
+    bowR.position.z = 2.5;
+    bodyGroup.add(skirt, waist, hem, chestBow, bowL, bowR);
   }
 
   // Hai mắt hướng về +X (dáng gọn, tròng trắng nhỏ tự nhiên + mi trên)
@@ -1221,6 +1698,19 @@ export function createHeroMesh(hero, heroCfg, isSelf) {
       new THREE.Vector3(9.95, 42.3, 2.3),
     ]);
     const smile = new THREE.Mesh(new THREE.TubeGeometry(smileCurve, 16, 0.3, 6, false), new THREE.MeshBasicMaterial({ color: 0x7c3f36 }));
+    bodyGroup.add(nose, smile);
+  } else if (rig.headgear === 'dang_short_hair') {
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(1.25, 10, 8), headMat);
+    nose.scale.set(0.78, 0.92, 0.82);
+    nose.position.set(10.2, 43.4, 0);
+    const smileCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(10.0, 42.0, -2.0),
+      new THREE.Vector3(10.35, 41.6, -0.9),
+      new THREE.Vector3(10.45, 41.55, 0),
+      new THREE.Vector3(10.35, 41.6, 0.9),
+      new THREE.Vector3(10.0, 42.0, 2.0),
+    ]);
+    const smile = new THREE.Mesh(new THREE.TubeGeometry(smileCurve, 14, 0.34, 6, false), new THREE.MeshBasicMaterial({ color: 0x6b263d }));
     bodyGroup.add(nose, smile);
   }
 
@@ -1362,6 +1852,279 @@ export function createHeroMesh(hero, heroCfg, isSelf) {
     back.scale.set(0.76, 1.02, 1.24);
     back.castShadow = true;
     bodyGroup.add(back);
+  } else if (rig.headgear === 'dang_v2_heart_glasses') {
+    // Đầu & mặt Đăng v2 theo ảnh mẫu: tóc đen thẳng mái xéo mềm, kính trái tim hồng to lấp lánh, môi hồng bóng
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x151114, roughness: 0.72 });
+    const sideHairMat = new THREE.MeshStandardMaterial({ color: 0x221b20, roughness: 0.82 });
+
+    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(11.3, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
+    hairCap.position.set(-0.7, 46.6, 0);
+    hairCap.scale.set(1.04, 0.96, 1.06);
+    hairCap.castShadow = true;
+
+    // Mái thẳng rủ nhẹ che trán (hơi vén xéo giống ảnh)
+    const bangsMain = new THREE.Mesh(new THREE.BoxGeometry(4.4, 4.8, 15.6), hairMat);
+    bangsMain.position.set(7.8, 50.6, 0.4);
+    bangsMain.rotation.set(0.08, -0.04, -0.22);
+    bangsMain.castShadow = true;
+
+    const bangsSweep = new THREE.Mesh(new THREE.SphereGeometry(5.8, 12, 10), hairMat);
+    bangsSweep.position.set(4.5, 52.8, -2.0);
+    bangsSweep.scale.set(1.35, 0.58, 1.55);
+
+    const backHair = new THREE.Mesh(new THREE.SphereGeometry(8.2, 14, 10), sideHairMat);
+    backHair.position.set(-6.0, 47.2, 0);
+    backHair.scale.set(0.84, 1.02, 1.18);
+
+    // Kính mắt hình trái tim màu hồng lấp lánh cỡ lớn (3D ExtrudeGeometry)
+    const makeHeartShape = (s) => {
+      const shape = new THREE.Shape();
+      shape.moveTo(0, -1.1 * s);
+      shape.bezierCurveTo(0.25 * s, -0.7 * s, 1.25 * s, -0.05 * s, 1.25 * s, 0.55 * s);
+      shape.bezierCurveTo(1.25 * s, 1.05 * s, 0.65 * s, 1.25 * s, 0.12 * s, 0.78 * s);
+      shape.lineTo(0, 0.62 * s);
+      shape.lineTo(-0.12 * s, 0.78 * s);
+      shape.bezierCurveTo(-0.65 * s, 1.25 * s, -1.25 * s, 1.05 * s, -1.25 * s, 0.55 * s);
+      shape.bezierCurveTo(-1.25 * s, -0.05 * s, -0.25 * s, -0.7 * s, 0, -1.1 * s);
+      return shape;
+    };
+    const outerHeart = makeHeartShape(3.55);
+    const innerHole = makeHeartShape(2.65);
+    outerHeart.holes.push(innerHole);
+
+    const frameGeo = new THREE.ExtrudeGeometry(outerHeart, { depth: 0.75, bevelEnabled: true, bevelThickness: 0.16, bevelSize: 0.14, bevelSegments: 2 });
+    const lensGeo = new THREE.ShapeGeometry(makeHeartShape(2.75));
+    const heartFrameMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xdb2777, emissiveIntensity: 0.35, roughness: 0.2, metalness: 0.35 });
+    const heartLensMat = new THREE.MeshBasicMaterial({ color: 0xf9a8d4, transparent: true, opacity: 0.44, side: THREE.DoubleSide });
+    const sparkleMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+    for (const side of [-1, 1]) {
+      const frame = new THREE.Mesh(frameGeo, heartFrameMat);
+      frame.rotation.y = Math.PI / 2;
+      frame.position.set(10.45, 45.4, side * 4.55);
+      frame.rotation.x = side * -0.06;
+
+      const lens = new THREE.Mesh(lensGeo, heartLensMat);
+      lens.rotation.y = Math.PI / 2;
+      lens.position.set(10.82, 45.4, side * 4.55);
+      lens.rotation.x = side * -0.06;
+
+      const glint = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), sparkleMat);
+      glint.position.set(11.35, 47.4, side * 6.5);
+
+      bodyGroup.add(frame, lens, glint);
+    }
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.65, 2.5), heartFrameMat);
+    bridge.position.set(10.85, 46.2, 0);
+    const templeL = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.55, 0.55), heartFrameMat);
+    templeL.position.set(6.7, 46.4, -8.3);
+    const templeR = templeL.clone();
+    templeR.position.z = 8.3;
+
+    // Đôi môi hồng bóng đặc trưng theo ảnh mẫu
+    const lipMat = new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: 0xbe185d, emissiveIntensity: 0.18, roughness: 0.24 });
+    const lips = new THREE.Mesh(new THREE.SphereGeometry(1.85, 10, 8), lipMat);
+    lips.scale.set(0.55, 0.58, 1.55);
+    lips.position.set(9.75, 41.2, 0);
+
+    bodyGroup.add(hairCap, bangsMain, bangsSweep, backHair, bridge, templeL, templeR, lips);
+  } else if (rig.headgear === 'vanh_curly_glasses') {
+    // Đầu & mặt Vanh theo ảnh mẫu: tóc xoăn bồng dày trên đỉnh, cắt gọn 2 bên, kính gọng tròn mảnh màu nâu đồng, lông mày hơi nhướng
+    const curlyHairMat = new THREE.MeshStandardMaterial({ color: 0x171210, roughness: 0.88 });
+    const fadeSideMat = new THREE.MeshStandardMaterial({ color: 0x26201c, roughness: 0.9 });
+    const browMat = new THREE.MeshStandardMaterial({ color: 0x1c1512, roughness: 0.85 });
+    const frameBronzeMat = new THREE.MeshStandardMaterial({ color: 0x8c6d46, metalness: 0.65, roughness: 0.3 });
+    const clearLensMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.24, side: THREE.DoubleSide });
+    const lipMatVanh = new THREE.MeshStandardMaterial({ color: 0xc97b77, roughness: 0.42 });
+    const noseSkinMat = new THREE.MeshStandardMaterial({ color: rig.skinColor || '#d8a989', roughness: 0.56 });
+
+    // Lớp tóc fade ngắn ôm sát 2 bên và sau gáy
+    const fadeCap = new THREE.Mesh(new THREE.SphereGeometry(11.1, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), fadeSideMat);
+    fadeCap.position.set(-0.9, 46.8, 0);
+    fadeCap.scale.set(1.03, 0.95, 1.03);
+    fadeCap.castShadow = true;
+
+    // Tóc xoăn xù phồng dày trên đỉnh đầu (ghép nhiều lọn xoăn tự nhiên)
+    const curlPuffs = [
+      [0.4, 54.4, 0.0, 5.2, 1.05, 0.78, 1.15],
+      [5.4, 53.6, -4.4, 4.1, 1.0, 0.82, 1.0],
+      [5.6, 53.9, 0.0, 4.4, 1.0, 0.85, 1.1],
+      [5.4, 53.6, 4.4, 4.1, 1.0, 0.82, 1.0],
+      [1.2, 54.0, -6.6, 4.2, 1.0, 0.84, 0.96],
+      [1.2, 54.0, 6.6, 4.2, 1.0, 0.84, 0.96],
+      [-3.8, 53.5, -5.2, 4.3, 1.0, 0.86, 1.0],
+      [-4.2, 53.8, 0.0, 4.7, 1.05, 0.85, 1.05],
+      [-3.8, 53.5, 5.2, 4.3, 1.0, 0.86, 1.0],
+      [3.2, 55.6, -2.5, 3.8, 1.0, 0.8, 1.0],
+      [3.2, 55.6, 2.5, 3.8, 1.0, 0.8, 1.0],
+      [-1.5, 55.4, 0.0, 4.1, 1.05, 0.78, 1.1],
+    ];
+    const hairCluster = new THREE.Group();
+    for (const [x, y, z, r, sx, sy, sz] of curlPuffs) {
+      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), curlyHairMat);
+      puff.position.set(x, y, z);
+      puff.scale.set(sx, sy, sz);
+      puff.castShadow = true;
+      hairCluster.add(puff);
+    }
+    const backFade = new THREE.Mesh(new THREE.SphereGeometry(7.8, 12, 10), fadeSideMat);
+    backFade.position.set(-6.0, 46.8, 0);
+    backFade.scale.set(0.76, 0.96, 1.12);
+
+    // Kính gọng tròn bầu mảnh màu nâu đồng cỡ lớn giống ảnh
+    const roundFrameGeo = new THREE.TorusGeometry(3.35, 0.24, 8, 24);
+    const roundLensGeo = new THREE.CircleGeometry(3.2, 20);
+    for (const side of [-1, 1]) {
+      const frame = new THREE.Mesh(roundFrameGeo, frameBronzeMat);
+      frame.rotation.y = Math.PI / 2;
+      frame.position.set(10.55, 45.2, side * 4.25);
+      frame.scale.set(1.06, 0.96, 1.0);
+
+      const lens = new THREE.Mesh(roundLensGeo, clearLensMat);
+      lens.rotation.y = Math.PI / 2;
+      lens.position.set(10.62, 45.2, side * 4.25);
+      lens.scale.set(1.04, 0.94, 1.0);
+
+      // Lông mày đậm hơi nhướng biểu cảm
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 3.6), browMat);
+      brow.position.set(10.15, 49.0, side * 4.2);
+      brow.rotation.x = side * 0.14;
+
+      bodyGroup.add(frame, lens, brow);
+    }
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.35, 2.0), frameBronzeMat);
+    bridge.position.set(10.65, 45.8, 0);
+    const templeL = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.28, 0.28), frameBronzeMat);
+    templeL.position.set(6.4, 46.0, -7.8);
+    const templeR = templeL.clone();
+    templeR.position.z = 7.8;
+
+    // Mũi tự nhiên & môi hơi dày màu hồng tự nhiên theo ảnh
+    const noseMesh = new THREE.Mesh(new THREE.SphereGeometry(1.15, 8, 8), noseSkinMat);
+    noseMesh.position.set(10.45, 43.8, 0);
+    noseMesh.scale.set(0.75, 0.95, 0.92);
+    const lipsVanh = new THREE.Mesh(new THREE.SphereGeometry(1.65, 10, 8), lipMatVanh);
+    lipsVanh.scale.set(0.55, 0.62, 1.5);
+    lipsVanh.position.set(9.85, 41.2, 0);
+
+    bodyGroup.add(fadeCap, hairCluster, backFade, bridge, templeL, templeR, noseMesh, lipsVanh);
+  } else if (rig.headgear === 'kai_short_glasses') {
+    // Đầu & mặt Kai theo ảnh mẫu: tóc đen cắt ngắn gọn gàng hơi dựng nhẹ trên đỉnh, kính gọng vuông tối màu
+    const kaiHairMat = new THREE.MeshStandardMaterial({ color: 0x141112, roughness: 0.82 });
+    const kaiSideHairMat = new THREE.MeshStandardMaterial({ color: 0x221d1f, roughness: 0.88 });
+    const glassFrameMat = new THREE.MeshStandardMaterial({ color: 0x262428, roughness: 0.35, metalness: 0.4 });
+    const glassHingeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.8 });
+    const glassLensMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.26, side: THREE.DoubleSide });
+    const browMat = new THREE.MeshStandardMaterial({ color: 0x1c1718, roughness: 0.85 });
+
+    // Tóc đen ngắn ôm gọn đầu + đỉnh tóc hơi phồng tự nhiên để lộ trán sáng
+    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(11.15, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.54), kaiSideHairMat);
+    hairCap.position.set(-0.7, 46.8, 0);
+    hairCap.scale.set(1.03, 0.96, 1.04);
+    hairCap.castShadow = true;
+
+    const hairCrown = new THREE.Mesh(new THREE.SphereGeometry(9.6, 16, 12), kaiHairMat);
+    hairCrown.position.set(-0.2, 52.0, 0);
+    hairCrown.scale.set(1.08, 0.68, 1.06);
+    hairCrown.castShadow = true;
+
+    const frontCrop = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.0, 14.4), kaiHairMat);
+    frontCrop.position.set(5.4, 53.0, 0);
+    frontCrop.rotation.z = -0.18;
+
+    const backHair = new THREE.Mesh(new THREE.SphereGeometry(8.0, 12, 10), kaiSideHairMat);
+    backHair.position.set(-5.8, 46.8, 0);
+    backHair.scale.set(0.78, 0.96, 1.12);
+
+    // Kính gọng vuông/chữ nhật bo góc màu xám đen giống ảnh
+    const buildRectRim = (zPos) => {
+      const rim = new THREE.Group();
+      rim.position.set(10.55, 45.3, zPos);
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.42, 6.2), glassFrameMat);
+      topBar.position.y = 2.05;
+      const botBar = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.36, 5.6), glassFrameMat);
+      botBar.position.y = -2.0;
+      const leftBar = new THREE.Mesh(new THREE.BoxGeometry(0.45, 4.1, 0.38), glassFrameMat);
+      leftBar.position.z = -2.9;
+      const rightBar = new THREE.Mesh(new THREE.BoxGeometry(0.45, 4.1, 0.38), glassFrameMat);
+      rightBar.position.z = 2.9;
+      const lens = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 3.75), glassLensMat);
+      lens.rotation.y = Math.PI / 2;
+      lens.position.x = 0.05;
+      const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.38, 0.55), glassHingeMat);
+      hinge.position.set(0.05, 1.75, zPos < 0 ? -3.05 : 3.05);
+      rim.add(topBar, botBar, leftBar, rightBar, lens, hinge);
+      return rim;
+    };
+    const rimL = buildRectRim(-4.15);
+    const rimR = buildRectRim(4.15);
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.42, 2.2), glassFrameMat);
+    bridge.position.set(10.55, 46.2, 0);
+    const templeL = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.36, 0.32), glassFrameMat);
+    templeL.position.set(6.4, 46.2, -7.6);
+    const templeR = templeL.clone();
+    templeR.position.z = 7.6;
+
+    // Lông mày
+    for (const side of [-1, 1]) {
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.65, 3.5), browMat);
+      brow.position.set(10.15, 48.7, side * 4.1);
+      brow.rotation.x = side * 0.08;
+      bodyGroup.add(brow);
+    }
+
+    bodyGroup.add(hairCap, hairCrown, frontCrop, backHair, rimL, rimR, bridge, templeL, templeR);
+  } else if (rig.headgear === 'dang_short_hair') {
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x181316, roughness: 0.78 });
+    const sideMat = new THREE.MeshStandardMaterial({ color: 0x292126, roughness: 0.86 });
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(11.1, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.54), sideMat);
+    cap.position.set(-0.8, 46.5, 0);
+    cap.scale.set(1.03, 0.96, 1.04);
+    cap.castShadow = true;
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(9.5, 16, 12), hairMat);
+    crown.position.set(-0.6, 51.1, 0);
+    crown.scale.set(1.08, 0.7, 1.05);
+    crown.castShadow = true;
+    bodyGroup.add(cap, crown);
+    for (const [x, y, z, size] of [
+      [6.2, 49.2, -5.5, 3.3], [7.3, 49.2, -2.7, 3.5], [7.6, 49.1, 0, 3.5],
+      [7.3, 49.2, 2.7, 3.5], [6.2, 49.2, 5.5, 3.3],
+      [-4.0, 51.2, -5.8, 4.0], [-4.0, 51.2, 5.8, 4.0], [-6.5, 47.0, 0, 4.8],
+    ]) {
+      const lock = new THREE.Mesh(new THREE.SphereGeometry(size, 10, 8), hairMat);
+      lock.position.set(x, y, z);
+      lock.scale.set(0.86, 0.82, 1.08);
+      lock.castShadow = true;
+      bodyGroup.add(lock);
+    }
+
+    const heart = new THREE.Shape();
+    heart.moveTo(0, -4.1);
+    heart.bezierCurveTo(-1.6, -2.7, -5.3, 0.2, -4.5, 2.8);
+    heart.bezierCurveTo(-3.8, 5.2, -1.2, 5.0, 0, 2.7);
+    heart.bezierCurveTo(1.2, 5.0, 3.8, 5.2, 4.5, 2.8);
+    heart.bezierCurveTo(5.3, 0.2, 1.6, -2.7, 0, -4.1);
+    const heartShape = new THREE.ShapeGeometry(heart, 12);
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.3, metalness: 0.18, side: THREE.DoubleSide });
+    const lensMat = new THREE.MeshBasicMaterial({ color: 0xbe185d, transparent: true, opacity: 0.3, side: THREE.DoubleSide });
+    for (const side of [-1, 1]) {
+      const frame = new THREE.Mesh(heartShape, frameMat);
+      frame.rotation.y = Math.PI / 2;
+      frame.position.set(10.45, 45.0, side * 3.7);
+      const lens = new THREE.Mesh(heartShape, lensMat);
+      lens.rotation.y = Math.PI / 2;
+      lens.position.set(10.62, 45.0, side * 3.7);
+      lens.scale.setScalar(0.72);
+      bodyGroup.add(frame, lens);
+    }
+    const bridgeMat = new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.32, metalness: 0.18 });
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.8, 2.5), bridgeMat);
+    bridge.position.set(10.75, 45.0, 0);
+    const templeL = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.55, 0.55), bridgeMat);
+    templeL.position.set(6.6, 45.2, -6.7);
+    const templeR = templeL.clone();
+    templeR.position.z = 6.7;
+    bodyGroup.add(bridge, templeL, templeR);
   } else if (rig.headgear === 'minh_short_bangs') {
     const hairMat = new THREE.MeshStandardMaterial({ color: 0x151518, roughness: 0.76 });
     const sideMat = new THREE.MeshStandardMaterial({ color: 0x222228, roughness: 0.84 });
@@ -1423,38 +2186,6 @@ export function createHeroMesh(hero, heroCfg, isSelf) {
       m.castShadow = true;
       bodyGroup.add(m);
     }
-
-    // Mắt kính gọng đen to gấp đôi (bản lớn rõ nét)
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.30, metalness: 0.18 });
-    const makeFrame = (side) => {
-      const g = new THREE.Group();
-      const top = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.85, 8.2), frameMat);
-      top.position.set(0, 2.85, 0);
-      const bot = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.82, 7.6), frameMat);
-      bot.position.set(0, -2.75, 0);
-      const outer = new THREE.Mesh(new THREE.BoxGeometry(0.95, 5.6, 0.88), frameMat);
-      outer.position.set(0, 0.05, side * 3.85);
-      const inner = new THREE.Mesh(new THREE.BoxGeometry(0.95, 5.5, 0.85), frameMat);
-      inner.position.set(0, 0.05, -side * 3.55);
-      const lens = new THREE.Mesh(
-        new THREE.PlaneGeometry(7.2, 5.2),
-        new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.18, side: THREE.DoubleSide })
-      );
-      lens.rotation.y = Math.PI / 2;
-      lens.position.set(-0.15, 0.05, 0);
-      g.add(top, bot, outer, inner, lens);
-      g.position.set(11.1, 44.9, side * 4.55);
-      bodyGroup.add(g);
-    };
-    makeFrame(-1);
-    makeFrame(1);
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.82, 2.2), frameMat);
-    bridge.position.set(11.1, 45.4, 0);
-    const templeL = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.78, 0.72), frameMat);
-    templeL.position.set(6.5, 45.4, -8.5);
-    const templeR = templeL.clone();
-    templeR.position.z = 8.5;
-    bodyGroup.add(bridge, templeL, templeR);
   } else if (rig.headgear === 'fluffy_black_bangs_glasses') {
     const hairMat = new THREE.MeshStandardMaterial({ color: 0x161618, roughness: 0.85 });
     const crown = new THREE.Mesh(new THREE.SphereGeometry(11.6, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
@@ -1521,12 +2252,19 @@ export function createHeroMesh(hero, heroCfg, isSelf) {
   const weaponArm = new THREE.Group();
   weaponArm.position.set(4, 28, 14);
   let heldFlask = null;
+  let heldVandal = null;
   let heldSword = null;
   let heldPistol = null;
   let heldBaton = null;
   let heldSyringe = null;
   let heldRacket = null;
   let heldCue = null;
+  let heldBoxingGloveV2 = null;
+  let offhandBoxingGloveV2 = null;
+  let offhandArmV2 = null;
+  let heldBoxingGlove = null;
+  let offhandBoxingGlove = null;
+  let offhandArm = null;
   if (rig.weapon === 'pistol') {
     const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x163529, roughness: 0.62 });
     const skinMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(rig.skinColor || '#e6bea0'), roughness: 0.56 });
@@ -1630,6 +2368,193 @@ export function createHeroMesh(hero, heroCfg, isSelf) {
     heldBall = createBasketball(6.2);
     heldBall.position.set(13, 6.2, 15.8);
     bodyGroup.add(heldBall);
+  } else if (rig.weapon === 'vandal_kuronami') {
+    const jacketPurple = new THREE.MeshStandardMaterial({ color: 0x7e22ce, roughness: 0.5 });
+    const jacketWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.62 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: rig.skinColor || '#e9b99e', roughness: 0.58 });
+    const sleeve = new THREE.Mesh(new THREE.BoxGeometry(7.8, 12.2, 7.8), jacketWhite);
+    sleeve.position.set(-3.8, 3.0, -1.0);
+    sleeve.rotation.z = -0.14;
+    sleeve.castShadow = true;
+    const shoulderCap = new THREE.Mesh(new THREE.BoxGeometry(8.0, 6.2, 8.0), jacketPurple);
+    shoulderCap.position.set(-4.2, 6.8, -1.0);
+    shoulderCap.rotation.z = -0.14;
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(2.8, 9.0, 4, 8), jacketPurple);
+    forearm.position.set(1.8, -0.6, -0.4);
+    forearm.rotation.z = 1.18;
+    forearm.castShadow = true;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(3.4, 10, 8), skinMat);
+    hand.position.set(6.8, -0.4, 0);
+
+    // S?ng Vandal Kuronami (m?u tr?ng b?c ninja, b?ng qu?n v?i tr?ng, l?i xanh b?ng ph?t s?ng, ?u?i l??i m?c)
+    heldVandal = new THREE.Group();
+    const kSilver = new THREE.MeshStandardMaterial({ color: 0xaab4c4, metalness: 0.66, roughness: 0.30 });
+    const kChrome = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.88, roughness: 0.16 });
+    const kDark = new THREE.MeshStandardMaterial({ color: 0x262e3d, metalness: 0.70, roughness: 0.38 });
+    const kWrap = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.78, metalness: 0.04 });
+    const kGlow = new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      emissive: 0x7dd3fc,
+      emissiveIntensity: 1.5,
+      roughness: 0.18,
+    });
+
+    // Th?n s?ng ch?nh (receiver) + s?ng tr?n v?t ch?o
+    const receiver = new THREE.Mesh(new THREE.BoxGeometry(18.5, 3.0, 2.2), kSilver);
+    receiver.position.set(3.2, 2.2, 0);
+    const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(16.0, 1.15, 1.7), kDark);
+    upperDeck.position.set(4.5, 3.85, 0);
+    const sightRail = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.85, 1.1), kChrome);
+    sightRail.position.set(5.5, 4.55, 0);
+    sightRail.rotation.z = 0.06;
+    const upperGlow = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.38, 2.32), kGlow);
+    upperGlow.position.set(5.4, 3.2, 0);
+
+    // 3 vi?n kim c??ng xanh b?ng b?n h?ng receiver
+    for (let i = 0; i < 3; i++) {
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), kGlow);
+      gem.scale.set(1.0, 1.0, 0.5);
+      gem.position.set(0.2 + i * 1.4, 2.4, 1.15);
+      const gemR = gem.clone();
+      gemR.position.z = -1.15;
+      heldVandal.add(gem, gemR);
+    }
+
+    // ?p tay tr??c + d?i b?ng qu?n v?i tr?ng
+    const handguard = new THREE.Mesh(new THREE.BoxGeometry(10.8, 1.85, 2.0), kDark);
+    handguard.position.set(12.2, 1.15, 0);
+    const guardGuard = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.65, 2.15), kChrome);
+    guardGuard.position.set(11.8, 2.05, 0);
+    const wrapBase = new THREE.Group();
+    for (let i = 0; i < 7; i++) {
+      const w = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.15, 2.18), kWrap);
+      w.position.set(7.9 + i * 1.32, 0.25, 0);
+      w.rotation.z = -0.18;
+      wrapBase.add(w);
+    }
+    const frontGuardTip = new THREE.Mesh(new THREE.ConeGeometry(1.4, 3.6, 4), kChrome);
+    frontGuardTip.rotation.z = Math.PI * 0.42;
+    frontGuardTip.scale.set(1.0, 1.0, 0.55);
+    frontGuardTip.position.set(13.2, 1.85, 0);
+
+    // N?ng s?ng v??n d?i + l?i xanh ph?t s?ng + ??u l??i nh?n
+    const barrelOuter = new THREE.Mesh(new THREE.BoxGeometry(11.0, 1.05, 1.15), kDark);
+    barrelOuter.position.set(20.6, 2.25, 0);
+    const barrelGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 9.8, 8), kGlow);
+    barrelGlow.rotation.z = Math.PI / 2;
+    barrelGlow.position.set(21.4, 2.15, 0);
+    const muzzleTopFin = new THREE.Mesh(new THREE.ConeGeometry(0.65, 2.6, 4), kChrome);
+    muzzleTopFin.rotation.z = -Math.PI * 0.36;
+    muzzleTopFin.position.set(20.8, 3.35, 0);
+    const muzzleFront = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.72, 0.9), kChrome);
+    muzzleFront.position.set(25.2, 2.85, 0);
+    muzzleFront.rotation.z = 0.08;
+    const muzzleBlade = new THREE.Mesh(new THREE.ConeGeometry(0.7, 3.2, 4), kGlow);
+    muzzleBlade.rotation.z = -Math.PI / 2;
+    muzzleBlade.scale.set(1.0, 1.0, 0.5);
+    muzzleBlade.position.set(26.8, 2.05, 0);
+
+    // B?ng ??n cong + ? n?ng l??ng xanh b?ng + b?ng qu?n tr?ng + l??i m?c b?c ? ??y
+    const magGroup = new THREE.Group();
+    magGroup.position.set(6.2, 0.55, 0);
+    magGroup.rotation.z = -0.34;
+    const magUpper = new THREE.Mesh(new THREE.BoxGeometry(3.6, 5.2, 1.65), kSilver);
+    magUpper.position.set(0, -2.5, 0);
+    const magCore = new THREE.Mesh(new THREE.BoxGeometry(2.0, 3.0, 1.78), kGlow);
+    magCore.position.set(0.35, -3.4, 0);
+    const magLower = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.4, 1.72), kDark);
+    magLower.position.set(0.55, -6.2, 0);
+    magLower.rotation.z = 0.24;
+    for (let i = 0; i < 4; i++) {
+      const mw = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.85, 1.9), kWrap);
+      mw.position.set(0.15 + i * 0.22, -4.6 - i * 0.95, 0);
+      mw.rotation.z = 0.22;
+      magGroup.add(mw);
+    }
+    const magHookBar = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.15, 1.45), kChrome);
+    magHookBar.position.set(1.3, -8.8, 0);
+    magHookBar.rotation.z = 0.14;
+    const magHookTipL = new THREE.Mesh(new THREE.ConeGeometry(1.0, 3.2, 4), kChrome);
+    magHookTipL.rotation.z = Math.PI * 0.62;
+    magHookTipL.scale.set(1.0, 1.0, 0.55);
+    magHookTipL.position.set(4.1, -9.2, 0);
+    const magHookTipR = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.5, 4), kDark);
+    magHookTipR.rotation.z = -Math.PI * 0.56;
+    magHookTipR.scale.set(1.0, 1.0, 0.55);
+    magHookTipR.position.set(-1.3, -8.4, 0);
+    magGroup.add(magUpper, magCore, magLower, magHookBar, magHookTipL, magHookTipR);
+
+    // V?ng b?o v? c? + c? s?ng + tay c?m qu?n b?ng tr?ng c? khe xanh + m?i nh?n ??y
+    const triggerGuard = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.65, 1.0), kChrome);
+    triggerGuard.position.set(0.8, 0.15, 0);
+    const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.7, 0.6), kDark);
+    trigger.position.set(1.3, 0.65, 0);
+    trigger.rotation.z = 0.35;
+
+    const gripGroup = new THREE.Group();
+    gripGroup.position.set(-1.8, -0.4, 0);
+    gripGroup.rotation.z = 0.3;
+    const gripBody = new THREE.Mesh(new THREE.BoxGeometry(2.8, 6.2, 1.65), kDark);
+    gripBody.position.set(0, -1.6, 0);
+    for (let i = 0; i < 4; i++) {
+      const gw = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.9, 1.82), kWrap);
+      gw.position.set(0, -0.1 - i * 1.32, 0);
+      gw.rotation.z = i % 2 === 0 ? 0.2 : -0.2;
+      gripGroup.add(gw);
+      if (i < 3) {
+        const gd = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), kGlow);
+        gd.scale.set(1.0, 1.0, 0.6);
+        gd.position.set(0, -0.75 - i * 1.32, 0.92);
+        const gdR = gd.clone();
+        gdR.position.z = -0.92;
+        gripGroup.add(gd, gdR);
+      }
+    }
+    const gripPommel = new THREE.Mesh(new THREE.ConeGeometry(1.15, 3.8, 4), kChrome);
+    gripPommel.rotation.z = Math.PI * 0.42;
+    gripPommel.scale.set(1.0, 1.0, 0.55);
+    gripPommel.position.set(1.2, -5.0, 0);
+    gripGroup.add(gripBody, gripPommel);
+
+    // B?ng s?ng r?ng g?c c?nh + v?y nh?n ph?a sau
+    const stockTop = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.45, 1.75), kSilver);
+    stockTop.position.set(-9.2, 2.75, 0);
+    const stockTopFin = new THREE.Mesh(new THREE.ConeGeometry(1.0, 4.2, 4), kChrome);
+    stockTopFin.rotation.z = Math.PI * 0.46;
+    stockTopFin.scale.set(1.0, 1.0, 0.55);
+    stockTopFin.position.set(-14.6, 3.55, 0);
+    const stockLow = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.95, 1.4), kDark);
+    stockLow.position.set(-8.6, 0.95, 0);
+    stockLow.rotation.z = -0.14;
+    const stockButt = new THREE.Mesh(new THREE.BoxGeometry(1.7, 5.2, 1.9), kChrome);
+    stockButt.position.set(-13.6, 1.25, 0);
+    stockButt.rotation.z = -0.22;
+    const stockTail = new THREE.Mesh(new THREE.ConeGeometry(1.1, 3.0, 4), kChrome);
+    stockTail.rotation.z = Math.PI * 0.85;
+    stockTail.scale.set(1.0, 1.0, 0.55);
+    stockTail.position.set(-12.6, -1.6, 0);
+
+    // Tia ch?p ??u n?ng khi b?n (?n m?c ??nh)
+    const muzzleFlash = new THREE.Mesh(
+      new THREE.OctahedronGeometry(2.6, 0),
+      new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.92 }),
+    );
+    muzzleFlash.scale.set(2.2, 0.85, 0.85);
+    muzzleFlash.position.set(28.5, 2.15, 0);
+    muzzleFlash.visible = false;
+
+    heldVandal.add(
+      receiver, upperDeck, sightRail, upperGlow,
+      handguard, guardGuard, wrapBase, frontGuardTip,
+      barrelOuter, barrelGlow, muzzleTopFin, muzzleFront, muzzleBlade,
+      magGroup, triggerGuard, trigger, gripGroup,
+      stockTop, stockTopFin, stockLow, stockButt, stockTail,
+      muzzleFlash,
+    );
+    heldVandal.userData.muzzleFlash = muzzleFlash;
+    heldVandal.position.set(8.2, -0.4, 0.4);
+    heldVandal.scale.setScalar(1.0);
+    weaponArm.add(sleeve, shoulderCap, forearm, hand, heldVandal);
   } else if (rig.weapon === 'lab_flask') {
     const jacketPurple = new THREE.MeshStandardMaterial({ color: 0x7e22ce, roughness: 0.5 });
     const jacketWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.62 });
@@ -1857,6 +2782,153 @@ export function createHeroMesh(hero, heroCfg, isSelf) {
     heldCue.add(cueShaft, buttCap, rubberBumper, grip, ...gripRings, decoratedButt, ...buttBands, ...inlays, ferrule, tip);
     heldCue.visible = true;
     weaponArm.add(sleeve, cuff, forearm, hand, heldCue);
+  } else if (rig.weapon === 'boxing_gloves') {
+    const skinMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(rig.skinColor || '#b98268'), roughness: 0.58 });
+    const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.52 });
+    weaponArm.position.set(2, 34, 14);
+    const rightShoulder = new THREE.Mesh(new THREE.SphereGeometry(5.3, 10, 8), skinMat);
+    rightShoulder.position.set(-1.8, 0.3, 0);
+    rightShoulder.scale.set(0.82, 1.0, 0.88);
+    const rightSleeve = new THREE.Mesh(new THREE.SphereGeometry(5.6, 10, 8), sleeveMat);
+    rightSleeve.position.set(-1.8, 1.5, 0);
+    rightSleeve.scale.set(0.86, 0.78, 0.92);
+    const rightForearm = new THREE.Mesh(new THREE.CapsuleGeometry(3.0, 8.6, 5, 9), skinMat);
+    rightForearm.position.set(3.4, -2.0, 0);
+    rightForearm.rotation.z = 1.16;
+    rightForearm.castShadow = true;
+    heldBoxingGlove = createBoxingGlove(0.92);
+    heldBoxingGlove.position.set(7.2, -3.2, 0);
+    weaponArm.add(rightShoulder, rightSleeve, rightForearm, heldBoxingGlove);
+
+    offhandArm = new THREE.Group();
+    offhandArm.position.set(2, 34, -14);
+    const leftShoulder = new THREE.Mesh(new THREE.SphereGeometry(5.3, 10, 8), skinMat);
+    leftShoulder.position.set(-1.8, 0.3, 0);
+    leftShoulder.scale.set(0.82, 1.0, 0.88);
+    const leftSleeve = new THREE.Mesh(new THREE.SphereGeometry(5.6, 10, 8), sleeveMat);
+    leftSleeve.position.set(-1.8, 1.5, 0);
+    leftSleeve.scale.set(0.86, 0.78, 0.92);
+    const leftForearm = new THREE.Mesh(new THREE.CapsuleGeometry(3.0, 8.6, 5, 9), skinMat);
+    leftForearm.position.set(3.4, -2.0, 0);
+    leftForearm.rotation.z = 1.16;
+    leftForearm.castShadow = true;
+    offhandBoxingGlove = createBoxingGlove(0.92);
+    offhandBoxingGlove.position.set(7.2, -3.2, 0);
+    offhandArm.add(leftShoulder, leftSleeve, leftForearm, offhandBoxingGlove);
+    bodyGroup.add(offhandArm);
+  } else if (rig.weapon === 'boxing_gloves_v2') {
+    // Đăng v2: 2 tay đeo 2 găng boxing hồng bóng + tay áo phồng công chúa
+    const puffMat = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.45 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: rig.skinColor || '#c8967c', roughness: 0.58 });
+
+    // Tay phải (weaponArm)
+    weaponArm.position.set(3.2, 31.5, 12.6);
+    const rPuff = new THREE.Mesh(new THREE.SphereGeometry(4.4, 12, 10), puffMat);
+    rPuff.position.set(-1.0, 2.2, 0);
+    const rArm = new THREE.Mesh(new THREE.CapsuleGeometry(2.5, 8.6, 4, 8), skinMat);
+    rArm.position.set(3.8, -1.8, 0);
+    rArm.rotation.z = 1.25;
+    rArm.castShadow = true;
+    heldBoxingGloveV2 = createPrincessBoxingGlove(0.95);
+    heldBoxingGloveV2.position.set(11.4, -3.2, 0);
+    weaponArm.add(rPuff, rArm, heldBoxingGloveV2);
+
+    // Tay trái (offhandArmV2)
+    offhandArmV2 = new THREE.Group();
+    offhandArmV2.position.set(3.2, 31.5, -12.6);
+    const lPuff = new THREE.Mesh(new THREE.SphereGeometry(4.4, 12, 10), puffMat);
+    lPuff.position.set(-1.0, 2.2, 0);
+    const lArm = new THREE.Mesh(new THREE.CapsuleGeometry(2.5, 8.6, 4, 8), skinMat);
+    lArm.position.set(3.8, -1.8, 0);
+    lArm.rotation.z = 1.25;
+    lArm.castShadow = true;
+    offhandBoxingGloveV2 = createPrincessBoxingGlove(0.95);
+    offhandBoxingGloveV2.scale.z *= -1; // đối xứng ngón cái cho tay trái
+    offhandBoxingGloveV2.position.set(11.4, -3.2, 0);
+    offhandArmV2.add(lPuff, lArm, offhandBoxingGloveV2);
+    bodyGroup.add(offhandArmV2);
+  } else if (rig.weapon === 'cat_claws_vanh') {
+    // Vanh: 2 cánh tay trần khỏe khoắn (áo ba lỗ), tay phải vung móng vuốt cào, tay trái dắt dây mèo
+    const skinMat = new THREE.MeshStandardMaterial({ color: rig.skinColor || '#d8a989', roughness: 0.56 });
+    const clawGlowMat = new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+
+    weaponArm.position.set(2.4, 32.2, 11.4);
+    const rUpper = new THREE.Mesh(new THREE.CapsuleGeometry(2.3, 8.8, 4, 8), skinMat);
+    rUpper.position.set(3.4, -2.4, 0);
+    rUpper.rotation.z = 1.05;
+    rUpper.castShadow = true;
+    const rHand = new THREE.Mesh(new THREE.SphereGeometry(2.35, 10, 8), skinMat);
+    rHand.position.set(9.6, -4.6, 0);
+
+    // Vệt ánh sáng 3 móng vuốt phát sáng trên tay phải khi vung đòn đánh thường
+    vanhClawGlint = new THREE.Group();
+    for (let i = -1; i <= 1; i++) {
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.55, 6.4, 4), clawGlowMat);
+      blade.rotation.z = -Math.PI / 2;
+      blade.position.set(13.2, -4.6 + i * 0.7, i * 1.35);
+      vanhClawGlint.add(blade);
+    }
+    vanhClawGlint.visible = false;
+    weaponArm.add(rUpper, rHand, vanhClawGlint);
+
+    vanhLeftArm = new THREE.Group();
+    vanhLeftArm.position.set(2.2, 32.2, -11.4);
+    const lUpper = new THREE.Mesh(new THREE.CapsuleGeometry(2.25, 8.8, 4, 8), skinMat);
+    lUpper.position.set(2.6, -3.6, -1.2);
+    lUpper.rotation.set(0.28, 0, 0.72);
+    lUpper.castShadow = true;
+    const lHand = new THREE.Mesh(new THREE.SphereGeometry(2.25, 10, 8), skinMat);
+    lHand.position.set(6.4, -7.8, -2.6);
+    const leashGrip = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.35, 6, 12), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.5 }));
+    leashGrip.position.set(6.6, -8.4, -2.8);
+    vanhLeftArm.add(lUpper, lHand, leashGrip);
+    bodyGroup.add(vanhLeftArm);
+  } else if (rig.weapon === 'kai_casino_chips') {
+    // Kai: tay áo vest đen + cổ tay sơ mi trắng, tay phải xòe 3 đồng xu bet casino đỏ-vàng-đen
+    const suitSleeveMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.55 });
+    const cuffWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.48 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: rig.skinColor || '#d5a78a', roughness: 0.56 });
+    const chipRed = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3, metalness: 0.25 });
+    const chipGold = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.3, roughness: 0.25, metalness: 0.7 });
+    const chipBlack = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.35, metalness: 0.3 });
+
+    weaponArm.position.set(2.4, 32.0, 11.8);
+    const rSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(2.65, 8.2, 4, 8), suitSleeveMat);
+    rSleeve.position.set(3.2, -2.2, 0);
+    rSleeve.rotation.z = 1.08;
+    rSleeve.castShadow = true;
+    const rCuff = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.35, 1.5, 10), cuffWhiteMat);
+    rCuff.position.set(7.8, -4.0, 0);
+    rCuff.rotation.z = 1.08;
+    const rHand = new THREE.Mesh(new THREE.SphereGeometry(2.2, 10, 8), skinMat);
+    rHand.position.set(9.8, -4.7, 0);
+
+    // Xấp 3 đồng xu bet casino cầm trên tay phải
+    const chipFan = new THREE.Group();
+    chipFan.position.set(11.6, -4.4, 0);
+    const chipColors = [chipRed, chipGold, chipBlack];
+    for (let i = 0; i < 3; i++) {
+      const chip = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 0.55, 14), chipColors[i]);
+      chip.position.set(i * 0.9, (i - 1) * 0.5, (i - 1) * 1.35);
+      chip.rotation.z = 0.25;
+      chipFan.add(chip);
+    }
+    weaponArm.add(rSleeve, rCuff, rHand, chipFan);
+
+    // Tay trái mặc vest lịch lãm
+    kaiLeftArm = new THREE.Group();
+    kaiLeftArm.position.set(2.2, 32.0, -11.8);
+    const lSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(2.65, 8.2, 4, 8), suitSleeveMat);
+    lSleeve.position.set(3.0, -2.6, 0);
+    lSleeve.rotation.z = 0.95;
+    lSleeve.castShadow = true;
+    const lCuff = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.35, 1.5, 10), cuffWhiteMat);
+    lCuff.position.set(7.2, -4.8, 0);
+    lCuff.rotation.z = 0.95;
+    const lHand = new THREE.Mesh(new THREE.SphereGeometry(2.15, 10, 8), skinMat);
+    lHand.position.set(9.0, -5.6, 0);
+    kaiLeftArm.add(lSleeve, lCuff, lHand);
+    bodyGroup.add(kaiLeftArm);
   } else {
     const shield = new THREE.Mesh(new THREE.BoxGeometry(6, 22, 18), accentMat);
     shield.position.set(10, 0, 0);
@@ -2410,6 +3482,52 @@ export function createHeroMesh(hero, heroCfg, isSelf) {
   });
   const visualMaterialStates = [...materialStates.values()];
 
+  // Ghế Bench Press 3D & tạ đòn cho chiêu Q của The Anh
+  const benchGroup = new THREE.Group();
+  const benchFrameMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.34 });
+  const benchPadMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.68, metalness: 0.1 });
+  const benchTrimMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45, metalness: 0.25 });
+  const plateMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.55, metalness: 0.35 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.88, roughness: 0.18 });
+
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(58, 5, 22), benchPadMat);
+  pad.position.set(0, 14, 0);
+  pad.castShadow = true;
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(58.6, 1.4, 22.6), benchTrimMat);
+  trim.position.set(0, 11.4, 0);
+  const legF = new THREE.Mesh(new THREE.BoxGeometry(4, 12, 18), benchFrameMat);
+  legF.position.set(22, 6, 0);
+  const legB = new THREE.Mesh(new THREE.BoxGeometry(4, 12, 18), benchFrameMat);
+  legB.position.set(-22, 6, 0);
+  const rackL = new THREE.Mesh(new THREE.BoxGeometry(4, 34, 3.5), benchFrameMat);
+  rackL.position.set(-22, 17, -15);
+  const rackR = rackL.clone();
+  rackR.position.z = 15;
+  benchGroup.add(pad, trim, legF, legB, rackL, rackR);
+
+  const barbellGroup = new THREE.Group();
+  barbellGroup.position.set(-10, 32, 0);
+  const barShaft = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 58, 12), chromeMat);
+  barShaft.rotation.x = Math.PI / 2;
+  barShaft.castShadow = true;
+  barbellGroup.add(barShaft);
+  for (const side of [-1, 1]) {
+    const bigPlate = new THREE.Mesh(new THREE.CylinderGeometry(10.5, 10.5, 3.2, 20), plateMat);
+    bigPlate.rotation.x = Math.PI / 2;
+    bigPlate.position.z = side * 22;
+    bigPlate.castShadow = true;
+    const midPlate = new THREE.Mesh(new THREE.CylinderGeometry(7.8, 7.8, 2.6, 18), benchFrameMat);
+    midPlate.rotation.x = Math.PI / 2;
+    midPlate.position.z = side * 25;
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 2.9, 16), benchTrimMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.z = side * 25.1;
+    barbellGroup.add(bigPlate, midPlate, ring);
+  }
+  benchGroup.add(barbellGroup);
+  benchGroup.visible = false;
+  root.add(benchGroup);
+
   root.userData = {
     bodyGroup,
     leftLeg,
@@ -2422,6 +3540,8 @@ export function createHeroMesh(hero, heroCfg, isSelf) {
     susSwordArm,
     amaterasuRing,
     shGroup,
+    benchGroup,
+    barbellGroup,
     rChargeGroup,
     rChargeFill,
     qDodgeGroup,
@@ -2431,6 +3551,7 @@ export function createHeroMesh(hero, heroCfg, isSelf) {
     chidoriArc1,
     chidoriArc2,
     heldFlask,
+    heldVandal,
     heldSyringe,
     heldSword,
     heldPistol,
@@ -2438,6 +3559,16 @@ export function createHeroMesh(hero, heroCfg, isSelf) {
     heldBall,
     heldRacket,
     heldCue,
+    heldBoxingGlove,
+    offhandBoxingGlove,
+    offhandArm,
+    heldBoxingGloveV2,
+    offhandBoxingGloveV2,
+    offhandArmV2,
+    vanhCat,
+    vanhLeftArm,
+    vanhClawGlint,
+    kaiLeftArm,
     cueIdleArm,
     cueSupportArm,
     cueSupportParts,
@@ -2462,6 +3593,8 @@ export function updateHeroMesh(root, hero, timeSec) {
     susSwordArm,
     amaterasuRing,
     shGroup,
+    benchGroup,
+    barbellGroup,
     rChargeGroup,
     rChargeFill,
     qDodgeGroup,
@@ -2471,6 +3604,7 @@ export function updateHeroMesh(root, hero, timeSec) {
     chidoriArc1,
     chidoriArc2,
     heldFlask,
+    heldVandal,
     heldSyringe,
     heldSword,
     heldPistol,
@@ -2478,6 +3612,16 @@ export function updateHeroMesh(root, hero, timeSec) {
     heldBall,
     heldRacket,
     heldCue,
+    heldBoxingGlove,
+    offhandBoxingGlove,
+    offhandArm,
+    heldBoxingGloveV2,
+    offhandBoxingGloveV2,
+    offhandArmV2,
+    vanhCat,
+    vanhLeftArm,
+    vanhClawGlint,
+    kaiLeftArm,
     cueIdleArm,
     cueSupportArm,
     cueSupportParts,
@@ -2502,7 +3646,9 @@ export function updateHeroMesh(root, hero, timeSec) {
   const isShRide = Boolean(hero.shRide);
   const isShSpin = Boolean(hero.shSpin);
   const isRCharge = Boolean(hero.rCharge > 0);
-  const isAttacking = !isChidoriCharge && !isChidoriDash && !isShRide && !isShSpin && !isRCharge && (hero.anim === 'attack' || hero.anim === 'skill');
+  const isBenchPress = Boolean(hero.benchPress);
+  const isBenchBuff = Boolean(hero.benchBuff);
+  const isAttacking = !isChidoriCharge && !isChidoriDash && !isShRide && !isShSpin && !isRCharge && !isBenchPress && (hero.anim === 'attack' || hero.anim === 'skill');
   if (cueIdleArm) cueIdleArm.visible = !isAttacking;
   if (cueSupportArm) cueSupportArm.visible = isAttacking;
   const combo = hero.combo || 0;
@@ -2518,7 +3664,19 @@ export function updateHeroMesh(root, hero, timeSec) {
   root.userData.wasAttacking = isAttacking;
   root.userData.lastCombo = combo;
 
-  if (isShRide) {
+  if (isBenchPress) {
+    // Nằm ngửa lên ghế bench đẩy ngực trong 1.5s
+    const rep = 0.5 - 0.5 * Math.cos(timeSec * 12.6);
+    bodyGroup.rotation.y = -hero.aimAngle;
+    bodyGroup.rotation.z = Math.PI / 2;
+    bodyGroup.position.set(0, 19.5, 0);
+    leftLeg.rotation.z = -0.35;
+    rightLeg.rotation.z = -0.35;
+    weaponArm.rotation.z = 1.35 + rep * 0.25;
+    weaponArm.rotation.y = 0;
+    weaponArm.rotation.x = 0;
+    if (heldBall) heldBall.visible = false;
+  } else if (isShRide) {
     // Ngồi lái xe Honda SH 2022 125i màu đỏ đô (khớp chiều cao yên model GLB scale 62)
     bodyGroup.rotation.y = -hero.aimAngle;
     bodyGroup.rotation.z = -0.08;
@@ -2601,21 +3759,23 @@ export function updateHeroMesh(root, hero, timeSec) {
       heldBall.position.set(14 + p * 8, 22 + Math.sin(p * Math.PI) * 14, 15.8);
     }
   } else if (isAttacking && hero.heroId === 'bach') {
-    const p = Math.min(1, Math.max(0, (timeSec - root.userData.slashStart) / 0.24));
-    const release = p < 0.34
-      ? -0.8 * (p / 0.34)
-      : 0.32 * Math.sin(((p - 0.34) / 0.66) * Math.PI);
+    const p = Math.min(1, Math.max(0, (timeSec - root.userData.slashStart) / 0.2));
+    const kick = Math.sin(p * Math.PI);
     bodyGroup.rotation.y = -hero.aimAngle;
-    bodyGroup.rotation.z = -Math.sin(p * Math.PI) * 0.09;
-    bodyGroup.position.y = -Math.sin(p * Math.PI) * 1.8;
+    bodyGroup.rotation.z = -kick * 0.04;
+    bodyGroup.position.y = -kick * 0.6;
     leftLeg.rotation.z = 0;
     rightLeg.rotation.z = 0;
-    weaponArm.rotation.z = release;
-    weaponArm.rotation.y = 0.12 + p * 0.18;
+    weaponArm.rotation.z = kick * 0.16;
+    weaponArm.rotation.y = -kick * 0.08;
     weaponArm.rotation.x = 0;
-    if (heldFlask) {
-      heldFlask.visible = p < 0.38 || p > 0.78;
-      if (heldFlask.userData.drip) heldFlask.userData.drip.visible = false;
+    if (heldVandal) {
+      heldVandal.visible = true;
+      heldVandal.position.set(8.2 - kick * 2.2, -0.4 + kick * 0.5, 0.4);
+      if (heldVandal.userData.muzzleFlash) {
+        heldVandal.userData.muzzleFlash.visible = p < 0.32;
+        heldVandal.userData.muzzleFlash.scale.set(1.8 + kick * 1.4, 0.8 + kick * 0.4, 0.8);
+      }
     }
   } else if (isAttacking && hero.heroId === 'minh') {
     const p = Math.min(1, Math.max(0, (timeSec - root.userData.slashStart) / 0.28));
@@ -2648,6 +3808,63 @@ export function updateHeroMesh(root, hero, timeSec) {
     if (heldRacket) {
       heldRacket.visible = true;
       heldRacket.rotation.z = -0.18 + Math.sin(p * Math.PI) * 0.28;
+    }
+  } else if (isAttacking && hero.heroId === 'dang') {
+    // Đăng: đấm luân phiên tay phải / tay trái về phía trước
+    const p = Math.min(1, Math.max(0, (timeSec - root.userData.slashStart) / 0.24));
+    const punch = Math.sin(p * Math.PI);
+    const useRight = combo % 2 === 0;
+    bodyGroup.rotation.y = -hero.aimAngle + (useRight ? -0.34 : 0.34) * punch;
+    bodyGroup.rotation.z = -0.1 * punch;
+    leftLeg.rotation.z = 0.2 * punch;
+    rightLeg.rotation.z = -0.2 * punch;
+    if (useRight) {
+      weaponArm.position.set(3.2 + punch * 9.5, 31.5 + punch * 1.4, 12.6 - punch * 2.2);
+      weaponArm.rotation.set(0, -0.22 * punch, 0.14 * punch);
+      if (offhandArmV2) {
+        offhandArmV2.position.set(2.2 - punch * 1.8, 32.0, -12.2);
+        offhandArmV2.rotation.set(0, 0.22, -0.35);
+      }
+    } else {
+      weaponArm.position.set(2.2 - punch * 1.8, 32.0, 12.2);
+      weaponArm.rotation.set(0, -0.22, -0.35);
+      if (offhandArmV2) {
+        offhandArmV2.position.set(3.2 + punch * 9.5, 31.5 + punch * 1.4, -12.6 + punch * 2.2);
+        offhandArmV2.rotation.set(0, 0.22 * punch, 0.14 * punch);
+      }
+    }
+    if (heldBoxingGloveV2) heldBoxingGloveV2.visible = true;
+    if (offhandBoxingGloveV2) offhandBoxingGloveV2.visible = true;
+  } else if (isAttacking && hero.heroId === 'vanh') {
+    // Vanh: vung tay phải cào mạnh về phía trước, chú mèo bên cạnh cũng chồm người vồ theo
+    const p = Math.min(1, Math.max(0, (timeSec - root.userData.slashStart) / 0.24));
+    const swipe = Math.sin(p * Math.PI);
+    bodyGroup.rotation.y = -hero.aimAngle + (0.42 - p * 0.88);
+    bodyGroup.rotation.z = -0.12 * swipe;
+    leftLeg.rotation.z = 0.18 * swipe;
+    rightLeg.rotation.z = -0.18 * swipe;
+    weaponArm.position.set(2.4 + swipe * 7.5, 32.2 + swipe * 2.2, 11.4 - swipe * 4.5);
+    weaponArm.rotation.set(0.28 * swipe, -0.55 + p * 1.15, 0.35 * swipe);
+    if (vanhClawGlint) vanhClawGlint.visible = true;
+    if (vanhLeftArm) {
+      vanhLeftArm.rotation.set(0, 0.12 * swipe, -0.15 * swipe);
+    }
+    if (vanhCat) {
+      vanhCat.group.position.set(2.5 + swipe * 8.5, swipe * 4.2, -21.5 + swipe * 2.5);
+      vanhCat.group.rotation.z = 0.22 * swipe;
+      vanhCat.tail.rotation.z = Math.sin(timeSec * 24) * 0.4;
+    }
+  } else if (isAttacking && hero.heroId === 'kai') {
+    // Kai: vẩy cổ tay phải ném xu bet casino về phía trước đầy phong thái doanh nhân
+    const p = Math.min(1, Math.max(0, (timeSec - root.userData.slashStart) / 0.22));
+    const flick = Math.sin(p * Math.PI);
+    bodyGroup.rotation.y = -hero.aimAngle + (0.34 - p * 0.72);
+    bodyGroup.rotation.z = -0.08 * flick;
+    weaponArm.position.set(2.4 + flick * 7.2, 32.0 + flick * 2.0, 11.8 - flick * 3.4);
+    weaponArm.rotation.set(0.18 * flick, -0.45 + p * 1.05, 0.28 * flick);
+    if (kaiLeftArm) {
+      kaiLeftArm.position.set(1.8 - flick * 1.4, 32.0, -11.6);
+      kaiLeftArm.rotation.set(0, 0.24 * flick, -0.35);
     }
   } else if (isAttacking && hero.heroId === 'dat_trinh') {
     const p = Math.min(1, Math.max(0, (timeSec - root.userData.slashStart) / 0.3));
@@ -2747,21 +3964,13 @@ export function updateHeroMesh(root, hero, timeSec) {
       weaponArm.rotation.y = 0;
     }
     if (hero.heroId === 'bach') {
-      const pourProgress = isBachPour ? (bachIdlePhase - 5.8) / 1.6 : 0;
-      const lift = isBachPour ? Math.sin(pourProgress * Math.PI) : 0;
-      const pourTilt = isBachPour
-        ? Math.max(0, Math.sin(Math.PI * ((pourProgress - 0.28) / 0.48)))
-        : 0;
-      weaponArm.rotation.z = -1.2 + lift * 1.65 + (isWalking ? Math.sin(timeSec * 8) * 0.08 : 0);
+      weaponArm.rotation.z = isWalking ? Math.sin(timeSec * 8) * 0.06 : Math.sin(timeSec * 2.4) * 0.02;
       weaponArm.rotation.y = 0;
       weaponArm.rotation.x = 0;
-      if (heldFlask) {
-        heldFlask.visible = true;
-        heldFlask.rotation.z = -pourTilt * 0.95;
-        if (heldFlask.userData.drip) {
-          heldFlask.userData.drip.visible = pourTilt > 0.55;
-          heldFlask.userData.drip.position.y = 29 + Math.sin(timeSec * 22) * 1.4;
-        }
+      if (heldVandal) {
+        heldVandal.visible = true;
+        heldVandal.position.set(8.2, -0.4, 0.4);
+        if (heldVandal.userData.muzzleFlash) heldVandal.userData.muzzleFlash.visible = false;
       }
     } else if (hero.heroId === 'kien') {
       const flourishProgress = isKienFlourish ? (idlePhase - 7.2) / 2.2 : 0;
@@ -2828,6 +4037,45 @@ export function updateHeroMesh(root, hero, timeSec) {
         heldCue.rotation.z = -0.04;
         heldCue.position.x = 0;
       }
+    } else if (hero.heroId === 'dang') {
+      const bob = isWalking ? Math.sin(timeSec * 8) * 0.1 : Math.sin(timeSec * 3.0) * 0.035;
+      weaponArm.position.set(3.2, 31.5, 12.6);
+      weaponArm.rotation.set(0, -0.18 + bob * 0.5, -0.28 + bob);
+      if (offhandArmV2) {
+        offhandArmV2.position.set(3.2, 31.5, -12.6);
+        offhandArmV2.rotation.set(0, 0.18 - bob * 0.5, -0.24 - bob * 0.7);
+      }
+      if (heldBoxingGloveV2) heldBoxingGloveV2.visible = true;
+      if (offhandBoxingGloveV2) offhandBoxingGloveV2.visible = true;
+    } else if (hero.heroId === 'vanh') {
+      const walkBob = isWalking ? Math.sin(timeSec * 9.5) * 0.22 : Math.sin(timeSec * 3.0) * 0.04;
+      weaponArm.position.set(2.4, 32.2, 11.4);
+      weaponArm.rotation.set(0, -0.1 + walkBob * 0.4, -0.22 + walkBob);
+      if (vanhClawGlint) vanhClawGlint.visible = false;
+      if (vanhLeftArm) {
+        vanhLeftArm.rotation.set(0, 0.06, isWalking ? Math.sin(timeSec * 9.5) * 0.08 : 0);
+      }
+      if (vanhCat) {
+        const trot = isWalking ? Math.sin(timeSec * 14) : 0;
+        vanhCat.group.position.set(2.5, isWalking ? Math.abs(trot) * 1.8 : 0, -21.5);
+        vanhCat.group.rotation.z = isWalking ? trot * 0.05 : 0;
+        vanhCat.head.rotation.y = Math.sin(timeSec * 2.4) * 0.16;
+        vanhCat.tail.rotation.x = Math.sin(timeSec * (isWalking ? 11 : 4.5)) * 0.35;
+        vanhCat.tail.rotation.z = 0;
+        const [fl, fr, bl, br] = vanhCat.legs;
+        fl.rotation.z = trot * 0.55;
+        br.rotation.z = trot * 0.55;
+        fr.rotation.z = -trot * 0.55;
+        bl.rotation.z = -trot * 0.55;
+      }
+    } else if (hero.heroId === 'kai') {
+      const sway = isWalking ? Math.sin(timeSec * 9.0) * 0.16 : Math.sin(timeSec * 2.8) * 0.035;
+      weaponArm.position.set(2.4, 32.0, 11.8);
+      weaponArm.rotation.set(0, -0.14 + sway * 0.4, -0.25 + sway);
+      if (kaiLeftArm) {
+        kaiLeftArm.position.set(2.2, 32.0, -11.8);
+        kaiLeftArm.rotation.set(0, 0.12 - sway * 0.35, -0.2 - sway * 0.6);
+      }
     } else {
       weaponArm.rotation.z = 0;
       weaponArm.rotation.x = 0;
@@ -2880,6 +4128,21 @@ export function updateHeroMesh(root, hero, timeSec) {
     shGroup.rotation.y = -hero.aimAngle;
     shGroup.position.y = isWalking ? Math.abs(Math.sin(timeSec * 22)) * 0.9 : 0;
   }
+
+  if (benchGroup && barbellGroup) {
+    benchGroup.visible = isBenchPress;
+    if (isBenchPress) {
+      benchGroup.rotation.y = -hero.aimAngle;
+      const rep = 0.5 - 0.5 * Math.cos(timeSec * 12.6);
+      barbellGroup.position.y = 30.0 + rep * 14.0;
+    }
+  }
+
+  // Cường hóa cơ thể to gấp 1.5 lần trong 4s sau khi đẩy ngực xong
+  const targetScale = isBenchBuff ? 1.5 : 1.0;
+  const curScale = bodyGroup.scale.x || 1.0;
+  const nextScale = curScale + (targetScale - curScale) * 0.22;
+  bodyGroup.scale.setScalar(Math.abs(targetScale - nextScale) < 0.01 ? targetScale : nextScale);
 
   rChargeGroup.visible = isRCharge;
   if (rChargeGroup.visible) {

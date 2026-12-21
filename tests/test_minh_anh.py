@@ -44,7 +44,7 @@ class TestMinhAnhSkills(unittest.TestCase):
         eng, m, (e,) = self._setup(((300.0, 40.0),))
         self._cast(eng, m, "Q")
         self.assertTrue(any(fx["type"] == "ma_warn" for fx in eng.effects))
-        self._run(eng, 0.4)
+        self._run(eng, 0.6)
         self.assertEqual(e["hp"], 50000.0)  # chưa nổ
         self._run(eng, 0.15)
         self.assertLess(e["hp"], 50000.0)
@@ -65,10 +65,10 @@ class TestMinhAnhSkills(unittest.TestCase):
         self._run(eng, 0.4)
         self.assertGreater(front["x"], x0 + 150)
 
-    def test_q_delay_is_half_second(self):
+    def test_q_delay_is_0_7_second(self):
         eng, m, (e,) = self._setup(((300.0, 0.0),))
         self._cast(eng, m, "Q")
-        self._run(eng, 0.45)
+        self._run(eng, 0.65)
         self.assertEqual(e["hp"], 50000.0)
         self._run(eng, 0.1)
         self.assertLess(e["hp"], 50000.0)

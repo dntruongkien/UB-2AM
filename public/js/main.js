@@ -5,12 +5,20 @@ import { InputHandler } from './input.js';
 import { GameRenderer } from './renderer.js';
 import { SoundFX } from './audio.js';
 import { NetClient } from './netcode.js';
+import { TaiXiuGame } from './taixiu.js';
+import { TacticalRange } from './tactical.js';
+import { initShopUI, openShopView, refreshShopUI, applyCosmeticsToLobby, getCosmeticClasses } from './shop.js';
+import {
+  initAccountUI, openAccountModal, getAuthToken, getAccount, onAccountChange, setAccountFromServer, saveAccountSetting,
+} from './account.js';
 
 const screens = {
   home: document.getElementById('screen-home'),
   lobby: document.getElementById('screen-lobby'),
   select: document.getElementById('screen-select'),
   game: document.getElementById('screen-game'),
+  taixiu: document.getElementById('screen-taixiu'),
+  fps: document.getElementById('screen-fps'),
 };
 
 function showScreen(name) {
@@ -27,6 +35,14 @@ let currSnap = null;
 let net = null;
 let wsToken = null;
 let reconnectDelay = 500;
+let taiXiuGame = null;
+let tacticalGame = null;
+window.addEventListener('beforeunload', (event) => {
+  if (currentRoom?.state !== 'playing') return;
+  // Chrome owns Ctrl+W, so ask for confirmation instead of trying to cancel the shortcut.
+  event.preventDefault();
+  event.returnValue = true;
+});
 try { wsToken = sessionStorage.getItem('ub2am_token'); } catch (_) {}
 let lastLevel = 1;
 let lastAttackTime = 0;
@@ -36,9 +52,134 @@ const sound = new SoundFX();
 const input = new InputHandler(canvas);
 let renderer = null;
 
+const DEFAULT_KEYBINDS = {
+  skillQ: 'KeyQ',
+  skillE: 'KeyE',
+  skillR: 'KeyR',
+  flash: 'Space',
+};
+const RESERVED_CODES = new Set([
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'Tab',
+  'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight',
+  'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight',
+]);
+const BIND_LABELS = {
+  skillQ: 'Chi?u Q',
+  skillE: 'Chi?u E',
+  skillR: 'Chi?u R',
+  flash: 'T?c bi?n',
+};
+let keybinds = { ...DEFAULT_KEYBINDS };
+let recordingBind = null;
+
+function formatKeyCode(code) {
+  if (!code) return '?';
+  if (code === 'Space') return 'SPC';
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Numpad')) return 'N' + code.slice(6);
+  const map = {
+    Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']',
+    Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/',
+    CapsLock: 'CAPS', Enter: 'ENT', Backspace: 'BKSP',
+    ArrowUp: '?', ArrowDown: '?', ArrowLeft: '?', ArrowRight: '?',
+  };
+  return map[code] || code.toUpperCase().slice(0, 5);
+}
+
+function loadKeybinds() {
+  try {
+    const raw = localStorage.getItem('ub2am_keybinds');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        skillQ: parsed.skillQ || DEFAULT_KEYBINDS.skillQ,
+        skillE: parsed.skillE || DEFAULT_KEYBINDS.skillE,
+        skillR: parsed.skillR || DEFAULT_KEYBINDS.skillR,
+        flash: parsed.flash || DEFAULT_KEYBINDS.flash,
+      };
+    }
+  } catch (_) {}
+  return { ...DEFAULT_KEYBINDS };
+}
+
+function applyKeybinds(binds) {
+  keybinds = {
+    skillQ: binds.skillQ || DEFAULT_KEYBINDS.skillQ,
+    skillE: binds.skillE || DEFAULT_KEYBINDS.skillE,
+    skillR: binds.skillR || DEFAULT_KEYBINDS.skillR,
+    flash: binds.flash || DEFAULT_KEYBINDS.flash,
+  };
+  try { localStorage.setItem('ub2am_keybinds', JSON.stringify(keybinds)); } catch (_) {}
+  input.setKeybinds(keybinds);
+  const lblQ = formatKeyCode(keybinds.skillQ);
+  const lblE = formatKeyCode(keybinds.skillE);
+  const lblR = formatKeyCode(keybinds.skillR);
+  const lblF = formatKeyCode(keybinds.flash);
+  const bQ = document.getElementById('badge-Q');
+  const bE = document.getElementById('badge-E');
+  const bR = document.getElementById('badge-R');
+  const bF = document.getElementById('badge-Flash');
+  if (bQ) bQ.textContent = lblQ;
+  if (bE) bE.textContent = lblE;
+  if (bR) bR.textContent = lblR;
+  if (bF) bF.textContent = lblF;
+  const uQ = document.getElementById('up-Q');
+  const uE = document.getElementById('up-E');
+  const uR = document.getElementById('up-R');
+  if (uQ) uQ.title = `N?ng chi?u Q (Ctrl+${lblQ} / 1)`;
+  if (uE) uE.title = `N?ng chi?u E (Ctrl+${lblE} / 2)`;
+  if (uR) uR.title = `N?ng chi?u R (Ctrl+${lblR} / 3)`;
+  const fSlot = document.querySelector('.skill-slot.flash');
+  if (fSlot) fSlot.title = `T?c bi?n (${lblF})`;
+  document.querySelectorAll('.keybind-btn').forEach((btn) => {
+    const id = btn.dataset.bind;
+    if (recordingBind === id) {
+      btn.textContent = 'Nh?n ph?m...';
+      btn.classList.add('recording');
+    } else {
+      btn.textContent = formatKeyCode(keybinds[id]);
+      btn.classList.remove('recording');
+    }
+  });
+}
+
+function setSettingsHint(msg, kind = '') {
+  const el = document.getElementById('settings-bind-hint');
+  if (!el) return;
+  el.innerHTML = msg;
+  el.classList.remove('warn', 'ok');
+  if (kind) el.classList.add(kind);
+}
+
+function isSettingsOpen() {
+  const el = document.getElementById('settings-modal');
+  return !!el && !el.classList.contains('hidden');
+}
+
+function openSettingsModal() {
+  const modal = document.getElementById('settings-modal');
+  if (!modal) return;
+  recordingBind = null;
+  applyKeybinds(keybinds);
+  setSettingsHint('B?m v?o ? ph?m r?i nh?n ph?m m?i tr?n b?n ph?m. Nh?n <b>Esc</b> ?? h?y.');
+  modal.classList.remove('hidden');
+  input.setPaused(true);
+}
+
+function closeSettingsModal() {
+  const modal = document.getElementById('settings-modal');
+  if (!modal) return;
+  recordingBind = null;
+  applyKeybinds(keybinds);
+  modal.classList.add('hidden');
+  input.setPaused(false);
+}
+
 function applyQuality(level) {
   const q = (level === 'low' || level === 'medium' || level === 'high') ? level : 'high';
   try { localStorage.setItem('ub2am_quality', q); } catch (_) {}
+  saveAccountSetting('quality', q);
   document.querySelectorAll('.quality-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.quality === q);
   });
@@ -53,6 +194,7 @@ async function init() {
   let savedQuality = 'high';
   try { savedQuality = localStorage.getItem('ub2am_quality') || 'high'; } catch (_) {}
   applyQuality(savedQuality);
+  applyKeybinds(loadKeybinds());
   input.onZoom = (d) => renderer.adjustZoom(d);
   input.onUpgradeSkill = (key) => send({ type: 'upgrade_skill', key });
   document.querySelectorAll('.skill-up').forEach((btn) => {
@@ -70,6 +212,12 @@ async function init() {
     setHomeView('play');
   }
 
+  initAccountUI({
+    sendAuth: (token) => send({ type: 'auth', token }),
+    getConfig: () => config,
+  });
+  initShopUI();
+  onAccountChange(applyAccountToUI);
   connectWS();
   bindUI();
   requestAnimationFrame(renderLoop);
@@ -91,7 +239,11 @@ function setNetBanner(text) {
 
 function connectWS() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const q = wsToken ? `?token=${encodeURIComponent(wsToken)}` : '';
+  const qs = new URLSearchParams();
+  if (wsToken) qs.set('token', wsToken);
+  const authToken = getAuthToken();
+  if (authToken) qs.set('auth', authToken);
+  const q = qs.toString() ? `?${qs}` : '';
   const sock = new WebSocket(`${proto}//${location.host}/ws${q}`);
   ws = sock;
   sock.onopen = () => {
@@ -111,6 +263,9 @@ function connectWS() {
       myId = msg.playerId;
       wsToken = msg.token;
       try { sessionStorage.setItem('ub2am_token', wsToken); } catch (_) {}
+      setAccountFromServer(msg.account);
+      taiXiuGame?.onReconnect();
+      tacticalGame?.onReconnect();
       if (net) net.reset();
       currSnap = null;
       if (!msg.resumed && currentRoom) {
@@ -119,6 +274,8 @@ function connectWS() {
         showScreen('home');
         document.getElementById('home-error').textContent = 'Đã mất chỗ trong phòng do mất kết nối quá lâu.';
       }
+    } else if (msg.type === 'account') {
+      setAccountFromServer(msg.account);
     } else if (msg.type === 'left_room') {
       resetToHome();
     } else if (msg.type === 'error') {
@@ -127,6 +284,10 @@ function connectWS() {
       handleRoomState(msg.room);
     } else if (msg.type === 'chat') {
       appendChat(msg);
+    } else if (typeof msg.type === 'string' && msg.type.startsWith('fps_')) {
+      tacticalGame?.onServerMessage(msg);
+    } else if (typeof msg.type === 'string' && msg.type.startsWith('tx_')) {
+      taiXiuGame?.onServerMessage(msg);
     } else if (msg.type === 'state') {
       currSnap = msg.state;
       if (net) net.onState(msg, myId);
@@ -157,8 +318,18 @@ function closeLeaveDialog() {
   document.getElementById('leave-overlay')?.classList.add('hidden');
 }
 
+function isSurrenderDialogOpen() {
+  const el = document.getElementById('surrender-overlay');
+  return !!el && !el.classList.contains('hidden');
+}
+
+function closeSurrenderDialog() {
+  document.getElementById('surrender-overlay')?.classList.add('hidden');
+}
+
 function resetToHome() {
   closeLeaveDialog();
+  closeSurrenderDialog();
   currentRoom = null;
   currSnap = null;
   if (net) net.reset();
@@ -178,10 +349,35 @@ function leaveMatch() {
   resetToHome();
 }
 
+// Đăng nhập: dùng tên trong game của tài khoản, khoá ô nhập tên; áp cài đặt đã lưu
+let accountWasLoggedIn = false;
+function applyAccountToUI(acc) {
+  const nameInput = document.getElementById('player-name');
+  if (nameInput) {
+    // Tên trong game lấy từ tài khoản, chỉ đổi được trong mục Tài khoản
+    nameInput.value = acc?.displayName || '';
+    nameInput.readOnly = true;
+    nameInput.title = 'Đổi tên trong game ở mục Tài khoản';
+  }
+  if (acc && !accountWasLoggedIn && acc.settings?.quality) applyQuality(acc.settings.quality);
+  const walletValue = document.getElementById('home-wallet-balance');
+  const balance = acc ? Math.max(0, Math.floor(Number(acc.walletBalance) || 0)) : null;
+  if (walletValue) walletValue.textContent = balance === null ? '— VNĐ' : `${balance.toLocaleString('en-US')} VNĐ`;
+  if (taiXiuGame) taiXiuGame.setAccountBalance(balance ?? 0);
+  accountWasLoggedIn = !!acc;
+  syncPlayerBadge();
+  applyCosmeticsToLobby(acc);
+  refreshShopUI(acc);
+}
+
 function setHomeView(view) {
   const mainEl = document.getElementById('home-view-main');
+  const modesEl = document.getElementById('home-view-modes');
+  const shopEl = document.getElementById('home-view-shop');
   const playEl = document.getElementById('home-view-play');
   if (mainEl) mainEl.classList.toggle('active', view === 'main');
+  if (modesEl) modesEl.classList.toggle('active', view === 'modes');
+  if (shopEl) shopEl.classList.toggle('active', view === 'shop');
   if (playEl) playEl.classList.toggle('active', view === 'play');
 }
 
@@ -200,28 +396,111 @@ function syncPlayerBadge() {
 function bindUI() {
   const menuPlayBtn = document.getElementById('btn-menu-play');
   const menuCharBtn = document.getElementById('btn-menu-character');
+  const menuShopBtn = document.getElementById('btn-menu-shop');
+  const walletPillBtn = document.getElementById('home-wallet-pill');
+  const modesBackBtn = document.getElementById('btn-modes-back');
+  const shopBackBtn = document.getElementById('btn-shop-back');
   const playBackBtn = document.getElementById('btn-play-back');
+  const modesNotice = document.getElementById('modes-notice');
   const playerChip = document.getElementById('home-player-chip');
   const playerNameInput = document.getElementById('player-name');
   const roomCodeInput = document.getElementById('room-code-input');
 
+  const showModeNotice = (text) => {
+    if (!modesNotice) return;
+    modesNotice.textContent = text;
+    modesNotice.classList.remove('pop');
+    void modesNotice.offsetWidth;
+    modesNotice.classList.add('pop');
+  };
+
+  taiXiuGame = new TaiXiuGame({
+    onClose: () => {
+      showScreen('home');
+      setHomeView('modes');
+    },
+    getPlayerName: () => document.getElementById('player-name')?.value || 'Kien',
+    getWalletBalance: () => getAccount()?.walletBalance ?? 0,
+    send,
+  });
+
+  const selectGameMode = (mode) => {
+    if (mode === 'aram') {
+      if (modesNotice) modesNotice.textContent = '';
+      document.getElementById('home-error').textContent = '';
+      setHomeView('play');
+    } else if (mode === 'fc_online') {
+      showModeNotice('⚽ Chế độ FC Online đang được chuẩn bị và sẽ sớm ra mắt!');
+    } else if (mode === '7xbet') {
+      if (modesNotice) modesNotice.textContent = '';
+      showScreen('taixiu');
+      taiXiuGame.open();
+    } else if (mode === 'tactical') {
+      if (modesNotice) modesNotice.textContent = '';
+      if (!tacticalGame) {
+        tacticalGame = new TacticalRange({
+          root: document.getElementById('screen-fps'),
+          send,
+          onExit: () => {
+            showScreen('home');
+            setHomeView('modes');
+          },
+        });
+      }
+      showScreen('fps');
+      tacticalGame.open();
+    }
+  };
+
+  const enterShop = () => {
+    document.getElementById('home-error').textContent = '';
+    if (modesNotice) modesNotice.textContent = '';
+    setHomeView('shop');
+    openShopView();
+  };
+
   if (menuPlayBtn) {
     menuPlayBtn.onclick = () => {
       document.getElementById('home-error').textContent = '';
-      setHomeView('play');
+      if (modesNotice) modesNotice.textContent = '';
+      setHomeView('modes');
+    };
+  }
+  if (menuShopBtn) {
+    menuShopBtn.onclick = enterShop;
+  }
+  if (walletPillBtn) {
+    walletPillBtn.onclick = enterShop;
+  }
+  if (modesBackBtn) {
+    modesBackBtn.onclick = () => {
+      if (modesNotice) modesNotice.textContent = '';
+      setHomeView('main');
+    };
+  }
+  if (shopBackBtn) {
+    shopBackBtn.onclick = () => {
+      setHomeView('main');
     };
   }
   if (playBackBtn) {
     playBackBtn.onclick = () => {
       document.getElementById('home-error').textContent = '';
-      setHomeView('main');
+      if (modesNotice) modesNotice.textContent = '';
+      setHomeView('modes');
     };
   }
+  document.querySelectorAll('.mode-card').forEach((card) => {
+    card.addEventListener('click', () => selectGameMode(card.dataset.mode));
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectGameMode(card.dataset.mode);
+      }
+    });
+  });
   if (playerChip) {
-    playerChip.onclick = () => {
-      setHomeView('play');
-      setTimeout(() => playerNameInput?.focus(), 60);
-    };
+    playerChip.onclick = () => openAccountModal();
   }
   if (playerNameInput) {
     playerNameInput.addEventListener('input', syncPlayerBadge);
@@ -293,15 +572,31 @@ function bindUI() {
   };
   document.getElementById('btn-leave-cancel').onclick = closeLeaveDialog;
   document.getElementById('btn-leave-confirm').onclick = leaveMatch;
+  document.getElementById('btn-surrender').onclick = () => {
+    if (currentRoom?.state === 'playing' && !currSnap?.winner) {
+      document.getElementById('surrender-overlay')?.classList.remove('hidden');
+    }
+  };
+  document.getElementById('btn-surrender-cancel').onclick = closeSurrenderDialog;
+  document.getElementById('btn-surrender-confirm').onclick = () => {
+    if (send({ type: 'surrender' })) closeSurrenderDialog();
+  };
+  const lobbyLeaveBtn = document.getElementById('btn-lobby-leave');
+  if (lobbyLeaveBtn) lobbyLeaveBtn.onclick = leaveMatch;
   const endLeaveBtn = document.getElementById('btn-end-leave');
   if (endLeaveBtn) endLeaveBtn.onclick = leaveMatch;
   document.getElementById('leave-overlay').addEventListener('click', (e) => {
     if (e.target.id === 'leave-overlay') closeLeaveDialog();
   });
+  document.getElementById('surrender-overlay').addEventListener('click', (e) => {
+    if (e.target.id === 'surrender-overlay') closeSurrenderDialog();
+  });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || currentRoom?.state !== 'playing') return;
+    if (isSettingsOpen()) return;
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
-    if (isLeaveDialogOpen()) closeLeaveDialog();
+    if (isSurrenderDialogOpen()) closeSurrenderDialog();
+    else if (isLeaveDialogOpen()) closeLeaveDialog();
     else openLeaveDialog();
   });
 
@@ -349,6 +644,72 @@ function bindUI() {
       closeRoster();
     }
   });
+
+  // ---- HUD C?i ??t (?? h?a & Ph?m t?t k? n?ng) ----
+  const settingsModal = document.getElementById('settings-modal');
+  document.querySelectorAll('[data-open-settings]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      openSettingsModal();
+    });
+  });
+  document.getElementById('btn-close-settings')?.addEventListener('click', closeSettingsModal);
+  document.getElementById('btn-settings-done')?.addEventListener('click', closeSettingsModal);
+  settingsModal?.addEventListener('click', (e) => {
+    if (e.target === settingsModal) closeSettingsModal();
+  });
+  document.getElementById('btn-reset-keybinds')?.addEventListener('click', () => {
+    recordingBind = null;
+    applyKeybinds(DEFAULT_KEYBINDS);
+    setSettingsHint('?? kh?i ph?c ph?m m?c ??nh: <b>Q / E / R / Space</b>.', 'ok');
+  });
+  document.querySelectorAll('.keybind-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.bind;
+      recordingBind = recordingBind === target ? null : target;
+      applyKeybinds(keybinds);
+      if (recordingBind) {
+        setSettingsHint(`?ang ch? ph?m m?i cho <b>${BIND_LABELS[recordingBind]}</b>... Nh?n <b>Esc</b> ?? h?y.`);
+      } else {
+        setSettingsHint('B?m v?o ? ph?m r?i nh?n ph?m m?i tr?n b?n ph?m. Nh?n <b>Esc</b> ?? h?y.');
+      }
+    });
+  });
+  window.addEventListener('keydown', (e) => {
+    if (!isSettingsOpen()) return;
+    if (recordingBind) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        recordingBind = null;
+        applyKeybinds(keybinds);
+        setSettingsHint('?? h?y ??i ph?m.');
+        return;
+      }
+      const code = e.code;
+      if (RESERVED_CODES.has(code)) {
+        setSettingsHint('Kh?ng th? d?ng ph?m <b>WASD</b>, <b>Tab</b> ho?c ph?m ch?c n?ng (Ctrl/Shift/Alt).', 'warn');
+        return;
+      }
+      const next = { ...keybinds };
+      const dupKey = Object.keys(next).find((k) => k !== recordingBind && next[k] === code);
+      if (dupKey) {
+        next[dupKey] = next[recordingBind];
+        setSettingsHint(`?? ??i <b>${BIND_LABELS[recordingBind]}</b> sang <b>${formatKeyCode(code)}</b> (ho?n ??i v?i ${BIND_LABELS[dupKey]}).`, 'ok');
+      } else {
+        setSettingsHint(`?? ??i <b>${BIND_LABELS[recordingBind]}</b> sang ph?m <b>${formatKeyCode(code)}</b>.`, 'ok');
+      }
+      next[recordingBind] = code;
+      recordingBind = null;
+      applyKeybinds(next);
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeSettingsModal();
+    }
+  }, true);
 }
 
 let rosterPreview = null;
@@ -628,6 +989,7 @@ function handleRoomState(room) {
   if (room.state === 'lobby') {
     currSnap = null;
     if (net) net.reset();
+    closeSurrenderDialog();
     document.getElementById('end-overlay').classList.add('hidden');
     showScreen('lobby');
     document.getElementById('lobby-code').textContent = room.code;
@@ -657,15 +1019,17 @@ function handleRoomState(room) {
         const li = document.createElement('li');
         const isHostPlayer = p.id === room.hostId;
         const isMe = p.id === myId;
+        const { frameClass, nameClass, plateClass } = getCosmeticClasses(p.equipped || (isMe ? getAccount()?.equipped : null));
         if (isMe) li.classList.add('is-me');
+        if (plateClass) li.classList.add('has-nameplate', plateClass);
 
         const main = document.createElement('div');
         main.className = 'player-main';
         const avatar = document.createElement('span');
-        avatar.className = `player-avatar ${team}`;
+        avatar.className = `player-avatar ${team}${frameClass ? ` ${frameClass}` : ''}`;
         avatar.textContent = (p.name || '?').trim().charAt(0).toUpperCase();
         const nameSpan = document.createElement('span');
-        nameSpan.className = 'player-name-text';
+        nameSpan.className = `player-name-text${nameClass ? ` ${nameClass}` : ''}`;
         nameSpan.textContent = p.name;
         main.append(avatar, nameSpan);
 
@@ -1094,8 +1458,24 @@ function updateHUD(snap) {
     endOv.classList.remove('hidden');
     const won = me && snap.winner === me.team;
     document.getElementById('end-title').textContent = won ? 'CHIẾN THẮNG!' : 'THẤT BẠI!';
-    document.getElementById('end-subtitle').textContent = `Đội ${snap.winner === 'blue' ? 'Xanh' : 'Đỏ'} đã phá hủy Nhà chính.`;
-    document.getElementById('btn-back-lobby').classList.toggle('hidden', currentRoom?.hostId !== myId);
+    const winningTeam = snap.winner === 'blue' ? 'Xanh' : 'Đỏ';
+    const losingTeam = snap.surrenderedTeam === 'blue' ? 'Xanh' : 'Đỏ';
+    document.getElementById('end-subtitle').textContent = snap.endReason === 'surrender'
+      ? `Đội ${losingTeam} đã đầu hàng. Đang quay về phòng...`
+      : `Đội ${winningTeam} đã phá hủy Nhà chính.`;
+    const surrenderEnded = snap.endReason === 'surrender';
+    const backButton = document.getElementById('btn-back-lobby');
+    backButton.classList.toggle('hidden', !surrenderEnded && currentRoom?.hostId !== myId);
+    backButton.textContent = surrenderEnded ? 'Quay lại phòng ngay' : 'Quay lại phòng';
+    const note = document.getElementById('end-account-note');
+    if (note) {
+      const acc = getAccount();
+      note.textContent = acc ? `Kết quả trận đã được lưu vào tài khoản ${acc.displayName}.` : '';
+      note.classList.toggle('hidden', !acc);
+    }
+    document.getElementById('btn-surrender').disabled = true;
+  } else {
+    document.getElementById('btn-surrender').disabled = false;
   }
 }
 

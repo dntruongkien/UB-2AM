@@ -41,6 +41,8 @@
     { "id": "relic_mid_bot", "x": 1985, "y": 1410, "radius": 24, "cooldown": 45 },
     { "id": "relic_red_outer", "x": 2480, "y": 904, "radius": 24, "cooldown": 45 }
   ],
+  "passiveExp": { "interval": 2.0, "amount": 4 },
+  "minionExp": { "melee": 42, "ranged": 55, "nearbyShare": 0.4, "shareRange": 500 },
   "expTable": [0, 100, 240, 420, 650, 930, 1270, 1680, 2170, 2750, 3430, 4220, 5130, 6170, 7350],
   "heroes": {
     "kien": {
@@ -58,7 +60,7 @@
       "baseDamage": 65,
       "damagePerLevel": 8,
       "speed": 158,
-      "attackRange": 120,
+      "attackRange": 150,
       "attackCooldown": 0.82,
       "projectileSpeed": 640,
       "attackShape": "slash_arc",
@@ -72,16 +74,16 @@
         "outfit": "white_school_shirt"
       },
       "skills": {
-        "Q": { "name": "Thuấn Di Thuật", "short": "Né 1 đòn đánh để ẩn thân; tái kích hoạt dịch chuyển ra sau lưng địch gây choáng.", "type": "shunshin_counter", "cooldown": 8.0, "mana": 45, "damage": 135, "desc": "Miễn 1 đòn đánh thường để ẩn thân, giảm 75% CD Chidori và tái kích hoạt dịch chuyển sau lưng gây choáng." },
-        "E": { "name": "Chidori", "short": "Lao tới bằng lôi điện gây sát thương, hồi máu và mana.", "type": "chidori_dash", "cooldown": 6.5, "mana": 50, "damage": 145, "range": 260, "heal": 75, "desc": "Xông lên với lôi điện gây sát thương, hồi máu/mana. Làm tê liệt địch bị đánh dấu Susanoo." },
-        "R": { "name": "Susanoo", "short": "Hóa Susanoo 8s, đánh thường kèm Amaterasu; tái kích hoạt bắn Mũi Tên Indra.", "type": "susanoo_form", "cooldown": 20.0, "mana": 100, "damage": 160, "indraDamage": 240, "radius": 185, "range": 480, "duration": 8.0, "desc": "Bật Susanoo 8s (giảm 25% ST, đánh thường kèm Amaterasu). Tái kích hoạt bắn Mũi Tên Indra." }
+        "Q": { "name": "Thuấn Di Thuật", "short": "Né 1 đòn đánh để ẩn thân; tái kích hoạt dịch chuyển ra sau lưng địch gây choáng.", "type": "shunshin_counter", "cooldown": 8.0, "mana": 45, "damage": 110, "desc": "Miễn 1 đòn đánh thường để ẩn thân, giảm 75% CD Chidori và tái kích hoạt dịch chuyển sau lưng gây choáng." },
+        "E": { "name": "Chidori", "short": "Lao tới bằng lôi điện gây sát thương, hồi máu và mana.", "type": "chidori_dash", "cooldown": 6.5, "mana": 50, "damage": 115, "range": 260, "heal": 60, "desc": "Xông lên với lôi điện gây sát thương, hồi máu/mana. Làm tê liệt địch bị đánh dấu Susanoo." },
+        "R": { "name": "Susanoo", "short": "Hóa Susanoo 8s, đánh thường kèm Amaterasu; tái kích hoạt bắn Mũi Tên Indra.", "type": "susanoo_form", "cooldown": 20.0, "mana": 100, "damage": 125, "damageReduction": 0.15, "indraDamage": 180, "indraDelay": 1.2, "amaterasuDps": 14, "amaterasuDpsPerLevel": 2, "radius": 185, "range": 480, "duration": 8.0, "desc": "Bật Susanoo 8s (giảm 15% sát thương nhận vào, đánh thường kèm Amaterasu). Tái kích hoạt bắn Mũi Tên Indra, rơi sau 1,2 giây." }
       }
     },
     "bach": {
       "id": "bach",
       "name": "Bách",
-      "title": "Nhà Hóa Học",
-      "role": "Pháp Sư",
+      "title": "Valo Player",
+      "role": "Xạ thủ",
       "heightCm": 165,
       "weightKg": 60,
       "radius": 20,
@@ -92,16 +94,16 @@
       "baseDamage": 66,
       "damagePerLevel": 9,
       "speed": 145,
-      "attackRange": 360,
+      "attackRange": 400,
       "attackCooldown": 0.8,
-      "projectileSpeed": 680,
-      "attackShape": "lab_flask",
-      "attackColor": "#a3e635",
+      "projectileSpeed": 980,
+      "attackShape": "bullet",
+      "attackColor": "#bae6fd",
       "visualRig": {
         "bodyColor": "#7e22ce",
         "accentColor": "#f5f3ff",
         "skinColor": "#e9b99e",
-        "weapon": "lab_flask",
+        "weapon": "vandal_kuronami",
         "headgear": "boy_hai_mai",
         "outfit": "purple_track_jacket"
       },
@@ -113,11 +115,12 @@
           "cooldown": 11.0,
           "mana": 60,
           "damage": 70,
-          "range": 560,
+          "range": 420,
           "speed": 620,
-          "radius": 160,
+          "radius": 120,
+          "detonationDelay": 0.3,
           "blind": 1.5,
-          "desc": "Ném con mắt hư không bay tới vị trí con trỏ (tối đa 560). Khi tới nơi mắt nổ thành vòng tròn bán kính 160: gây sát thương nhẹ và làm mù kẻ địch bên trong 1.5s (màn hình tím hoàn toàn)."
+          "desc": "Ném con mắt hư không bay tới vị trí con trỏ (tối đa 420). Khi tới nơi, chờ 0.3 giây rồi mắt mới nổ thành vòng tròn bán kính 120: gây sát thương nhẹ và làm mù kẻ địch bên trong 1.5s (màn hình tím hoàn toàn)."
         },
         "E": {
           "name": "Gió Lướt",
@@ -163,7 +166,7 @@
       "baseDamage": 42,
       "damagePerLevel": 5,
       "speed": 144,
-      "attackRange": 170,
+      "attackRange": 150,
       "attackCooldown": 1.05,
       "projectileSpeed": 540,
       "attackShape": "basketball",
@@ -177,6 +180,23 @@
         "outfit": "shirtless_muscular_basketball"
       },
       "skills": {
+        "Q": {
+          "name": "Đẩy Ngực Tăng Cơ",
+          "short": "Đẩy ngực 1.5s rồi hóa to, nhận giáp và gây sát thương làm chậm xung quanh.",
+          "type": "bench_press_buff",
+          "cooldown": 12.0,
+          "mana": 55,
+          "chargeTime": 1.5,
+          "duration": 4.0,
+          "shield": 220,
+          "scale": 1.5,
+          "pulseInterval": 0.5,
+          "pulseRadius": 135,
+          "pulseDamage": 22,
+          "slow": 0.3,
+          "slowDuration": 0.75,
+          "desc": "Nằm xuống ghế bench đẩy ngực trong 1.5s, sau đó nhận giáp ảo (220), hóa to gấp 1.5 lần trong 4s và mỗi 0.5s tỏa vòng tròn xung quanh gây sát thương nhỏ (22) kèm làm chậm 30%."
+        },
         "E": {
           "name": "SH 2022 125i",
           "short": "Lái xe SH tăng tốc, giảm sát thương nhận; va chạm làm choáng.",
@@ -220,7 +240,7 @@
       "baseDamage": 62,
       "damagePerLevel": 8,
       "speed": 154,
-      "attackRange": 260,
+      "attackRange": 150,
       "attackCooldown": 0.85,
       "projectileSpeed": 820,
       "attackShape": "bullet",
@@ -236,7 +256,7 @@
       "skills": {
         "Q": {
           "name": "Gậy Công An",
-          "short": "Cầm gậy 5s: đánh hình quạt, tăng tốc đánh, hút máu và làm chậm.",
+          "short": "Cầm gậy 5s: +50% tốc đánh, đánh hình quạt, hút máu và làm chậm.",
           "type": "police_baton",
           "cooldown": 10.0,
           "mana": 45,
@@ -245,26 +265,27 @@
           "lifesteal": 0.22,
           "slow": 0.35,
           "slowDuration": 1.2,
-          "attackSpeedBoost": 0.25,
-          "desc": "Rút gậy trắng công an trong 5s (+25% tốc đánh), cường hóa đòn đánh thường thành vung gậy hình quạt phía trước, hút máu 22% và làm chậm 35%."
+          "attackSpeedBoost": 0.5,
+          "desc": "Rút gậy trắng công an trong 5s (+50% tốc đánh), cường hóa đòn đánh thường thành vung gậy hình quạt phía trước, hút máu 22% và làm chậm 35%."
         },
         "E": {
           "name": "Xích Khống Chế",
-          "short": "Ném xích, trúng tướng địch thì làm choáng và lao tới.",
+          "short": "Ném xích (đứng yên 0.3s khi ném); trúng tướng địch sẽ làm choáng suốt lúc Dũng lao tới.",
           "type": "chain_hook_dash",
           "cooldown": 11.0,
           "mana": 55,
           "damage": 120,
+          "radius": 44,
           "chargeTime": 0.3,
           "range": 360,
-          "flyTime": 0.5,
+          "flyTime": 0.3,
           "dashTime": 0.5,
           "stun": 0.5,
-          "desc": "Tụ lực 0.3s rồi ném xích thẳng về hướng con trỏ trong 0.5s. Trúng tướng địch sẽ làm choáng 0.5s và lao tới."
+          "desc": "Tụ lực 0.3s rồi đứng yên 0.3s ném xích về hướng con trỏ (tầm xa 360, vùng va chạm rộng). Trúng tướng địch sẽ làm choáng mục tiêu trong suốt thời gian Dũng lao tới (0.5s)."
         },
         "R": {
           "name": "Nhà Tù Không Gian",
-          "short": "Ném còng, kéo cả hai vào Nhà Tù Không Gian đấu tay đôi tối đa 10s.",
+          "short": "Ném còng, vào Nhà Tù Không Gian tối đa 10s và lập tức hồi đầy máu.",
           "type": "prison_duel",
           "cooldown": 30.0,
           "mana": 100,
@@ -272,8 +293,8 @@
           "range": 420,
           "speed": 760,
           "duration": 10.0,
-          "radius": 390,
-          "desc": "Ném còng tay về hướng con trỏ. Trúng tướng địch sẽ đưa cả hai vào Nhà Tù Không Gian rộng lớn tối đa 10s (trở về khi hết giờ hoặc có 1 người bị hạ)."
+          "radius": 780,
+          "desc": "Ném còng tay về hướng con trỏ. Trúng tướng địch sẽ đưa cả hai vào Nhà Tù Không Gian bán kính 780 tối đa 10s (trở về khi hết giờ hoặc có 1 người bị hạ); Dũng lập tức hồi đầy máu khi vào tù."
         }
       }
     },
@@ -292,7 +313,7 @@
       "baseDamage": 44,
       "damagePerLevel": 5,
       "speed": 150,
-      "attackRange": 310,
+      "attackRange": 380,
       "attackCooldown": 0.95,
       "projectileSpeed": 620,
       "attackShape": "syringe",
@@ -331,9 +352,9 @@
           "duration": 0.5,
           "range": 400,
           "radius": 105,
-          "heal": 48,
-          "stealthDuration": 2.0,
-          "desc": "Minh nhảy tối đa 400 đơn vị về phía con trỏ trong 0.5 giây. Khi đáp xuống, tạo vòng cấp cứu nhỏ; Minh và đồng minh bên trong được hồi một ít máu ngay lập tức và tàng hình trong 2 giây."
+          "heal": 96,
+          "stealthDuration": 2.5,
+          "desc": "Minh nhảy tối đa 400 đơn vị về phía con trỏ trong 0.5 giây. Khi đáp xuống, tạo vòng cấp cứu nhỏ; lượng hồi máu cho Minh và đồng minh được tăng gấp đôi, đồng thời tàng hình trong 2.5 giây. Khi đang tàng hình, đánh thường và dùng kỹ năng không làm lộ vị trí."
         },
         "R": {
           "name": "Khu Vực Cấp Cứu",
@@ -343,8 +364,9 @@
           "mana": 95,
           "duration": 6.0,
           "radius": 160,
-          "healPerSecond": 34,
-          "desc": "Tạo vùng cấp cứu bán kính 160 quanh Minh trong 6 giây, hồi máu mỗi giây cho đồng minh đứng bên trong."
+          "healPerSecond": 68,
+          "firstHealShield": 36,
+          "desc": "Tạo vùng cấp cứu bán kính 160 quanh Minh trong 6 giây, hồi máu mỗi giây gấp đôi cho đồng minh đứng bên trong. Mỗi đồng minh và Minh nhận thêm 36 giáp ở lần đầu được hồi máu trong vùng."
         }
       }
     },
@@ -363,7 +385,7 @@
       "baseDamage": 54,
       "damagePerLevel": 7,
       "speed": 150,
-      "attackRange": 300,
+      "attackRange": 380,
       "attackCooldown": 0.88,
       "projectileSpeed": 680,
       "attackShape": "shuttlecock",
@@ -379,16 +401,16 @@
       "skills": {
         "Q": {
           "name": "Dung Dịch Trắng",
-          "short": "Đánh dấu vùng tại con trỏ, 0.5s sau nổ dung dịch trắng khóa chặt địch 1.2s.",
+          "short": "Đánh dấu vùng tại con trỏ, 0.7s sau nổ dung dịch trắng khóa chặt địch 1.2s.",
           "type": "root_splash",
           "cooldown": 12.0,
           "mana": 70,
-          "damage": 60,
-          "range": 650,
+          "damage": 40,
+          "range": 450,
           "radius": 110,
-          "delay": 0.5,
+          "delay": 0.7,
           "root": 1.2,
-          "desc": "Tạo một vòng tròn bán kính 110 tại con trỏ chuột (tối đa 650). Sau 0.5 giây dung dịch trắng nổ tung tại đó: gây sát thương và khóa chặt kẻ địch bên trong, khiến chúng bất động (không thể di chuyển hay tốc biến) trong 1.2 giây."
+          "desc": "Tạo một vòng tròn bán kính 110 tại con trỏ chuột (tối đa 450). Sau 0.7 giây dung dịch trắng nổ tung tại đó: gây sát thương và khóa chặt kẻ địch bên trong, khiến chúng bất động (không thể di chuyển hay tốc biến) trong 1.2 giây."
         },
         "E": {
           "name": "Vợt Khổng Lồ",
@@ -396,7 +418,7 @@
           "type": "racket_smash",
           "cooldown": 9.0,
           "mana": 55,
-          "damage": 110,
+          "damage": 70,
           "length": 240,
           "nearWidth": 45,
           "farWidth": 120,
@@ -406,11 +428,11 @@
         },
         "R": {
           "name": "Mưa Cúp Vàng",
-          "short": "Cưỡi dê đứng im, triệu hồi tượng Messi + mưa cúp 4s: sát thương liên tục, làm chậm 40%.",
+          "short": "Mưa cúp 4s gây sát thương, làm chậm; mỗi nhịp trúng có 30% đóng băng 0,2s.",
           "type": "messi_rain",
           "cooldown": 32.0,
           "mana": 100,
-          "damage": 40,
+          "damage": 22,
           "range": 650,
           "radius": 220,
           "duration": 4.0,
@@ -421,7 +443,9 @@
           "rootedMultiplier": 2.5,
           "slow": 0.4,
           "slowDuration": 1.0,
-          "desc": "Minh Anh cưỡi dê đứng im tại chỗ (không thể di chuyển) và triệu hồi tượng Messi giơ cao hai tay cùng vòng tròn bán kính 220 tại con trỏ chuột (tối đa 650). Trong 4 giây cúp vàng World Cup rơi liên tục xuống vùng; cứ mỗi 0.5 giây kẻ địch đứng trong vùng nhận sát thương và bị làm chậm 40% trong 1 giây. Kẻ địch đang bị khóa chặt bởi Q chịu sát thương gấp 2.5 lần."
+          "freezeChance": 0.3,
+          "freezeDuration": 0.2,
+          "desc": "Minh Anh cưỡi dê đứng im tại chỗ (không thể di chuyển) và triệu hồi tượng Messi giơ cao hai tay cùng vòng tròn bán kính 220 tại con trỏ chuột (tối đa 650). Trong 4 giây cúp vàng World Cup rơi liên tục xuống vùng; mỗi 0.5 giây kẻ địch đứng trong vùng nhận sát thương, bị làm chậm 40% trong 1 giây và có 30% xác suất bị đóng băng 0,2 giây. Kẻ địch đang bị khóa chặt bởi Q chịu sát thương gấp 2.5 lần."
         }
       }
     },
@@ -440,7 +464,7 @@
       "baseDamage": 60,
       "damagePerLevel": 8,
       "speed": 145,
-      "attackRange": 285,
+      "attackRange": 150,
       "attackCooldown": 0.9,
       "projectileSpeed": 620,
       "attackShape": "billiard_ball",
@@ -492,6 +516,96 @@
           "desc": "3 thức, ấn R liên tiếp (mỗi thức cách nhau tối đa 4s). Thức 1: gậy hóa khổng lồ vụt ngang hình quạt, gây sát thương, hồi máu và làm chậm. Thức 2: chọc thẳng và lướt theo một đoạn ngắn, gây sát thương và làm chậm. Thức 3: trải một vùng mặt bàn bi-a hình tứ giác phía trước, 0.3s sau chọc ra 5 viên bi xòe đều; mỗi kẻ địch trúng bi nhận sát thương (1 lần), Đạt Trịnh hồi máu."
         }
       }
+    },
+    "dang": {
+      "id": "dang",
+      "name": "Đăng",
+      "title": "Công Chúa",
+      "role": "Đỡ Đòn",
+      "heightCm": 183,
+      "weightKg": 75,
+      "radius": 22,
+      "baseHp": 800,
+      "hpPerLevel": 100,
+      "baseMana": 290,
+      "manaPerLevel": 26,
+      "baseDamage": 58,
+      "damagePerLevel": 7,
+      "speed": 148,
+      "attackRange": 180,
+      "attackCooldown": 0.9,
+      "projectileSpeed": 700,
+      "attackShape": "boxing_glove_v2",
+      "attackColor": "#f472b6",
+      "visualRig": {
+        "bodyColor": "#f472b6",
+        "accentColor": "#fbcfe8",
+        "skinColor": "#c8967c",
+        "weapon": "boxing_gloves_v2",
+        "headgear": "dang_v2_heart_glasses",
+        "outfit": "pink_princess_dress_v2"
+      },
+      "skills": {}
+    },
+    "vanh": {
+      "id": "vanh",
+      "name": "Vanh",
+      "title": "Nghiện",
+      "role": "Đấu Sĩ",
+      "heightCm": 168,
+      "weightKg": 58,
+      "radius": 20,
+      "baseHp": 680,
+      "hpPerLevel": 84,
+      "baseMana": 280,
+      "manaPerLevel": 28,
+      "baseDamage": 62,
+      "damagePerLevel": 8,
+      "speed": 162,
+      "attackRange": 240,
+      "attackCooldown": 0.78,
+      "projectileSpeed": 780,
+      "attackShape": "cat_claw_slash",
+      "attackColor": "#fb923c",
+      "visualRig": {
+        "bodyColor": "#f8fafc",
+        "accentColor": "#fb923c",
+        "skinColor": "#d8a989",
+        "weapon": "cat_claws_vanh",
+        "headgear": "vanh_curly_glasses",
+        "outfit": "vanh_tank_shorts_cat"
+      },
+      "skills": {}
+    },
+    "kai": {
+      "id": "kai",
+      "name": "Kai",
+      "title": "Doanh Nhân",
+      "role": "Xạ thủ",
+      "heightCm": 170,
+      "weightKg": 65,
+      "radius": 20,
+      "baseHp": 560,
+      "hpPerLevel": 72,
+      "baseMana": 310,
+      "manaPerLevel": 32,
+      "baseDamage": 68,
+      "damagePerLevel": 9,
+      "speed": 164,
+      "attackRange": 390,
+      "attackCooldown": 0.72,
+      "projectileSpeed": 880,
+      "attackShape": "casino_chip",
+      "attackColor": "#f59e0b",
+      "visualRig": {
+        "bodyColor": "#111827",
+        "accentColor": "#f59e0b",
+        "skinColor": "#d5a78a",
+        "weapon": "kai_casino_chips",
+        "headgear": "kai_short_glasses",
+        "outfit": "kai_black_suit"
+      },
+      "skills": {}
     }
   }
 }
