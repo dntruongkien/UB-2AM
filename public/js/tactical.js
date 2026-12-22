@@ -1153,13 +1153,15 @@ export class TacticalRange {
     this.camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.05, 300);
     this.camera.rotation.order = 'YXZ';
 
-    scene.add(new THREE.HemisphereLight(0xfff1d6, 0x5c4a3a, 1.05));
+    const hemi = new THREE.HemisphereLight(0xfff1d6, 0x5c4a3a, 1.05);
+    scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xffe8bd, 1.65);
     sun.position.set(10, 22, 8);
     scene.add(sun);
     const fillLight = new THREE.DirectionalLight(0xbfd8f5, 0.55);
     fillLight.position.set(-12, 10, -14);
     scene.add(fillLight);
+    this.arenaLights = [hemi, sun, fillLight]; // tắt khi vào map trường (map có nắng và bóng riêng)
 
     // Map The Range (Phòng tập bắn Valorant) — gom vào arenaGroup để ẩn khi chuyển sang Map THPT Uông Bí
     this.arenaGroup = new THREE.Group();
@@ -2504,6 +2506,7 @@ export class TacticalRange {
   render() {
     const r = this.renderer;
     if (!r) return;
+    if (this.campus?.group.visible) this.campus.update(performance.now() / 1000, this.camera);
     r.clear();
     r.render(this.scene, this.camera);
     r.clearDepth();
@@ -2601,14 +2604,7 @@ export class TacticalRange {
     if (this.arenaGroup) this.arenaGroup.visible = false;
     for (const d of this.dummies) this.scene.remove(d.group);
     this.dummies = [];
-    if (!this.campus) {
-      this.campus = buildUongBiCampus(this.scene);
-    } else {
-      this.campus.group.visible = true;
-    }
-    this.solids = this.campus.solids;
-    this.scene.background = new THREE.Color(0x87c5f5);
-    this.scene.fog = new THREE.Fog(0x9bd1f7, 90, 240);
+    this._showCampus();
     for (const sp of this.campus.dummySpots) {
       this.dummies.push(new Dummy(this.scene, sp.x, sp.z, { y: sp.y, moving: sp.moving, range: sp.range, speed: sp.speed }));
     }
@@ -2619,7 +2615,7 @@ export class TacticalRange {
     this.p.yaw = sp.yaw;
     this.p.pitch = 0;
     this.p.onGround = true;
-    this.root.querySelector('.fps-title small').textContent = '• Map THPT Uông Bí (Mô hình tạm)';
+    this.root.querySelector('.fps-title small').textContent = '• Map THPT Uông Bí';
     if (this.el.minimap) this.el.minimap.classList.remove('hidden');
     this._toast('Map THPT Uông Bí • Nhấn T để đổi nhanh giữa ATK Spawn và DEF Spawn');
     this._lock();
@@ -3034,11 +3030,16 @@ export class TacticalRange {
     if (this.arenaGroup) this.arenaGroup.visible = false;
     for (const d of this.dummies) this.scene.remove(d.group);
     this.dummies = [];
-    if (!this.campus) this.campus = buildUongBiCampus(this.scene);
-    else this.campus.group.visible = true;
+    this._showCampus();
+  }
+
+  // Dựng (một lần) và bật map trường cùng trời, sương, nắng của nó
+  _showCampus() {
+    if (!this.campus) this.campus = buildUongBiCampus(this.scene, { renderer: this.renderer });
+    this.campus.group.visible = true;
     this.solids = this.campus.solids;
-    this.scene.background = new THREE.Color(0x87c5f5);
-    this.scene.fog = new THREE.Fog(0x9bd1f7, 90, 240);
+    this.campus.applyEnvironment(this.scene);
+    for (const l of this.arenaLights) l.visible = false;
   }
 
   _roomToast(text) {
