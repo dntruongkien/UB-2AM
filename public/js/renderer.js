@@ -5,6 +5,9 @@ import { polishHeroMesh, updateHeroPolish } from './heroPolish.js';
 import { HeroFX } from './fx.js';
 import { createVoidEye, createKunai } from './bachAssets.js';
 import { MinhAnhFX } from './minhAnhAssets.js';
+import { buildAramWorld } from './aramWorld.js';
+import { buildStructures, updateStructures, buildRelic, MinionArmy } from './aramUnits.js';
+import { pointScale } from './aramKit.js';
 
 // Bi số 8: cầu đen bóng, vòng tròn trắng có số 8, quầng tím mờ khi chờ dịch chuyển
 function createEightBall(radius) {
@@ -61,8 +64,8 @@ export class GameRenderer {
     this.renderer.toneMappingExposure = 1.1;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x111633);
-    this.scene.fog = new THREE.FogExp2(0x111633, 0.00022);
+    this.scene.background = new THREE.Color(0x1a2a66);
+    this.scene.fog = new THREE.FogExp2(0x22337a, 0.00012);
 
     // Camera cố định góc nghiêng từ trên cao kiểu LoL / Liên Quân (~53 độ)
     this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 20, 8000);
@@ -79,16 +82,13 @@ export class GameRenderer {
     this.quality = 'high';
 
     this.heroMeshes = new Map();
-    this.minionMeshes = new Map();
-    this.structureMeshes = new Map();
     this.relicMeshes = new Map();
     this.bushMeshes = [];
     this.projMeshes = [];
     this.effectMeshes = [];
 
     this._setupLights();
-    this._buildHowlingAbyss3D();
-    this._buildSnow();
+    this._buildAramMap();
     this._buildPrisonArena();
     this.fx = new HeroFX(this.scene, config);
     this.maFx = new MinhAnhFX(this.scene, this.fx);
@@ -190,6 +190,7 @@ export class GameRenderer {
     this.hudCanvas.width = Math.floor(w * dpr);
     this.hudCanvas.height = Math.floor(h * dpr);
     this.hudCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    pointScale.value = (h * dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
   }
 
   screenToWorld(screenX, screenY) {
@@ -217,13 +218,23 @@ export class GameRenderer {
     dir.shadow.mapSize.height = 2048;
     dir.shadow.camera.near = 200;
     dir.shadow.camera.far = 5000;
-    const d = 2200;
+    const d = 1250; // bóng chỉ phủ quanh camera (xem _followSun) nên nét hơn
     dir.shadow.camera.left = -d;
     dir.shadow.camera.right = d;
     dir.shadow.camera.top = d;
     dir.shadow.camera.bottom = -d;
     this.dirLight = dir;
-    this.scene.add(dir);
+    this.scene.add(dir, dir.target);
+  }
+
+  // Dời vùng đổ bóng theo camera, bám lưới điểm ảnh của shadow map để bóng không rung
+  _followSun() {
+    const dir = this.dirLight;
+    const step = 2500 / dir.shadow.mapSize.width * 8;
+    const x = Math.round(this.camTarget.x / step) * step;
+    const z = Math.round(this.camTarget.z / step) * step;
+    dir.target.position.set(x, 0, z);
+    dir.position.set(x + 1200, 1700, z + 1800);
   }
 
   setQuality(level) {
@@ -247,388 +258,21 @@ export class GameRenderer {
         }
       }
     }
-    if (this.snowPoints) {
-      this.snowPoints.visible = q !== 'low';
-    }
+    if (this.world) for (const o of [this.world.petals, this.world.group.getObjectByName('grassBlades')]) o.visible = q !== 'low';
     this.renderer.toneMappingExposure = q === 'low' ? 1.15 : 1.1;
     if (this.fx) this.fx.setQuality(q);
     this.resize();
   }
 
-  _createSpiritTree(x, y, z, scale, isSakura) {
-    const tree = new THREE.Group();
-    tree.position.set(x, y, z);
-    tree.scale.setScalar(scale);
-
-    const barkMat = new THREE.MeshStandardMaterial({
-      color: isSakura ? 0x4a2e2b : 0x2e294e,
-      roughness: 0.9,
-    });
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(7, 15, 64, 8), barkMat);
-    trunk.position.y = 32;
-    trunk.rotation.z = 0.08;
-    trunk.castShadow = true;
-    tree.add(trunk);
-
-    // Rễ cây & cành phụ uốn lượn
-    for (let r = 0; r < 3; r++) {
-      const root = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 5.5, 20, 6), barkMat);
-      const ang = (r * Math.PI * 2) / 3;
-      root.position.set(Math.cos(ang) * 10, 6, Math.sin(ang) * 10);
-      root.rotation.z = Math.cos(ang) * 0.7;
-      root.rotation.x = -Math.sin(ang) * 0.7;
-      tree.add(root);
-    }
-    const branch1 = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 6, 32, 6), barkMat);
-    branch1.position.set(-14, 54, 8);
-    branch1.rotation.z = 0.72;
-    const branch2 = new THREE.Mesh(new THREE.CylinderGeometry(3, 5.5, 28, 6), barkMat);
-    branch2.position.set(14, 58, -8);
-    branch2.rotation.z = -0.68;
-    tree.add(branch1, branch2);
-
-    const palette = isSakura
-      ? [0xf472b6, 0xf9a8d4, 0xfb7185, 0xfce7f3]
-      : [0x60a5fa, 0x818cf8, 0xa78bfa, 0x67e8f9];
-    const canopyCoords = [
-      [0, 76, 0, 32],
-      [-24, 64, 14, 24],
-      [24, 66, -12, 23],
-      [10, 86, 16, 20],
-      [-16, 82, -14, 21],
-      [0, 94, 0, 17],
-    ];
-    canopyCoords.forEach(([cx, cy, cz, cr], idx) => {
-      const mat = new THREE.MeshStandardMaterial({
-        color: palette[idx % palette.length],
-        emissive: palette[idx % palette.length],
-        emissiveIntensity: 0.18,
-        roughness: 0.62,
-      });
-      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(cr, 1), mat);
-      puff.position.set(cx, cy, cz);
-      puff.scale.set(1.18, 0.76, 1.18);
-      puff.castShadow = true;
-      tree.add(puff);
-    });
-
-    // Cánh hoa rụng quanh gốc cây
-    const petalPatch = new THREE.Mesh(
-      new THREE.CircleGeometry(24, 12),
-      new THREE.MeshBasicMaterial({ color: palette[1], transparent: true, opacity: 0.3, side: THREE.DoubleSide })
-    );
-    petalPatch.rotation.x = -Math.PI / 2;
-    petalPatch.position.y = 1.2;
-    tree.add(petalPatch);
-    return tree;
-  }
-
-  _buildHowlingAbyss3D() {
-    const map = this.config.map;
-    const bs = map.bridgeStart;
-    const be = map.bridgeEnd;
-    const dx = be.x - bs.x;
-    const dz = be.y - bs.y;
-    const len = Math.hypot(dx, dz);
-    const angle = Math.atan2(dz, dx);
-    const hw = map.bridgeHalfWidth;
-
-    // Đáy vực sương mù Hoa Linh huyền ảo
-    const abyss = new THREE.Mesh(
-      new THREE.PlaneGeometry(9000, 9000),
-      new THREE.MeshStandardMaterial({ color: 0x0b1026, roughness: 0.95 })
-    );
-    abyss.rotation.x = -Math.PI / 2;
-    abyss.position.set(map.width / 2, -320, map.height / 2);
-    this.scene.add(abyss);
-
-    // Các đảo đá và cột đá nổi dưới vực sâu
-    const cliffRockMat = new THREE.MeshStandardMaterial({ color: 0x1e253d, roughness: 0.88 });
-    for (let i = 0; i < 22; i++) {
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(75 + (i % 4) * 35, 0), cliffRockMat);
-      rock.position.set(
-        (i * 430) % map.width,
-        -235 - (i % 3) * 35,
-        (i * 350) % map.height
-      );
-      rock.scale.set(1.7, 0.65, 1.3);
-      this.scene.add(rock);
-    }
-
-    // Nhóm cây cầu chéo 45 độ chia 2 nửa: Tím Lam (Đội Xanh) & Xanh Rêu Anh Đào (Đội Đỏ)
-    const bridgeGroup = new THREE.Group();
-    bridgeGroup.position.set((bs.x + be.x) / 2, 0, (bs.y + be.y) / 2);
-    bridgeGroup.rotation.y = -angle;
-
-    const halfLen = len / 2;
-    const blueDeck = new THREE.Mesh(
-      new THREE.BoxGeometry(halfLen, 84, hw * 2),
-      new THREE.MeshStandardMaterial({ color: 0x463d73, roughness: 0.78, metalness: 0.08 })
-    );
-    blueDeck.position.set(-halfLen / 2, -42, 0);
-    blueDeck.receiveShadow = true;
-
-    const redDeck = new THREE.Mesh(
-      new THREE.BoxGeometry(halfLen, 84, hw * 2),
-      new THREE.MeshStandardMaterial({ color: 0x4c6e47, roughness: 0.82, metalness: 0.05 })
-    );
-    redDeck.position.set(halfLen / 2, -42, 0);
-    redDeck.receiveShadow = true;
-    bridgeGroup.add(blueDeck, redDeck);
-
-    // Vách đá gầm cầu tạo cảm giác cầu đá bắc qua vực sâu
-    const underCliff = new THREE.Mesh(
-      new THREE.BoxGeometry(len * 0.96, 180, hw * 1.75),
-      new THREE.MeshStandardMaterial({ color: 0x1e2235, roughness: 0.92 })
-    );
-    underCliff.position.y = -170;
-    bridgeGroup.add(underCliff);
-
-    // Đường rune phát sáng & gạch lát cầu chi tiết
-    const runeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.34, side: THREE.DoubleSide });
-    for (const zOff of [-hw * 0.45, 0, hw * 0.45]) {
-      const laneLine = new THREE.Mesh(new THREE.PlaneGeometry(len * 0.92, zOff === 0 ? 10 : 6), runeMat);
-      laneLine.rotation.x = -Math.PI / 2;
-      laneLine.position.set(0, 0.9, zOff);
-      bridgeGroup.add(laneLine);
-    }
-    const seamMat = new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.22, side: THREE.DoubleSide });
-    for (let sx = -halfLen + 90; sx < halfLen; sx += 110) {
-      const seam = new THREE.Mesh(new THREE.PlaneGeometry(4, hw * 1.94), seamMat);
-      seam.rotation.x = -Math.PI / 2;
-      seam.position.set(sx, 0.6, 0);
-      bridgeGroup.add(seam);
-    }
-
-    // Vòm trụ đá chống đỡ dưới gầm cầu
-    const archMat = new THREE.MeshStandardMaterial({ color: 0x262b44, roughness: 0.88 });
-    for (let ax = -halfLen + 260; ax <= halfLen - 260; ax += 420) {
-      const buttress = new THREE.Mesh(new THREE.BoxGeometry(56, 170, hw * 2.08), archMat);
-      buttress.position.set(ax, -125, 0);
-      bridgeGroup.add(buttress);
-    }
-
-    // Lan can đá chạm khắc + trụ đèn lồng phát sáng hai bên mép cầu
-    const blueRailMat = new THREE.MeshStandardMaterial({ color: 0x332c54, roughness: 0.7 });
-    const redRailMat = new THREE.MeshStandardMaterial({ color: 0x344a32, roughness: 0.72 });
-    for (const side of [-1, 1]) {
-      const railB = new THREE.Mesh(new THREE.BoxGeometry(halfLen, 26, 26), blueRailMat);
-      railB.position.set(-halfLen / 2, 12, side * (hw + 13));
-      railB.castShadow = true;
-      const railR = new THREE.Mesh(new THREE.BoxGeometry(halfLen, 26, 26), redRailMat);
-      railR.position.set(halfLen / 2, 12, side * (hw + 13));
-      railR.castShadow = true;
-      bridgeGroup.add(railB, railR);
-
-      for (let x = -halfLen + 140; x < halfLen; x += 240) {
-        const isRedSide = x > 0;
-        const pillar = new THREE.Mesh(new THREE.BoxGeometry(30, 50, 34), isRedSide ? redRailMat : blueRailMat);
-        pillar.position.set(x, 23, side * (hw + 16));
-        pillar.castShadow = true;
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(36, 7, 40), isRedSide ? redRailMat : blueRailMat);
-        cap.position.set(x, 49, side * (hw + 16));
-        const lantern = new THREE.Mesh(
-          new THREE.OctahedronGeometry(8, 0),
-          new THREE.MeshBasicMaterial({ color: isRedSide ? 0xf9a8d4 : 0x67e8f9 })
-        );
-        lantern.position.set(x, 60, side * (hw + 16));
-        bridgeGroup.add(pillar, cap, lantern);
-      }
-    }
-
-    // Cổng đền Torii ở hai đầu Tế Đàn
-    for (const [gx, isRedGate] of [[-halfLen + 185, false], [halfLen - 185, true]]) {
-      const gateMat = new THREE.MeshStandardMaterial({ color: isRedGate ? 0x9f1239 : 0x312e81, roughness: 0.55 });
-      const gateGlow = new THREE.MeshBasicMaterial({ color: isRedGate ? 0xf9a8d4 : 0x67e8f9 });
-      const postL = new THREE.Mesh(new THREE.CylinderGeometry(11, 14, 130, 8), gateMat);
-      postL.position.set(gx, 65, -145);
-      const postR = new THREE.Mesh(new THREE.CylinderGeometry(11, 14, 130, 8), gateMat);
-      postR.position.set(gx, 65, 145);
-      const beamTop = new THREE.Mesh(new THREE.BoxGeometry(24, 18, 350), gateMat);
-      beamTop.position.set(gx, 128, 0);
-      const beamSub = new THREE.Mesh(new THREE.BoxGeometry(16, 12, 310), gateMat);
-      beamSub.position.set(gx, 102, 0);
-      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(14, 0), gateGlow);
-      gem.position.set(gx, 115, 0);
-      bridgeGroup.add(postL, postR, beamTop, beamSub, gem);
-    }
-
-    // Thác nước đa tầng phát sáng đổ từ mép cầu xuống vực sâu
-    for (const [wx, wz] of [[420, hw + 20], [-680, -(hw + 20)]]) {
-      const fall = new THREE.Mesh(
-        new THREE.PlaneGeometry(175, 350),
-        new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.4, side: THREE.DoubleSide })
-      );
-      fall.position.set(wx, -165, wz + (wz > 0 ? 24 : -24));
-      fall.rotation.x = wz > 0 ? -0.18 : 0.18;
-      const fallFoam = new THREE.Mesh(
-        new THREE.PlaneGeometry(75, 340),
-        new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.52, side: THREE.DoubleSide })
-      );
-      fallFoam.position.set(wx, -165, wz + (wz > 0 ? 26 : -26));
-      fallFoam.rotation.x = wz > 0 ? -0.18 : 0.18;
-      const mist = new THREE.Mesh(
-        new THREE.CircleGeometry(130, 24),
-        new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
-      );
-      mist.rotation.x = -Math.PI / 2;
-      mist.position.set(wx, -315, wz + (wz > 0 ? 55 : -55));
-      bridgeGroup.add(fall, fallFoam, mist);
-    }
-
-    // Cây hoa anh đào & cây linh hồn hai bên thành cầu
-    for (let x = -halfLen + 180; x <= halfLen - 180; x += 290) {
-      const isSakura = x >= -60;
-      bridgeGroup.add(this._createSpiritTree(x, 6, -(hw + 72), 1.05 + (Math.abs(x) % 3) * 0.12, isSakura));
-      bridgeGroup.add(this._createSpiritTree(x + 120, 6, hw + 72, 1.0 + (Math.abs(x) % 2) * 0.15, isSakura));
-    }
-
-    // Phù điêu vòng tròn ma pháp xoắn ốc giữa cầu
-    const centerRingMat = new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.42, side: THREE.DoubleSide });
-    const midRing1 = new THREE.Mesh(new THREE.RingGeometry(132, 145, 48), centerRingMat);
-    midRing1.rotation.x = -Math.PI / 2;
-    midRing1.position.y = 1.1;
-    const midRing2 = new THREE.Mesh(new THREE.RingGeometry(82, 92, 48), runeMat);
-    midRing2.rotation.x = -Math.PI / 2;
-    midRing2.position.y = 1.1;
-    const midCore = new THREE.Mesh(new THREE.RingGeometry(36, 44, 32), centerRingMat);
-    midCore.rotation.x = -Math.PI / 2;
-    midCore.position.y = 1.1;
-    bridgeGroup.add(midRing1, midRing2, midCore);
-
-    this.scene.add(bridgeGroup);
-
-    // Tế đàn Xanh & Đỏ có bậc đá phát sáng
-    for (const team of ['blue', 'red']) {
-      const f = this.config.fountains[team];
-      const fCol = team === 'blue' ? 0x67e8f9 : 0xf472b6;
-      const pad = new THREE.Mesh(
-        new THREE.RingGeometry(f.radius * 0.72, f.radius, 40),
-        new THREE.MeshBasicMaterial({ color: fCol, transparent: true, opacity: 0.52, side: THREE.DoubleSide })
-      );
-      pad.rotation.x = -Math.PI / 2;
-      pad.position.set(f.x, 1.2, f.y);
-      const innerPad = new THREE.Mesh(
-        new THREE.RingGeometry(f.radius * 0.35, f.radius * 0.48, 32),
-        new THREE.MeshBasicMaterial({ color: fCol, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
-      );
-      innerPad.rotation.x = -Math.PI / 2;
-      innerPad.position.set(f.x, 1.3, f.y);
-      this.scene.add(pad, innerPad);
-    }
-
-    // Công trình 3D chi tiết (Trụ, Nhà lính, Nhà chính)
-    for (const st of this.config.structures) {
-      const grp = new THREE.Group();
-      grp.position.set(st.x, 0, st.y);
-      const isBlue = st.team === 'blue';
-      const stoneMat = new THREE.MeshStandardMaterial({ color: isBlue ? 0x312e59 : 0x3f2e3e, roughness: 0.62 });
-      const trimMat = new THREE.MeshStandardMaterial({ color: isBlue ? 0x818cf8 : 0xf472b6, metalness: 0.4, roughness: 0.25 });
-      const glowColor = isBlue ? 0x38bdf8 : 0xf43f5e;
-      const crystalMat = new THREE.MeshStandardMaterial({
-        color: glowColor,
-        emissive: glowColor,
-        emissiveIntensity: 0.95,
-        roughness: 0.15,
-      });
-
-      if (st.type === 'turret') {
-        const plinth = new THREE.Mesh(new THREE.CylinderGeometry(st.radius * 0.92, st.radius * 1.08, 14, 8), stoneMat);
-        plinth.position.y = 7;
-        const base = new THREE.Mesh(new THREE.CylinderGeometry(st.radius * 0.72, st.radius * 0.88, 28, 8), stoneMat);
-        base.position.y = 26;
-        base.castShadow = true;
-        for (let b = 0; b < 4; b++) {
-          const a = (b * Math.PI) / 2;
-          const buttress = new THREE.Mesh(new THREE.BoxGeometry(12, 34, 16), trimMat);
-          buttress.position.set(Math.cos(a) * (st.radius * 0.72), 20, Math.sin(a) * (st.radius * 0.72));
-          buttress.rotation.y = -a;
-          grp.add(buttress);
-        }
-        const collar = new THREE.Mesh(new THREE.CylinderGeometry(25, 25, 8, 8), trimMat);
-        collar.position.y = 43;
-        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(14, 21, 52, 8), stoneMat);
-        pillar.position.y = 68;
-        pillar.castShadow = true;
-        const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(16, 0), crystalMat);
-        crystal.position.y = 114;
-        const halo = new THREE.Mesh(
-          new THREE.TorusGeometry(23, 2.3, 6, 24),
-          new THREE.MeshBasicMaterial({ color: glowColor, transparent: true, opacity: 0.75 })
-        );
-        halo.rotation.x = Math.PI / 2;
-        halo.position.y = 114;
-        const shards = new THREE.Group();
-        shards.position.y = 114;
-        for (let s = 0; s < 3; s++) {
-          const sa = (s * Math.PI * 2) / 3;
-          const sh = new THREE.Mesh(new THREE.OctahedronGeometry(4.5, 0), crystalMat);
-          sh.position.set(Math.cos(sa) * 26, 0, Math.sin(sa) * 26);
-          shards.add(sh);
-        }
-        const rangeRing = new THREE.Mesh(
-          new THREE.RingGeometry(st.range - 3, st.range, 56),
-          new THREE.MeshBasicMaterial({ color: glowColor, transparent: true, opacity: 0.16, side: THREE.DoubleSide })
-        );
-        rangeRing.rotation.x = -Math.PI / 2;
-        rangeRing.position.y = 0.6;
-        grp.add(plinth, base, collar, pillar, crystal, halo, shards, rangeRing);
-        grp.userData.crystal = crystal;
-        grp.userData.halo = halo;
-        grp.userData.shards = shards;
-      } else if (st.type === 'inhibitor') {
-        const altar = new THREE.Mesh(new THREE.CylinderGeometry(st.radius * 0.88, st.radius, 20, 6), stoneMat);
-        altar.position.y = 10;
-        altar.castShadow = true;
-        const trim = new THREE.Mesh(new THREE.CylinderGeometry(st.radius * 0.94, st.radius * 0.94, 6, 6), trimMat);
-        trim.position.y = 22;
-        for (let p = 0; p < 6; p++) {
-          const pa = (p * Math.PI) / 3;
-          const py = new THREE.Mesh(new THREE.CylinderGeometry(4, 5, 28, 6), trimMat);
-          py.position.set(Math.cos(pa) * (st.radius * 0.76), 30, Math.sin(pa) * (st.radius * 0.76));
-          grp.add(py);
-        }
-        const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(22, 0), crystalMat);
-        crystal.position.y = 52;
-        const halo = new THREE.Mesh(
-          new THREE.TorusGeometry(30, 2.5, 6, 24),
-          new THREE.MeshBasicMaterial({ color: glowColor, transparent: true, opacity: 0.75 })
-        );
-        halo.rotation.x = Math.PI / 2;
-        halo.position.y = 52;
-        grp.add(altar, trim, crystal, halo);
-        grp.userData.crystal = crystal;
-        grp.userData.halo = halo;
-      } else {
-        // Nexus đền thờ nhiều tầng có 4 cột tháp
-        const altar = new THREE.Mesh(new THREE.CylinderGeometry(st.radius * 0.88, st.radius * 1.05, 24, 8), stoneMat);
-        altar.position.y = 12;
-        altar.castShadow = true;
-        const trim = new THREE.Mesh(new THREE.CylinderGeometry(st.radius * 0.72, st.radius * 0.85, 14, 8), trimMat);
-        trim.position.y = 30;
-        for (let ob = 0; ob < 4; ob++) {
-          const oa = (ob * Math.PI) / 2 + Math.PI / 4;
-          const col = new THREE.Mesh(new THREE.CylinderGeometry(5, 8, 52, 6), stoneMat);
-          col.position.set(Math.cos(oa) * (st.radius * 0.72), 40, Math.sin(oa) * (st.radius * 0.72));
-          const tip = new THREE.Mesh(new THREE.OctahedronGeometry(6.5, 0), crystalMat);
-          tip.position.set(Math.cos(oa) * (st.radius * 0.72), 70, Math.sin(oa) * (st.radius * 0.72));
-          grp.add(col, tip);
-        }
-        const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(35, 0), crystalMat);
-        crystal.position.y = 76;
-        const halo = new THREE.Mesh(
-          new THREE.TorusGeometry(46, 3.2, 6, 28),
-          new THREE.MeshBasicMaterial({ color: glowColor, transparent: true, opacity: 0.8 })
-        );
-        halo.rotation.x = Math.PI / 2;
-        halo.position.y = 76;
-        grp.add(altar, trim, crystal, halo);
-        grp.userData.crystal = crystal;
-        grp.userData.halo = halo;
-      }
-
-      this.scene.add(grp);
-      this.structureMeshes.set(st.id, grp);
+  _buildAramMap() {
+    this.world = buildAramWorld(this.scene, this.config);
+    this.structureMeshes = buildStructures(this.scene, this.config);
+    this.army = new MinionArmy(this.scene, this.config);
+    this.structList = this.config.structures.map((s) => ({ ...s }));
+    for (const r of (this.config.relics || [])) {
+      const g = buildRelic(r);
+      this.scene.add(g);
+      this.relicMeshes.set(r.id, g);
     }
 
     // Bụi cỏ 3D sử dụng mô hình grass02.glb (nhiều cụm xoay/tỉ lệ tự nhiên, mờ mượt khi đứng trong & đung đưa theo gió)
@@ -711,7 +355,7 @@ export class GameRenderer {
               mat.depthWrite = true;
               // Pha nhẹ sắc xanh ngọc / xanh rừng cho hợp hai cánh bản đồ
               if (mat.color) {
-                mat.color.multiply(new THREE.Color(entry.isRedZone ? 0xf2ffe8 : 0xd8fff7));
+                mat.color.multiply(new THREE.Color(entry.isRedZone ? 0xc8e8a0 : 0x7fb4d8));
               }
               child.material = mat;
               bushMats.push(mat);
@@ -745,51 +389,6 @@ export class GameRenderer {
       }
     );
 
-    // Cục hồi máu 3D (Health Relics) kèm bệ đá & vòng sáng
-    for (const r of (this.config.relics || [])) {
-      const rGrp = new THREE.Group();
-      rGrp.position.set(r.x, 0, r.y);
-      const shrine = new THREE.Mesh(
-        new THREE.CylinderGeometry(18, 22, 6, 12),
-        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 })
-      );
-      shrine.position.y = 3;
-      const floorGlow = new THREE.Mesh(
-        new THREE.RingGeometry(19, 25, 24),
-        new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
-      );
-      floorGlow.rotation.x = -Math.PI / 2;
-      floorGlow.position.y = 1.5;
-      const crossGrp = new THREE.Group();
-      crossGrp.position.y = 26;
-      const rMat = new THREE.MeshStandardMaterial({
-        color: 0x34d399,
-        emissive: 0x10b981,
-        emissiveIntensity: 0.9,
-      });
-      const vBar = new THREE.Mesh(new THREE.BoxGeometry(8, 26, 8), rMat);
-      const hBar = new THREE.Mesh(new THREE.BoxGeometry(26, 8, 8), rMat);
-      crossGrp.add(vBar, hBar);
-      rGrp.add(shrine, floorGlow, crossGrp);
-      rGrp.userData.cross = crossGrp;
-      this.scene.add(rGrp);
-      this.relicMeshes.set(r.id, rGrp);
-    }
-  }
-
-  _buildSnow() {
-    const count = 420;
-    const positions = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      positions[i * 3] = Math.random() * 3600;
-      positions[i * 3 + 1] = Math.random() * 450;
-      positions[i * 3 + 2] = Math.random() * 2800;
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const mat = new THREE.PointsMaterial({ color: 0xf9a8d4, size: 6, transparent: true, opacity: 0.6 });
-    this.snowPoints = new THREE.Points(geo, mat);
-    this.scene.add(this.snowPoints);
   }
 
   _syncDynamicObjects(state, myId, timeSec) {
@@ -800,31 +399,14 @@ export class GameRenderer {
       const s = state.structures[i];
       stHpMap.set(s.id, s);
     }
-    for (const [id, grp] of this.structureMeshes.entries()) {
-      const cur = stHpMap.get(id);
-      const alive = cur && cur.hp > 0;
-      grp.visible = Boolean(alive);
-      if (alive && grp.userData.crystal) {
-        const cry = grp.userData.crystal;
-        if (cry.userData.baseY === undefined) cry.userData.baseY = cry.position.y;
-        cry.rotation.y = timeSec * 1.4;
-        cry.position.y = cry.userData.baseY + Math.sin(timeSec * 2.5) * 2.6;
-      }
-      if (alive && grp.userData.halo) {
-        grp.userData.halo.rotation.z = timeSec * 1.6;
-        grp.userData.halo.rotation.x = Math.PI / 2 + Math.sin(timeSec * 1.5) * 0.18;
-      }
-      if (alive && grp.userData.shards) {
-        grp.userData.shards.rotation.y = -timeSec * 2.2;
-      }
-    }
+    updateStructures(this.structureMeshes, stHpMap, timeSec);
 
     // Relics
     for (const r of (state.relics || [])) {
       const grp = this.relicMeshes.get(r.id);
       if (grp) {
         grp.visible = r.active;
-        if (grp.userData.cross) grp.userData.cross.rotation.y = timeSec * 2.4;
+        if (grp.userData.cross) grp.userData.cross.rotation.y = timeSec * 0.8;
       }
     }
 
@@ -896,49 +478,9 @@ export class GameRenderer {
       }
     }
 
-    // Lính 3D chi tiết (chiến binh cận chiến & pháp sư đánh xa)
-    const activeMinionIds = new Set();
-    for (const m of state.minions) {
-      activeMinionIds.add(m.id);
-      let mesh = this.minionMeshes.get(m.id);
-      if (!mesh) {
-        mesh = new THREE.Group();
-        const isBlue = m.team === 'blue';
-        const bodyCol = isBlue ? 0x3b82f6 : 0xf43f5e;
-        const trimCol = isBlue ? 0x93c5fd : 0xfda4af;
-        const matBody = new THREE.MeshStandardMaterial({ color: bodyCol, roughness: 0.45 });
-        const matTrim = new THREE.MeshStandardMaterial({ color: trimCol, metalness: 0.3, roughness: 0.35 });
-        const torso = new THREE.Mesh(
-          m.kind === 'ranged' ? new THREE.ConeGeometry(10, 20, 8) : new THREE.CylinderGeometry(8, 11, 18, 8),
-          matBody
-        );
-        torso.position.y = 10;
-        torso.castShadow = true;
-        const head = new THREE.Mesh(new THREE.SphereGeometry(6.5, 10, 8), matTrim);
-        head.position.y = 22;
-        const visor = new THREE.Mesh(
-          new THREE.BoxGeometry(8, 2.5, 4),
-          new THREE.MeshBasicMaterial({ color: 0xfef08a })
-        );
-        visor.position.set(0, 22, isBlue ? 5 : -5);
-        const weapon = new THREE.Mesh(
-          m.kind === 'ranged' ? new THREE.CylinderGeometry(1.4, 1.4, 24, 6) : new THREE.BoxGeometry(3, 18, 3),
-          matTrim
-        );
-        weapon.position.set(9, 15, 0);
-        weapon.rotation.z = -0.35;
-        mesh.add(torso, head, visor, weapon);
-        this.scene.add(mesh);
-        this.minionMeshes.set(m.id, mesh);
-      }
-      mesh.position.set(m.x, 0, m.y);
-    }
-    for (const [id, mesh] of this.minionMeshes.entries()) {
-      if (!activeMinionIds.has(id)) {
-        this.scene.remove(mesh);
-        this.minionMeshes.delete(id);
-      }
-    }
+    // Lính
+    for (const s of this.structList) s.hp = stHpMap.get(s.id)?.hp ?? 0;
+    this.army.update(state, this.structList, timeSec, this._fxDt);
 
     // Đạn 3D (hỗ trợ cả cầu tròn lẫn vòng cung chém kiếm)
     while (this.projMeshes.length < state.projectiles.length) {
@@ -1495,15 +1037,8 @@ export class GameRenderer {
     );
     this.camera.lookAt(this.camTarget.x, 15, this.camTarget.z);
 
-    // Tuyết rơi 3D
-    if (this.snowPoints) {
-      const pos = this.snowPoints.geometry.attributes.position.array;
-      for (let i = 0; i < pos.length; i += 3) {
-        pos[i + 1] -= 1.2;
-        if (pos[i + 1] < 0) pos[i + 1] = 450;
-      }
-      this.snowPoints.geometry.attributes.position.needsUpdate = true;
-    }
+    this._followSun();
+    this.world.update(timeSec, this.camTarget);
 
     this._syncDynamicObjects(state, myId, timeSec);
     this.fx.update(state, myId, this.heroMeshes, this._fxDt, this.camera, this.renderer);
@@ -1525,7 +1060,7 @@ export class GameRenderer {
     for (const st of this.config.structures) {
       const cur = stHpMap.get(st.id);
       if (!cur || cur.hp <= 0) continue;
-      const topY = st.type === 'turret' ? 125 : (st.type === 'nexus' ? 105 : 70);
+      const topY = this.structureMeshes.get(st.id).userData.top;
       const pos = this._worldToScreen(st.x, topY, st.y);
       if (!pos) continue;
       const bw = 64;
@@ -1537,7 +1072,7 @@ export class GameRenderer {
 
     // Thanh máu Lính
     for (const m of state.minions) {
-      const pos = this._worldToScreen(m.x, 34, m.y);
+      const pos = this._worldToScreen(m.x, 64, m.y);
       if (!pos) continue;
       const bw = 28;
       ctx.fillStyle = '#0f172a';
@@ -1599,12 +1134,23 @@ export class GameRenderer {
 
     const bs = this.config.map.bridgeStart;
     const be = this.config.map.bridgeEnd;
-    ctx.strokeStyle = '#29405e';
-    ctx.lineWidth = 14;
-    ctx.beginPath();
-    ctx.moveTo(mx + bs.x * sx, my + bs.y * sy);
-    ctx.lineTo(mx + be.x * sx, my + be.y * sy);
-    ctx.stroke();
+    const lane = ctx.createLinearGradient(mx + bs.x * sx, my + bs.y * sy, mx + be.x * sx, my + be.y * sy);
+    lane.addColorStop(0, '#4a4a9c');
+    lane.addColorStop(0.42, '#6d5590');
+    lane.addColorStop(0.52, '#8a7452');
+    lane.addColorStop(0.66, '#5f7a3a');
+    lane.addColorStop(1, '#527a3c');
+    ctx.lineCap = 'round';
+    for (const [style, width] of [['#141c3a', 40], [lane, 34]]) {
+      ctx.strokeStyle = style;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(mx + bs.x * sx, my + bs.y * sy);
+      ctx.lineTo(mx + be.x * sx, my + be.y * sy);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(20, 60, 52, 0.85)';
+    for (const b of this.config.bushes) ctx.fillRect(mx + b.x * sx, my + b.y * sy, b.w * sx, b.h * sy);
 
     const stHpMap = new Map(state.structures.map((s) => [s.id, s]));
     for (const st of this.config.structures) {
