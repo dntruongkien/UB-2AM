@@ -90,7 +90,7 @@ export function buildSky(group, materials) {
 // ------------------------------------------------------------------ Cây xanh
 const UP = new THREE.Vector3(0, 1, 0);
 
-function leafCards(B, mat, center, radius, count, crownC, size, rng, tint, sway) {
+export function leafCards(B, mat, center, radius, count, crownC, size, rng, tint, sway) {
   const s = B._set(mat);
   const p = new THREE.Vector3();
   const n = new THREE.Vector3();

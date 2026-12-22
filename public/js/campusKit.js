@@ -32,7 +32,7 @@ export function canvasTex(w, h, draw, { repeat = true, srgb = true } = {}) {
 }
 
 // Rắc đốm sáng/tối, lặp liền mạch qua mép texture
-function speckle(g, w, h, n, rng, colors, rMin, rMax) {
+export function speckle(g, w, h, n, rng, colors, rMin, rMax) {
   for (let i = 0; i < n; i++) {
     g.fillStyle = colors[(rng() * colors.length) | 0];
     const r = rMin + rng() * (rMax - rMin);
@@ -49,7 +49,7 @@ function speckle(g, w, h, n, rng, colors, rMin, rMax) {
 }
 
 // Mảng loang mềm (không có mép tròn cứng), lặp liền mạch
-function blotch(g, w, h, n, rng, colors, rMin, rMax) {
+export function blotch(g, w, h, n, rng, colors, rMin, rMax) {
   for (let i = 0; i < n; i++) {
     const c = colors[(rng() * colors.length) | 0];
     const r = rMin + rng() * (rMax - rMin);
@@ -367,9 +367,13 @@ export function textTex(text, {
 }
 
 // ------------------------------------------------------------------ Vật liệu
+let sharedTextures = null; // các map dùng chung một bộ texture
+
 export class CampusMaterials {
-  constructor() {
-    this.tex = makeTextures();
+  // shade: màu ánh sáng còn lại ở chỗ không thấy trời (trong nhà, gầm cầu)
+  constructor({ shade = [0.72, 0.69, 0.64] } = {}) {
+    sharedTextures = sharedTextures || makeTextures();
+    this.tex = sharedTextures;
     const blank = new THREE.Data3DTexture(new Uint8Array([255]), 1, 1, 1);
     blank.format = THREE.RedFormat;
     blank.needsUpdate = true;
@@ -379,6 +383,7 @@ export class CampusMaterials {
       uVisMin: { value: new THREE.Vector3() },
       uVisInv: { value: new THREE.Vector3(1, 1, 1) },
       uNoise: { value: this.tex.cloud },
+      uShade: { value: new THREE.Vector3(...shade) },
     };
     // Bầu trời thu nhỏ để kính và inox phản chiếu
     this.env = canvasTex(256, 128, (g, w, h) => {
@@ -440,7 +445,7 @@ export class CampusMaterials {
           precision highp sampler3D;
           varying vec3 vCampusPos; varying float vFold;
           uniform sampler3D uVis; uniform vec3 uVisMin; uniform vec3 uVisInv;
-          uniform sampler2D uNoise; uniform float uTime;
+          uniform sampler2D uNoise; uniform float uTime; uniform vec3 uShade;
           float campusSky(vec3 n) {
             vec3 q = (vCampusPos + n * 0.85 - uVisMin) * uVisInv;
             return texture(uVis, clamp(q, 0.001, 0.999)).r;
@@ -455,7 +460,7 @@ export class CampusMaterials {
         .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
           float skyV = campusSky(inverseTransformDirection(normal, viewMatrix));
           #if defined( RE_IndirectDiffuse )
-            irradiance *= mix(vec3(0.72, 0.69, 0.64), vec3(1.0), skyV);
+            irradiance *= mix(uShade, vec3(1.0), skyV);
           #endif`)
         .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
           #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )

@@ -9,6 +9,7 @@ import {
   CAMPUS_SPAWNS,
   CAMPUS_BOUNDS,
 } from './mapUongBi.js';
+import { buildTheRange } from './mapTheRange.js';
 import { createHeroMesh, updateHeroMesh } from './animator.js';
 
 let HERO_CFG_PROMISE = null;
@@ -1147,313 +1148,13 @@ export class TacticalRange {
     this.renderer = r;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x9ec5e6);
-    scene.fog = new THREE.Fog(0xd8c3a5, 42, 95);
     this.scene = scene;
     this.camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.05, 300);
     this.camera.rotation.order = 'YXZ';
 
-    const hemi = new THREE.HemisphereLight(0xfff1d6, 0x5c4a3a, 1.05);
-    scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xffe8bd, 1.65);
-    sun.position.set(10, 22, 8);
-    scene.add(sun);
-    const fillLight = new THREE.DirectionalLight(0xbfd8f5, 0.55);
-    fillLight.position.set(-12, 10, -14);
-    scene.add(fillLight);
-    this.arenaLights = [hemi, sun, fillLight]; // tắt khi vào map trường (map có nắng và bóng riêng)
-
-    // Map The Range (Phòng tập bắn Valorant) — gom vào arenaGroup để ẩn khi chuyển sang Map THPT Uông Bí
-    this.arenaGroup = new THREE.Group();
-    scene.add(this.arenaGroup);
-    this.solids = [];
-
-    const makeRangeTex = (w, h, drawFn, repX = 1, repY = 1) => {
-      const c = document.createElement('canvas');
-      c.width = w; c.height = h;
-      drawFn(c.getContext('2d'), w, h);
-      const t = new THREE.CanvasTexture(c);
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.wrapS = THREE.RepeatWrapping;
-      t.wrapT = THREE.RepeatWrapping;
-      t.repeat.set(repX, repY);
-      return t;
-    };
-
-    // Texture tường vữa kem cũ, sàn bê tông nứt bụi, gạch vuông bệ bắn & bảng điểm cyan
-    const plasterTex = makeRangeTex(512, 512, (g, w, h) => {
-      g.fillStyle = '#c8b394';
-      g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 160; i++) {
-        const alpha = 0.04 + (i % 5) * 0.015;
-        g.fillStyle = i % 2 === 0 ? `rgba(110,85,60,${alpha})` : `rgba(232,216,190,${alpha})`;
-        g.fillRect((i * 73) % w, (i * 131) % h, 24 + (i % 50), 18 + (i % 40));
-      }
-      // Chân tường bám bụi sẫm
-      const grd = g.createLinearGradient(0, h * 0.72, 0, h);
-      grd.addColorStop(0, 'rgba(85,68,52,0)');
-      grd.addColorStop(1, 'rgba(72,56,42,0.45)');
-      g.fillStyle = grd;
-      g.fillRect(0, h * 0.72, w, h * 0.28);
-    }, 3, 1);
-
-    const concreteTex = makeRangeTex(512, 512, (g, w, h) => {
-      g.fillStyle = '#a79b8b';
-      g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 220; i++) {
-        g.fillStyle = i % 3 === 0 ? 'rgba(130,118,104,0.16)' : i % 3 === 1 ? 'rgba(188,176,158,0.14)' : 'rgba(78,70,60,0.12)';
-        g.beginPath();
-        g.arc((i * 97) % w, (i * 59) % h, 8 + (i % 26), 0, Math.PI * 2);
-        g.fill();
-      }
-      // Khe co giãn & vết nứt mảnh trên nền
-      g.strokeStyle = 'rgba(65,58,50,0.32)';
-      g.lineWidth = 2;
-      g.beginPath(); g.moveTo(0, 256); g.lineTo(512, 256); g.stroke();
-      g.beginPath(); g.moveTo(256, 0); g.lineTo(256, 512); g.stroke();
-      g.lineWidth = 1.5;
-      g.beginPath(); g.moveTo(90, 120); g.lineTo(145, 165); g.lineTo(175, 225); g.stroke();
-      g.beginPath(); g.moveTo(360, 310); g.lineTo(410, 360); g.lineTo(460, 385); g.stroke();
-    }, 4, 5);
-
-    const boothTileTex = makeRangeTex(256, 256, (g, w, h) => {
-      g.fillStyle = '#9aa1a8';
-      g.fillRect(0, 0, w, h);
-      g.strokeStyle = '#5c636b';
-      g.lineWidth = 4;
-      for (let i = 0; i <= 4; i++) {
-        g.beginPath(); g.moveTo((i * w) / 4, 0); g.lineTo((i * w) / 4, h); g.stroke();
-        g.beginPath(); g.moveTo(0, (i * h) / 4); g.lineTo(w, (i * h) / 4); g.stroke();
-      }
-    }, 3, 2);
-
-    const woodBeamTex = makeRangeTex(256, 128, (g, w, h) => {
-      g.fillStyle = '#7c5332';
-      g.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 4) {
-        g.fillStyle = y % 8 === 0 ? 'rgba(48,30,16,0.28)' : 'rgba(165,118,74,0.18)';
-        g.fillRect(0, y, w, 2);
-      }
-    }, 2, 1);
-
-    const scoreboardTex = makeRangeTex(512, 160, (g, w, h) => {
-      const grd = g.createLinearGradient(0, 0, 0, h);
-      grd.addColorStop(0, '#5a7886');
-      grd.addColorStop(1, '#3b5360');
-      g.fillStyle = grd;
-      g.fillRect(0, 0, w, h);
-      g.strokeStyle = '#7dd3fc';
-      g.lineWidth = 8;
-      g.strokeRect(4, 4, w - 8, h - 8);
-      g.fillStyle = 'rgba(224,242,254,0.85)';
-      g.font = '700 18px system-ui, sans-serif';
-      g.textAlign = 'left';
-      g.fillText('SCORE', 30, 32);
-      g.fillText('REMAINING', w / 2 + 22, 32);
-      g.fillStyle = '#e0f2fe';
-      g.font = '800 84px system-ui, monospace';
-      g.textAlign = 'center';
-      g.fillText('00', w * 0.25, 108);
-      g.fillText('00', w * 0.75, 108);
-    });
-
-    const consoleTex = makeRangeTex(512, 256, (g, w, h) => {
-      const grd = g.createLinearGradient(0, 0, 0, h);
-      grd.addColorStop(0, '#5b8ba3');
-      grd.addColorStop(1, '#2f5266');
-      g.fillStyle = grd;
-      g.fillRect(0, 0, w, h);
-      g.strokeStyle = '#7dd3fc';
-      g.lineWidth = 10;
-      g.strokeRect(5, 5, w - 10, h - 10);
-      g.fillStyle = '#e0f2fe';
-      g.font = '700 20px system-ui, sans-serif';
-      g.fillText('SKILLS TEST', 24, 34);
-      g.fillStyle = 'rgba(224,242,254,0.22)';
-      g.fillRect(105, 56, 300, 56);
-      g.fillRect(105, 128, 300, 52);
-      g.fillStyle = '#f8fafc';
-      g.font = '800 42px system-ui, sans-serif';
-      g.textAlign = 'center';
-      g.fillText('START', w / 2, 98);
-      g.font = '700 32px system-ui, sans-serif';
-      g.fillText('Practice', w / 2, 165);
-      g.font = '600 18px system-ui, sans-serif';
-      g.fillText('AIM SENSITIVITY   -  1  +', w / 2, 224);
-    });
-
-    const matWall = new THREE.MeshStandardMaterial({ map: plasterTex, roughness: 0.92 });
-    const matFloor = new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.9 });
-    const matBoothTile = new THREE.MeshStandardMaterial({ map: boothTileTex, roughness: 0.8 });
-    const matWood = new THREE.MeshStandardMaterial({ map: woodBeamTex, roughness: 0.86 });
-    const matCrate = new THREE.MeshStandardMaterial({ color: 0xa68e70, roughness: 0.9 });
-    const matSandbag = new THREE.MeshStandardMaterial({ color: 0x8d6346, roughness: 0.96 });
-    const matSteel = new THREE.MeshStandardMaterial({ color: 0x525b66, roughness: 0.52, metalness: 0.65 });
-    const matDarkSteel = new THREE.MeshStandardMaterial({ color: 0x2e353d, roughness: 0.55, metalness: 0.7 });
-    const matAmmo = new THREE.MeshStandardMaterial({ color: 0x4b5542, roughness: 0.7, metalness: 0.25 });
-    const matGlassWin = new THREE.MeshStandardMaterial({ color: 0x8ca8bd, roughness: 0.25, metalness: 0.2, emissive: 0x3b5870, emissiveIntensity: 0.35 });
-    const matOrangeLine = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 });
-    const matSunbeam = new THREE.MeshBasicMaterial({ color: 0xfff3d1, transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide });
-    const matMezzWall = new THREE.MeshStandardMaterial({ color: 0x9b9282, roughness: 0.82 });
-    const matBarrelRed = new THREE.MeshStandardMaterial({ color: 0x9c3d37, roughness: 0.62, metalness: 0.35 });
-
-    const addR = (m, solid = false) => { this.arenaGroup.add(m); if (solid) this.solids.push(m); return m; };
-    const rBox = (w, h, d, mat, x, y, z, solid = false) => addR(box(w, h, d, mat, x, y, z), solid);
-
-    const W = ARENA.hx * 2, L = ARENA.hz * 2, H = ARENA.h;
-    const floor = addR(new THREE.Mesh(new THREE.PlaneGeometry(W, L), matFloor), true);
-    floor.rotation.x = -Math.PI / 2;
-    const north = addR(new THREE.Mesh(new THREE.PlaneGeometry(W, H + 1.8), matWall), true);
-    north.position.set(0, (H + 1.8) / 2, -ARENA.hz);
-    const south = addR(new THREE.Mesh(new THREE.PlaneGeometry(W, H + 1.8), matWall), true);
-    south.position.set(0, (H + 1.8) / 2, ARENA.hz); south.rotation.y = Math.PI;
-    const west = addR(new THREE.Mesh(new THREE.PlaneGeometry(L, H + 1.8), matWall), true);
-    west.position.set(-ARENA.hx, (H + 1.8) / 2, 0); west.rotation.y = Math.PI / 2;
-    const east = addR(new THREE.Mesh(new THREE.PlaneGeometry(L, H + 1.8), matWall), true);
-    east.position.set(ARENA.hx, (H + 1.8) / 2, 0); east.rotation.y = -Math.PI / 2;
-
-    // 1. Nền gạch vuông bệ đứng bắn của người chơi + bao cát + bệ console SKILLS TEST
-    rBox(9.2, 0.06, 7.2, matBoothTile, 0, 0.03, SPAWN.z - 0.6);
-    // Bàn điều khiển thấp mặt kính xanh cyan
-    rBox(5.2, 0.92, 0.9, matDarkSteel, 0, 0.46, SPAWN.z - 3.9, true);
-    rBox(0.32, 1.08, 1.1, matSteel, -2.75, 0.54, SPAWN.z - 3.9);
-    rBox(0.32, 1.08, 1.1, matSteel, 2.75, 0.54, SPAWN.z - 3.9);
-    const consoleScreen = addR(new THREE.Mesh(
-      new THREE.PlaneGeometry(3.4, 1.45),
-      new THREE.MeshBasicMaterial({ map: consoleTex, side: THREE.DoubleSide })
-    ));
-    consoleScreen.position.set(0, 0.66, SPAWN.z - 3.35);
-    consoleScreen.rotation.x = -0.32;
-
-    // Hàng bao cát 2 bên bệ bắn & rương đạn / hộp súng
-    for (const side of [-1, 1]) {
-      rBox(9.5, 0.58, 0.85, matWood, side * 8.2, 0.29, SPAWN.z - 3.85);
-      for (let i = 0; i < 8; i++) {
-        for (let row = 0; row < 3; row++) {
-          const sb = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), matSandbag);
-          sb.scale.set(1.55, 0.52, 0.95);
-          sb.position.set(side * (4.3 + i * 0.92 + (row % 2) * 0.28), 0.16 + row * 0.26, SPAWN.z - 2.35 - (row * 0.22));
-          sb.rotation.y = (i % 3 - 1) * 0.22;
-          addR(sb);
-        }
-      }
-    }
-    rBox(0.65, 0.42, 0.45, matAmmo, -2.6, 0.21, SPAWN.z - 2.7);
-    rBox(0.55, 0.36, 0.38, matAmmo, -3.15, 0.18, SPAWN.z - 2.2);
-    rBox(1.85, 0.46, 0.55, matDarkSteel, 4.9, 0.23, SPAWN.z - 2.35); // Vali đựng súng mở
-
-    // 2. Đường kẻ laser màu cam tỏa hình quạt từ bệ bắn xuống bãi tập
-    for (const ang of [-0.52, 0, 0.52]) {
-      const rayLen = 40;
-      const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.08, rayLen), matOrangeLine);
-      strip.rotation.x = -Math.PI / 2;
-      strip.rotation.z = ang;
-      strip.position.set(-Math.sin(ang) * (rayLen / 2), 0.015, SPAWN.z - 4.2 - Math.cos(ang) * (rayLen / 2));
-      addR(strip);
-    }
-
-    // 3. Cột gỗ to + vì kèo mái gỗ + giàn khung thép xám treo bảng điểm "SCORE 00 | REMAINING 00"
-    for (const z of [-ARENA.hz + 0.5, -16, -6, 4, 14, 22]) {
-      for (const side of [-1, 1]) {
-        const px = side * (ARENA.hx - 0.55);
-        rBox(0.95, 1.0, 0.95, matMezzWall, px, 0.5, z);
-        rBox(0.75, H + 0.5, 0.75, matWood, px, H / 2 + 0.4, z, true);
-      }
-      // Vì kèo xà ngang gỗ (chừa khoảng sáng giếng trời ở giữa mái z = -6..4)
-      if (z === -16 || z === 14 || z === 22 || z === -ARENA.hz + 0.5) {
-        rBox(W, 0.65, 0.62, matWood, 0, H + 0.2, z);
-      }
-      // Thanh kèo chéo 2 bên mái
-      for (const side of [-1, 1]) {
-        const rafter = box(14.5, 0.55, 0.55, matWood, side * 11.2, H - 0.35, z);
-        rafter.rotation.z = side * 0.22;
-        addR(rafter);
-      }
-    }
-    // 2 trụ gỗ chính sát tường hậu
-    for (const x of [-6.8, 0, 6.8]) {
-      rBox(0.85, 0.9, 0.85, matMezzWall, x, 0.45, -ARENA.hz + 0.55);
-      rBox(0.68, H + 0.8, 0.68, matWood, x, H / 2 + 0.4, -ARENA.hz + 0.55, true);
-    }
-    // Mái gỗ có ô giếng trời hở phía trước để đón nắng
-    rBox(12.5, 0.25, L, matWood, -ARENA.hx + 6.2, H + 1.15, 0);
-    rBox(12.5, 0.25, L, matWood, ARENA.hx - 6.2, H + 1.15, 0);
-    rBox(11.6, 0.25, 22, matWood, 0, H + 1.35, 15);
-    rBox(11.6, 0.25, 18, matWood, 0, H + 1.35, -17);
-    // Tia nắng chiếu chéo qua giếng trời xuống sàn
-    for (let i = 0; i < 3; i++) {
-      const shaft = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 13.5), matSunbeam);
-      shaft.position.set(-2.2 + i * 2.5, 4.4, -4 + i * 3.2);
-      shaft.rotation.set(0.25, 0.35, -0.32);
-      addR(shaft);
-    }
-
-    // Giàn khung thép xám & bảng điểm treo lơ lửng chính giữa
-    const sbZ = -18;
-    rBox(14.5, 0.32, 0.35, matSteel, 0, H - 0.1, sbZ);
-    rBox(0.24, 1.85, 0.24, matSteel, -2.6, H - 0.95, sbZ);
-    rBox(0.24, 1.85, 0.24, matSteel, 2.6, H - 0.95, sbZ);
-    rBox(6.8, 2.0, 0.36, matDarkSteel, 0, H - 2.0, sbZ);
-    const sbFace = addR(new THREE.Mesh(
-      new THREE.PlaneGeometry(6.5, 1.8),
-      new THREE.MeshBasicMaterial({ map: scoreboardTex, side: THREE.DoubleSide })
-    ));
-    sbFace.position.set(0, H - 2.0, sbZ + 0.21);
-
-    // 4. Cửa sổ vòm tường hậu & tường trái (có ván gỗ đóng bít giống hệt ảnh)
-    const addArchedWindow = (wx, wz, rotY = 0, boarded = false) => {
-      const wg = new THREE.Group();
-      wg.position.set(wx, 2.45, wz);
-      wg.rotation.y = rotY;
-      wg.add(box(2.1, 2.5, 0.12, matDarkSteel, 0, 0, 0));
-      wg.add(box(1.82, 2.25, 0.16, matGlassWin, 0, 0, 0.02));
-      wg.add(box(0.09, 2.3, 0.2, matDarkSteel, 0, 0, 0.04));
-      wg.add(box(1.9, 0.08, 0.2, matDarkSteel, 0, 0.25, 0.04));
-      if (boarded) {
-        const b1 = box(2.8, 0.55, 0.14, matCrate, 0, 0.35, 0.15); b1.rotation.z = 0.07; wg.add(b1);
-        const b2 = box(2.7, 0.58, 0.14, matCrate, -0.08, -0.25, 0.15); b2.rotation.z = -0.06; wg.add(b2);
-      }
-      addR(wg);
-    };
-    addArchedWindow(-3.4, -ARENA.hz + 0.08, 0, true);
-    addArchedWindow(3.4, -ARENA.hz + 0.08, 0, true);
-    addArchedWindow(-11.8, -ARENA.hz + 0.08, 0, false);
-    addArchedWindow(-ARENA.hx + 0.08, -12, Math.PI / 2, false);
-    addArchedWindow(-ARENA.hx + 0.08, -9.2, Math.PI / 2, false);
-
-    // 5. Gác lửng tầng 2 & cầu thang gỗ bên phải (theo đúng ảnh The Range)
-    rBox(4.8, 0.28, 17, matSteel, ARENA.hx - 2.4, 3.2, -16, true);
-    rBox(0.35, 3.4, 17, matMezzWall, ARENA.hx - 4.7, 5.0, -16);
-    rBox(0.28, 3.2, 0.28, matSteel, ARENA.hx - 4.5, 1.6, -9);
-    rBox(0.28, 3.2, 0.28, matSteel, ARENA.hx - 4.5, 1.6, -16);
-    rBox(0.28, 3.2, 0.28, matSteel, ARENA.hx - 4.5, 1.6, -23);
-    addArchedWindow(ARENA.hx - 4.88, -15, -Math.PI / 2, false);
-    // Cầu thang gỗ đi lên gác lửng ở góc phải xa
-    for (let i = 0; i < 9; i++) {
-      rBox(2.2, 0.22, 0.55, matWood, ARENA.hx - 6.2, 0.3 + i * 0.36, -21.8 - i * 0.35);
-    }
-
-    // 6. Thùng gỗ, bàn gỗ, thùng phuy đỏ ở 2 góc tường hậu
-    rBox(5.8, 0.16, 1.8, matWood, -ARENA.hx + 3.0, 1.25, -ARENA.hz + 2.2);
-    rBox(1.8, 1.6, 1.8, matCrate, -ARENA.hx + 2.2, 2.15, -ARENA.hz + 2.1, true);
-    rBox(1.5, 1.4, 1.5, matCrate, -ARENA.hx + 4.1, 2.05, -ARENA.hz + 2.1, true);
-    rBox(1.6, 1.4, 1.6, matCrate, -ARENA.hx + 2.4, 0.7, -ARENA.hz + 4.5, true);
-    rBox(1.8, 1.5, 1.8, matCrate, ARENA.hx - 3.2, 0.75, -ARENA.hz + 2.2, true);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.15, 12), matBarrelRed);
-    barrel.position.set(ARENA.hx - 6.2, 0.58, -ARENA.hz + 3.2);
-    addR(barrel, true);
-
-    // Nhãn khoảng cách gọn gàng sát 2 mép tường (không cắt ngang giữa bãi tập)
-    for (const dist of [10, 20, 30, 40]) {
-      const z = SPAWN.z - dist;
-      for (const x of [-ARENA.hx + 1.8, ARENA.hx - 1.8]) {
-        const label = textSprite(`${dist}m`, '#fef3c7');
-        label.scale.set(1.7, 0.65, 1);
-        label.position.set(x, 0.65, z);
-        this.arenaGroup.add(label);
-      }
-    }
-
+    // Bãi tập bắn The Range: có đèn, nắng, trời và sương riêng, ẩn đi khi chuyển sang Map THPT Uông Bí
+    this.range = buildTheRange(scene, { renderer: r });
+    this._showRange();
     // Hình nộm
     this.dummies = [];
     const rows = [
@@ -1823,12 +1524,7 @@ export class TacticalRange {
     if (this._onCampus()) {
       p.onGround = resolveCampusPhysics(p.pos, p.vel, PLAYER_R, this.campus.colliders, this.campus.ramps, () => this.audio.step());
     } else {
-      if (p.pos.y <= 0) {
-        if (!p.onGround && p.vel.y < -3) this.audio.step();
-        p.pos.y = 0;
-        p.vel.y = 0;
-        p.onGround = true;
-      } else p.onGround = false;
+      p.onGround = resolveCampusPhysics(p.pos, p.vel, PLAYER_R, this.range.colliders, this.range.ramps, () => this.audio.step());
       const lim = (v, m) => Math.max(-m, Math.min(m, v));
       p.pos.x = lim(p.pos.x, ARENA.hx - PLAYER_R);
       p.pos.z = lim(p.pos.z, ARENA.hz - PLAYER_R);
@@ -2134,12 +1830,14 @@ export class TacticalRange {
         if (Math.abs(t.vel.y) < 0.6) t.vel.y = 0;
       }
       if (this._onCampus()) {
-        if (this._throwableHitsCampus(t)) bounced = true;
+        if (this._throwableHitsMap(t, this.campus)) bounced = true;
         if (t.pos.x < CAMPUS_BOUNDS.minX + R) { t.pos.x = CAMPUS_BOUNDS.minX + R; t.vel.x *= -0.5; bounced = true; }
         if (t.pos.x > CAMPUS_BOUNDS.maxX - R) { t.pos.x = CAMPUS_BOUNDS.maxX - R; t.vel.x *= -0.5; bounced = true; }
         if (t.pos.z < CAMPUS_BOUNDS.minZ + R) { t.pos.z = CAMPUS_BOUNDS.minZ + R; t.vel.z *= -0.5; bounced = true; }
         if (t.pos.z > CAMPUS_BOUNDS.maxZ - R) { t.pos.z = CAMPUS_BOUNDS.maxZ - R; t.vel.z *= -0.5; bounced = true; }
       } else {
+        // Trận online trên bãi tập: server tự tính đường bay (chỉ có sàn và 4 tường), máy mình phải tính giống hệt
+        if (t.netId == null && this._throwableHitsMap(t, this.range)) bounced = true;
         if (Math.abs(t.pos.x) > ARENA.hx - R) { t.pos.x = Math.sign(t.pos.x) * (ARENA.hx - R); t.vel.x *= -0.5; bounced = true; }
         if (Math.abs(t.pos.z) > ARENA.hz - R) { t.pos.z = Math.sign(t.pos.z) * (ARENA.hz - R); t.vel.z *= -0.5; bounced = true; }
       }
@@ -2248,7 +1946,7 @@ export class TacticalRange {
   // Mọi khối 3D của bản đồ đều che được chớp sáng: tường, nhà, cây, kính, hàng rào...
   _flashBlockers() {
     const group = this.campus?.group;
-    if (!group) return this.solids;
+    if (!group?.visible) return this.solids;
     if (this._blockersFor !== group) {
       const list = [];
       group.traverse((o) => { if ((o.isMesh || o.isInstancedMesh) && o.visible) list.push(o); });
@@ -2507,6 +2205,7 @@ export class TacticalRange {
     const r = this.renderer;
     if (!r) return;
     if (this.campus?.group.visible) this.campus.update(performance.now() / 1000, this.camera);
+    else this.range.update(performance.now() / 1000, this.camera, this.stats);
     r.clear();
     r.render(this.scene, this.camera);
     r.clearDepth();
@@ -2601,7 +2300,6 @@ export class TacticalRange {
   // ================================================================ MAP THPT UÔNG BÍ
   _startCampus() {
     this.mode = 'campus';
-    if (this.arenaGroup) this.arenaGroup.visible = false;
     for (const d of this.dummies) this.scene.remove(d.group);
     this.dummies = [];
     this._showCampus();
@@ -3000,10 +2698,10 @@ export class TacticalRange {
   }
 
   // Lựu đạn va vào nhà / sàn tầng / vật cản của map (hộp AABB)
-  _throwableHitsCampus(t) {
+  _throwableHitsMap(t, map) {
     const R = 0.07;
     let hit = false;
-    for (const c of this.campus.colliders) {
+    for (const c of map.colliders) {
       if (t.pos.x < c.minX - R || t.pos.x > c.maxX + R || t.pos.y < c.minY - R || t.pos.y > c.maxY + R
         || t.pos.z < c.minZ - R || t.pos.z > c.maxZ + R) continue;
       const pen = [
@@ -3027,7 +2725,6 @@ export class TacticalRange {
   }
 
   _ensureCampus() {
-    if (this.arenaGroup) this.arenaGroup.visible = false;
     for (const d of this.dummies) this.scene.remove(d.group);
     this.dummies = [];
     this._showCampus();
@@ -3036,10 +2733,16 @@ export class TacticalRange {
   // Dựng (một lần) và bật map trường cùng trời, sương, nắng của nó
   _showCampus() {
     if (!this.campus) this.campus = buildUongBiCampus(this.scene, { renderer: this.renderer });
+    this.range.group.visible = false;
     this.campus.group.visible = true;
     this.solids = this.campus.solids;
     this.campus.applyEnvironment(this.scene);
-    for (const l of this.arenaLights) l.visible = false;
+  }
+
+  _showRange() {
+    this.range.group.visible = true;
+    this.solids = this.range.solids;
+    this.range.applyEnvironment(this.scene);
   }
 
   _roomToast(text) {
