@@ -225,6 +225,32 @@ class GameEngine:
                 "kunaiRange": 620.0,
                 "kunaiSpeed": 900.0,
                 "kunaiRadius": 22.0,
+                # Đăng: nội tại Máu Nóng, khiêu khích, lướt đấm, chuỗi 5 cú đấm
+                "rage": 0.0,
+                "rageAt": 0.0,
+                "rageHitAt": -10.0,
+                "bloodUntil": 0.0,
+                "tauntUntil": 0.0,
+                "tauntBy": None,
+                "dangDashUntil": 0.0,
+                "dangDashStartTime": 0.0,
+                "dangDashDuration": 0.22,
+                "dangDashStartX": 0.0,
+                "dangDashStartY": 0.0,
+                "dangDashEndX": 0.0,
+                "dangDashEndY": 0.0,
+                "dangDashAngle": 0.0,
+                "dangDashDamage": 0.0,
+                "dangDashHits": [],
+                "dangStaggerUntil": 0.0,
+                "dangRStage": 0,
+                "dangRNext": 0.0,
+                "dangRLimit": 0.0,
+                "dangRTarget": None,
+                "dangRDamage": 0.0,
+                "dangPunch": 0,
+                "dangPunchUntil": 0.0,
+                "dangPrison": None,
                 "susanooUntil": 0.0,
                 "susanooShootUntil": 0.0,
                 "indraReady": False,
@@ -402,6 +428,11 @@ class GameEngine:
         if self.time >= hero.get("stealthActionSafeUntil", 0.0):
             hero["stealthUntil"] = 0.0
 
+    @staticmethod
+    def _cc_immune(h: dict) -> bool:
+        """Thế Anh đang tụ lực R (Ôm Ném): vẫn nhận sát thương nhưng miễn mọi khống chế."""
+        return h["rChargeUntil"] > 0.0
+
     def _apply_damage_to_hero(self, target: dict, amount: float, attacker_id: Optional[str] = None, is_basic: bool = False):
         if not target["alive"] or amount <= 0:
             return
@@ -430,6 +461,10 @@ class GameEngine:
         if self.time < target["shRideUntil"]:
             amount *= 0.70
 
+        if self.time < target["bloodUntil"]:  # Sung Máu: thủ kém đi
+            amount *= 1.0 + float((self._hot_blood(target) or {}).get("vulnerability", 0.1))
+        rage_amount = amount
+
         if target["shield"] > 0 and self.time < target["shieldUntil"]:
             absorbed = min(target["shield"], amount)
             target["shield"] -= absorbed
@@ -442,6 +477,8 @@ class GameEngine:
             target["lastHitBy"] = attacker_id
             target["lastHitTime"] = self.time
             attacker = self.heroes[attacker_id]
+            if attacker["team"] != target["team"]:
+                self._rage_on_hit(target, rage_amount, attacker_id)
             if is_basic and self.time < attacker["susanooUntil"]:
                 self._apply_amaterasu(target, attacker_id, can_spread=True)
             # Kích hoạt aggro trụ nếu đánh tướng đồng minh trong tầm trụ
@@ -682,6 +719,15 @@ class GameEngine:
         if h[cd_field] > 0 or h["mana"] < skill["mana"]:
             return
 
+        # Đăng E / R là chiêu lao tới: bị khoá chân thì không dùng được; R cần có mục tiêu trong tầm
+        flurry_target = None
+        if stype in ("dang_dash_punch", "dang_flurry") and self.time < h["rootUntil"]:
+            return
+        if stype == "dang_flurry":
+            flurry_target = self._dang_pick_target(h, float(skill.get("range", 280.0)), ang)
+            if flurry_target is None:
+                return
+
         self._break_stealth_on_action(h)
         h["mana"] -= skill["mana"]
         if stype not in ("shunshin_counter", "susanoo_form", "cue_three_forms", "wind_dash"):
@@ -857,6 +903,12 @@ class GameEngine:
             h["kunaiRadius"] = float(skill.get("width", 22.0))
             h["atkTimer"] = 0.0
             self.effects.append({"type": "bach_kunai_ready", "x": h["x"], "y": h["y"], "radius": 40, "color": "#cbd5e1", "ttl": 0.4})
+        elif stype == "dang_taunt":
+            self._dang_taunt(h, skill)
+        elif stype == "dang_dash_punch":
+            self._dang_dash_start(h, skill, ang, dmg)
+        elif stype == "dang_flurry":
+            self._dang_flurry_start(h, skill, flurry_target, dmg)
         elif stype == "cue_spin_knockup":
             self._dat_cue_spin(h, skill, dmg)
         elif stype == "eight_ball_teleport":
@@ -1358,6 +1410,276 @@ class GameEngine:
         if h["kunaiCharges"] <= 0:
             h["kunaiUntil"] = 0.0
 
+    # ------------------------------------------------------------------
+    # Đăng - Máu Nóng (nội tại), Lên Sàn (Q), Cú Đấm Dằn Mặt (E), Không Phục (R)
+    # ------------------------------------------------------------------
+    def _hot_blood(self, h: dict) -> Optional[dict]:
+        """Cấu hình nội tại Máu Nóng (None nếu tướng không có)."""
+        p = self.config["heroes"][h["heroId"]].get("passive")
+        return p if p and p.get("type") == "hot_blood" else None
+
+    def _blood_mult(self, h: dict) -> float:
+        """Hệ số sát thương gây ra khi đang Sung Máu."""
+        if self.time >= h["bloodUntil"]:
+            return 1.0
+        return 1.0 + float((self._hot_blood(h) or {}).get("damageBonus", 0.15))
+
+    def _rage_ratio(self, h: dict) -> float:
+        """Lượng Nộ 0..1 đang có; đang Sung Máu tính là đầy."""
+        if self.time < h["bloodUntil"]:
+            return 1.0
+        return max(0.0, min(1.0, h["rage"] / 100.0))
+
+    def _gain_rage(self, h: dict, amount: float):
+        p = self._hot_blood(h)
+        if not p or not h["alive"] or self.time < h["bloodUntil"]:
+            return
+        h["rage"] = min(100.0, h["rage"] + amount)
+        h["rageAt"] = self.time
+        if h["rage"] >= 100.0:
+            h["bloodUntil"] = self.time + float(p.get("duration", 6.0))
+            self.effects.append({"type": "dang_blood", "x": h["x"], "y": h["y"], "radius": 60, "color": "#991b1b", "ttl": 0.5, "maxTtl": 0.5})
+
+    def _rage_on_hit(self, h: dict, amount: float, attacker_id: str):
+        """Bị tướng địch đánh trúng: cộng Nộ theo số đòn và theo phần trăm máu mất."""
+        p = self._hot_blood(h)
+        if not p:
+            return
+        gain = float(p.get("rageFromDamage", 90.0)) * amount / max(1.0, h["maxHp"])
+        # Phần cộng cố định theo đòn có giãn cách để đòn đốt máu liên tục không làm đầy thanh Nộ ngay
+        if self.time - h["rageHitAt"] >= 0.2:
+            h["rageHitAt"] = self.time
+            gain += float(p.get("rageOnHit", 6.0))
+            attacker = self.heroes[attacker_id]
+            if attacker["tauntBy"] == h["id"] and self.time < attacker["tauntUntil"]:
+                gain += float(p.get("tauntedHitBonus", 10.0))
+        self._gain_rage(h, gain)
+
+    def _rage_snapshot(self, h: dict) -> Optional[float]:
+        """Thanh Nộ 0..100 cho client; lúc Sung Máu thanh vơi dần theo thời gian còn lại. None = tướng không có Nộ."""
+        p = self._hot_blood(h)
+        if not p:
+            return None
+        if self.time < h["bloodUntil"]:
+            return round(100.0 * (h["bloodUntil"] - self.time) / float(p.get("duration", 6.0)), 1)
+        return round(h["rage"], 1)
+
+    def _tick_rage(self, h: dict, dt: float):
+        p = self._hot_blood(h)
+        if not p:
+            return
+        if h["bloodUntil"]:
+            if self.time >= h["bloodUntil"]:
+                h["bloodUntil"] = 0.0
+                h["rage"] = 0.0
+        elif self.time - h["rageAt"] > float(p.get("decayDelay", 6.0)):
+            h["rage"] = max(0.0, h["rage"] - float(p.get("decayPerSec", 8.0)) * dt)
+
+    def _taunt_input(self, h: dict, inp: dict) -> dict:
+        """Đang bị khiêu khích: quay mặt, bước tới và đánh thường kẻ khiêu khích, không dùng được chiêu."""
+        if self.time >= h["tauntUntil"]:
+            return inp
+        src = self.heroes.get(h["tauntBy"])
+        if not src or not src["alive"] or self.time < src["stealthUntil"] or src.get("prisonId") != h.get("prisonId"):
+            h["tauntUntil"] = 0.0
+            return inp
+        dx, dy = src["x"] - h["x"], src["y"] - h["y"]
+        d = math.hypot(dx, dy)
+        in_range = d <= h["attackRange"] + src["radius"]
+        walk = (0.0, 0.0) if in_range or d < 1e-6 else (dx / d, dy / d)
+        return {"aimAngle": math.atan2(dy, dx), "aimX": src["x"], "aimY": src["y"], "attack": in_range, "forcedWalk": walk}
+
+    def _dang_taunt(self, h: dict, skill: dict):
+        rad = float(skill.get("radius", 185.0))
+        dur = float(skill.get("taunt", 1.1))
+        h["animActionUntil"] = self.time + 0.45
+        self.effects.append({"type": "dang_taunt", "x": h["x"], "y": h["y"], "radius": rad, "color": "#991b1b", "ttl": 0.5, "maxTtl": 0.5})
+        for other in self.heroes.values():
+            if other["team"] == h["team"] or not other["alive"] or other.get("prisonId") != h.get("prisonId"):
+                continue
+            if dist(h["x"], h["y"], other["x"], other["y"]) > rad + other["radius"]:
+                continue
+            self._gain_rage(h, float(skill.get("rage", 10.0)))
+            if self._hot_blood(other):  # Đăng địch bị khiêu khích cũng nóng máu
+                self._gain_rage(other, float(skill.get("rage", 10.0)))
+            if self._cc_immune(other):
+                continue
+            other["tauntUntil"] = self.time + dur
+            other["tauntBy"] = h["id"]
+
+    def _dang_dash_start(self, h: dict, skill: dict, ang: float, dmg: float):
+        rng = float(skill.get("range", 230.0))
+        dest = {"x": h["x"] + math.cos(ang) * rng, "y": h["y"] + math.sin(ang) * rng, "radius": h["radius"], "prisonId": h.get("prisonId")}
+        self._clamp_to_map(dest)
+        h["aimAngle"] = ang
+        h["dangDashAngle"] = ang
+        h["dangDashStartX"], h["dangDashStartY"] = h["x"], h["y"]
+        h["dangDashEndX"], h["dangDashEndY"] = dest["x"], dest["y"]
+        h["dangDashStartTime"] = self.time
+        h["dangDashDuration"] = max(0.05, float(skill.get("dashTime", 0.22)))
+        h["dangDashUntil"] = self.time + h["dangDashDuration"]
+        h["dangDashDamage"] = dmg
+        h["dangDashHits"] = []
+        h["dangPrison"] = h.get("prisonId")
+        h["animActionUntil"] = h["dangDashUntil"] + 0.2
+
+    def _dang_dash_step(self, h: dict):
+        t = min(1.0, (self.time - h["dangDashStartTime"]) / h["dangDashDuration"])
+        h["x"] = h["dangDashStartX"] + (h["dangDashEndX"] - h["dangDashStartX"]) * t
+        h["y"] = h["dangDashStartY"] + (h["dangDashEndY"] - h["dangDashStartY"]) * t
+        self._clamp_to_map(h)
+        skill = self.config["heroes"][h["heroId"]]["skills"]["E"]
+        dmg = h["dangDashDamage"] * self._blood_mult(h)
+        reach = h["radius"] + 16.0
+        if not h.get("prisonId"):
+            for mid, m in list(self.minions.items()):
+                if m["team"] != h["team"] and mid not in h["dangDashHits"] and dist(h["x"], h["y"], m["x"], m["y"]) <= reach + m["radius"]:
+                    h["dangDashHits"].append(mid)
+                    self._hit_minion(m, dmg, h["id"])
+        victim = min((o for o in self.heroes.values()
+                      if o["team"] != h["team"] and o["alive"] and o.get("prisonId") == h.get("prisonId")
+                      and dist(h["x"], h["y"], o["x"], o["y"]) <= reach + o["radius"]),
+                     key=lambda o: dist(h["x"], h["y"], o["x"], o["y"]), default=None)
+        if victim:
+            h["dangDashUntil"] = 0.0
+            h["animActionUntil"] = self.time + 0.25
+            taunted = victim["tauntBy"] == h["id"] and self.time < victim["tauntUntil"]
+            if taunted:
+                dmg *= 1.0 + float(skill.get("tauntedBonus", 0.35))
+            self.effects.append({"type": "dang_hit", "x": victim["x"], "y": victim["y"], "angle": h["dangDashAngle"],
+                                 "radius": 70 if taunted else 45, "color": "#991b1b", "ttl": 0.3, "maxTtl": 0.3})
+            self._apply_damage_to_hero(victim, dmg, h["id"])
+            if taunted and not self._cc_immune(victim):
+                victim["stunUntil"] = max(victim["stunUntil"], self.time + float(skill.get("stun", 0.6)))
+        elif t >= 1.0:
+            h["dangDashUntil"] = 0.0
+            if not h["dangDashHits"]:  # đấm hụt: khựng lại
+                h["dangStaggerUntil"] = self.time + float(skill.get("missStagger", 0.35))
+                h["animActionUntil"] = h["dangStaggerUntil"]
+                self.effects.append({"type": "dang_miss", "x": h["x"], "y": h["y"], "angle": h["dangDashAngle"], "radius": 30, "color": "#64748b", "ttl": 0.3, "maxTtl": 0.3})
+
+    def _dang_pick_target(self, h: dict, rng: float, ang: float) -> Optional[dict]:
+        """Địch gần hướng ngắm nhất trong tầm; không khoá được địch đang ẩn trong bụi hoặc tàng hình."""
+        reveal = self.map_cfg.get("bushRevealDuration", 1.5)
+        my_bush = self._bush_for_pos(h["x"], h["y"])
+        best, best_score = None, 1e9
+        for o in self.heroes.values():
+            if o["team"] == h["team"] or not o["alive"] or o.get("prisonId") != h.get("prisonId") or self.time < o["stealthUntil"]:
+                continue
+            b = self._bush_for_pos(o["x"], o["y"])
+            if b and b != my_bush and self.time - o["lastAttackTime"] > reveal:
+                continue
+            d = dist(h["x"], h["y"], o["x"], o["y"])
+            if d > rng + o["radius"]:
+                continue
+            diff = abs((math.atan2(o["y"] - h["y"], o["x"] - h["x"]) - ang + math.pi) % (2 * math.pi) - math.pi)
+            score = d + 160.0 * diff
+            if score < best_score:
+                best, best_score = o, score
+        return best
+
+    def _dang_flurry_start(self, h: dict, skill: dict, target: dict, dmg: float):
+        windup = float(skill.get("windup", 0.25))
+        h["dangRStage"] = 1
+        h["dangRNext"] = self.time + windup
+        h["dangRLimit"] = self.time + windup + 0.45  # hết giờ mà chưa áp sát được thì thôi
+        h["dangRTarget"] = target["id"]
+        h["dangRDamage"] = dmg
+        h["dangPrison"] = h.get("prisonId")
+        h["animActionUntil"] = self.time + windup
+        self.effects.append({"type": "dang_clap", "x": h["x"], "y": h["y"], "angle": h["aimAngle"], "radius": 40, "color": "#991b1b", "ttl": 0.3, "maxTtl": 0.3})
+
+    def _dang_flurry_step(self, h: dict, dt: float):
+        skill = self.config["heroes"][h["heroId"]]["skills"]["R"]
+        o = self.heroes.get(h["dangRTarget"])
+        if (not o or not o["alive"] or o.get("prisonId") != h.get("prisonId") or self.time < o["stealthUntil"]
+                or dist(h["x"], h["y"], o["x"], o["y"]) > float(skill.get("range", 280.0)) + 90.0):
+            h["dangRStage"] = 0
+            h["animActionUntil"] = self.time
+            return
+        dx, dy = o["x"] - h["x"], o["y"] - h["y"]
+        d = max(1e-6, math.hypot(dx, dy))
+        ang = h["aimAngle"] = math.atan2(dy, dx)
+        contact = h["radius"] + o["radius"] + 14.0
+        stage = h["dangRStage"]
+        if stage == 1 and self.time < h["dangRNext"]:
+            return  # đập hai nắm đấm vào nhau
+        if d > contact:  # lao vào / bám theo mục tiêu
+            step = min(d - contact, float(skill.get("dashSpeed", 950.0) if stage == 1 else skill.get("chaseSpeed", 420.0)) * dt)
+            h["x"] += dx / d * step
+            h["y"] += dy / d * step
+            self._clamp_to_map(h)
+            d = dist(h["x"], h["y"], o["x"], o["y"])
+        h["animActionUntil"] = self.time + 0.3
+        if stage == 1:
+            if d > contact + 8.0:
+                if self.time >= h["dangRLimit"]:
+                    h["dangRStage"] = 0
+                return
+            h["dangRStage"] = stage = 2
+            h["dangRNext"] = self.time
+        if self.time < h["dangRNext"]:
+            return
+        # Đấm: stage 2..6 = cú thứ 1..5
+        punches = int(skill.get("punches", 5))
+        n = stage - 1
+        last = n >= punches
+        h["dangRStage"] = 0 if last else stage + 1
+        h["dangRNext"] = self.time + float(skill.get("interval", 0.17)) * (1.5 if n == punches - 1 else 1.0)  # lấy đà cho cú móc
+        h["dangPunch"] = n
+        h["dangPunchUntil"] = self.time + (0.4 if last else 0.15)
+        h["animActionUntil"] = self.time + (0.4 if last else 0.3)
+        h["lastAttackTime"] = self.time
+        if d > contact + 60.0:
+            return  # địch vừa thoát ra: cú này trượt
+        dmg = h["dangRDamage"] * (1.0 + float(skill.get("rageBonus", 0.5)) * self._rage_ratio(h)) * self._blood_mult(h)
+        if last:
+            dmg *= float(skill.get("lastMultiplier", 2.5))
+        self.effects.append({"type": "dang_upper" if last else "dang_jab", "x": o["x"], "y": o["y"], "angle": ang,
+                             "radius": 60 if last else 24, "color": "#991b1b", "ttl": 0.4 if last else 0.2 + 0.01 * n, "maxTtl": 0.4 if last else 0.2 + 0.01 * n})
+        self._apply_damage_to_hero(o, dmg, h["id"])
+        if not o["alive"] or self._cc_immune(o):
+            return
+        if last:
+            push = float(skill.get("knockback", 170.0))
+            o["chidoriChargeUntil"] = 0.0
+            o["shRideUntil"] = 0.0
+            o["knockbackStartX"], o["knockbackStartY"] = o["x"], o["y"]
+            o["knockbackEndX"], o["knockbackEndY"] = o["x"] + math.cos(ang) * push, o["y"] + math.sin(ang) * push
+            o["knockbackStartTime"] = self.time
+            o["knockbackDuration"] = float(skill.get("airTime", 0.55))
+            o["knockbackUntil"] = self.time + o["knockbackDuration"]
+            o["knockbackDamage"] = 0.0
+            o["knockbackStun"] = 0.0
+            o["knockbackAttacker"] = h["id"]
+        else:
+            o["slowFactor"] = max(o["slowFactor"] if self.time < o["slowUntil"] else 0.0, float(skill.get("slow", 0.35)))
+            o["slowUntil"] = max(o["slowUntil"], self.time + 0.35)
+
+    def _dang_motion(self, h: dict, dt: float) -> bool:
+        """Đang lướt (E), khựng (E hụt) hoặc ra chuỗi đòn (R): tự di chuyển, bỏ qua điều khiển. Trả về True nếu đang bận."""
+        if not (h["dangDashUntil"] or h["dangRStage"] or self.time < h["dangStaggerUntil"]):
+            return False
+        # Bị khống chế hoặc bị đưa sang không gian khác thì chiêu dừng ngay
+        if (self.time < h["stunUntil"] or self.time < h["rootUntil"] or h["knockbackUntil"] > 0.0 or h["datDashUntil"] > 0.0
+                or ((h["dangDashUntil"] or h["dangRStage"]) and h["dangPrison"] != h.get("prisonId"))):
+            self._dang_cancel(h)
+            return False
+        h["vx"] = h["vy"] = 0.0
+        h["animState"] = "skill"
+        if h["dangDashUntil"]:
+            self._dang_dash_step(h)
+        elif h["dangRStage"]:
+            self._dang_flurry_step(h, dt)
+        return True
+
+    @staticmethod
+    def _dang_cancel(h: dict):
+        h["dangDashUntil"] = 0.0
+        h["dangRStage"] = 0
+        h["dangStaggerUntil"] = 0.0
+        h["dangPunchUntil"] = 0.0
+
     def _dat_launch_balls(self, h: dict):
         """R thức 3: chọc ra 5 viên bi xòe đều góc phủ vùng tứ giác. Mỗi địch chỉ dính 1 lần/chiêu."""
         ang = h["cueQuadAngle"]
@@ -1521,6 +1843,10 @@ class GameEngine:
                     h["minhJumpUntil"] = 0.0
                     h["prisonId"] = None
                     h["shield"] = 0.0
+                    h["rage"] = 0.0
+                    h["bloodUntil"] = 0.0
+                    h["tauntUntil"] = 0.0
+                    self._dang_cancel(h)
                     f = self.config["fountains"][h["team"]]
                     h["x"] = float(f["x"])
                     h["y"] = float(f["y"])
@@ -1532,6 +1858,8 @@ class GameEngine:
             h["cdE"] = max(0.0, h["cdE"] - dt)
             h["cdR"] = max(0.0, h["cdR"] - dt)
             h["cdFlash"] = max(0.0, h["cdFlash"] - dt)
+
+            self._tick_rage(h, dt)
 
             if h["qPendingCd"]:
                 q_sk = self.config["heroes"][h["heroId"]]["skills"]["Q"]
@@ -1599,7 +1927,7 @@ class GameEngine:
                 if not h["alive"]:
                     continue
 
-            inp = self.inputs.get(hid, {})
+            inp = self._taunt_input(h, self.inputs.get(hid, {}))
             if h["minhJumpUntil"] > 0.0:
                 duration = max(0.05, h["minhJumpDuration"])
                 progress = min(1.0, max(0.0, (self.time - h["minhJumpStartTime"]) / duration))
@@ -1639,6 +1967,8 @@ class GameEngine:
                                 "color": "#86efac",
                                 "ttl": 0.7,
                             })
+                continue
+            if self._dang_motion(h, dt):
                 continue
             # Dũng chiêu E: hết 0.3s tụ lực -> đứng yên 0.3s ném xích theo hướng lúc thi triển
             if h["chainChargeUntil"] > 0.0 and self.time >= h["chainChargeUntil"]:
@@ -1871,6 +2201,9 @@ class GameEngine:
             h["freeMove"] = True
             dx = (1.0 if inp.get("right") else 0.0) - (1.0 if inp.get("left") else 0.0)
             dy = (1.0 if inp.get("down") else 0.0) - (1.0 if inp.get("up") else 0.0)
+            if "forcedWalk" in inp:
+                h["freeMove"] = False
+                dx, dy = inp["forcedWalk"]
             if self.time < h["rootUntil"] or self.time < h["maZoneUntil"]:
                 # Minh Anh Q (bị khóa) / Minh Anh R (đứng im cưỡi dê): bị dung dịch trắng khóa chặt -> không di chuyển được
                 dx = dy = 0.0
@@ -1906,6 +2239,8 @@ class GameEngine:
             if inp.get("attack") and h["atkTimer"] <= 0.0:
                 is_baton = self.time < h["batonUntil"]
                 atk_spd_mult = (1.0 + float(h.get("batonAttackSpeedBoost", 0.25))) if is_baton else 1.0
+                if self.time < h["bloodUntil"]:
+                    atk_spd_mult += float((self._hot_blood(h) or {}).get("attackSpeed", 0.2))
                 h["atkTimer"] = h["attackCooldown"] / atk_spd_mult
                 h["lastAttackTime"] = self.time
                 self._break_stealth_on_action(h)
@@ -1966,7 +2301,7 @@ class GameEngine:
                         "vx": math.cos(ang) * h["projectileSpeed"],
                         "vy": math.sin(ang) * h["projectileSpeed"],
                         "radius": 12 if tpl.get("attackShape") == "slash_arc" else (11 if tpl.get("attackShape") == "boxing_glove" else (10 if tpl.get("attackShape") == "basketball" else (9 if tpl.get("attackShape") == "billiard_ball" else (8 if tpl.get("attackShape") == "shuttlecock" else 7)))),
-                        "damage": h["damage"],
+                        "damage": h["damage"] * self._blood_mult(h),
                         "rangeLeft": h["attackRange"] + 25,
                         "color": atk_color,
                         "shape": tpl.get("attackShape", "orb"),
@@ -2444,6 +2779,13 @@ class GameEngine:
                 "racketSmash": self.time < h["maRacketUntil"],
                 "goatRide": self.time < h["maZoneUntil"],
                 "blind": round(max(0.0, h["blindUntil"] - self.time), 2),
+                "rage": self._rage_snapshot(h),
+                "blood": round(max(0.0, h["bloodUntil"] - self.time), 2),
+                "taunted": round(max(0.0, h["tauntUntil"] - self.time), 2),
+                "dangDash": h["dangDashUntil"] > 0.0,
+                "dangStagger": self.time < h["dangStaggerUntil"],
+                "dangWind": h["dangRStage"] == 1 and self.time < h["dangRNext"],
+                "dangPunch": h["dangPunch"] if self.time < h["dangPunchUntil"] else 0,
                 "windState": (1 if self.time < h["windPrepUntil"] else 2) if self.time < h["windUntil"] else 0,
                 "kunai": h["kunaiCharges"] if self.time < h["kunaiUntil"] else 0,
                 "recastRMax": h["cueFormWindow"] if h["cueFormNext"] else 8.0,

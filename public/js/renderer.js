@@ -5,6 +5,7 @@ import { polishHeroMesh, updateHeroPolish } from './heroPolish.js';
 import { HeroFX } from './fx.js';
 import { createVoidEye, createKunai } from './bachAssets.js';
 import { MinhAnhFX } from './minhAnhAssets.js';
+import { DangFX } from './dangAssets.js';
 
 // Bi số 8: cầu đen bóng, vòng tròn trắng có số 8, quầng tím mờ khi chờ dịch chuyển
 function createEightBall(radius) {
@@ -92,6 +93,7 @@ export class GameRenderer {
     this._buildPrisonArena();
     this.fx = new HeroFX(this.scene, config);
     this.maFx = new MinhAnhFX(this.scene, this.fx);
+    this.dangFx = new DangFX(this.scene, this.fx);
     this._fxDt = 0;
   }
 
@@ -1352,7 +1354,7 @@ export class GameRenderer {
       if (i < state.effects.length) {
         const e = state.effects[i];
         // Hiệu ứng chiêu Đạt Trịnh do fx.js vẽ (quạt, chọc thẳng, tứ giác, xoay vòng)
-        if (e.type && (e.type.startsWith('cue_') || e.type.startsWith('eight_') || e.type.startsWith('bach_') || e.type.startsWith('ma_'))) {
+        if (e.type && (e.type.startsWith('cue_') || e.type.startsWith('eight_') || e.type.startsWith('bach_') || e.type.startsWith('ma_') || e.type.startsWith('dang_'))) {
           grp.visible = false;
           continue;
         }
@@ -1511,6 +1513,7 @@ export class GameRenderer {
     this._syncDynamicObjects(state, myId, timeSec);
     this.fx.update(state, myId, this.heroMeshes, this._fxDt, this.camera, this.renderer);
     this.maFx.update(state, this._fxDt);
+    this.dangFx.update(state, this.heroMeshes, this._fxDt);
     this.renderer.render(this.scene, this.camera);
 
     // Vẽ thanh máu 2D sắc nét & Minimap lên hudCanvas
@@ -1559,6 +1562,12 @@ export class GameRenderer {
       ctx.fillRect(pos.x - bw / 2, pos.y, bw, 7);
       ctx.fillStyle = h.id === myId ? '#4ade80' : (h.team === 'blue' ? '#38bdf8' : '#f87171');
       ctx.fillRect(pos.x - bw / 2 + 1, pos.y + 1, (bw - 2) * Math.max(0, h.hp / h.maxHp), 5);
+      if (typeof h.rage === 'number') { // thanh Nộ của Đăng; sáng cam khi đang Sung Máu
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(pos.x - bw / 2, pos.y + 7, bw, 4);
+        ctx.fillStyle = h.blood > 0 ? '#f97316' : '#b91c1c';
+        ctx.fillRect(pos.x - bw / 2 + 1, pos.y + 7, (bw - 2) * Math.min(1, h.rage / 100), 3);
+      }
 
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 11px Segoe UI, sans-serif';
@@ -1569,6 +1578,7 @@ export class GameRenderer {
     // Số sát thương / hồi máu nổi lên
     if (!this._w2s) this._w2s = (x, y, z) => this._worldToScreen(x, y, z);
     this.fx.drawHud(ctx, this._w2s);
+    this.dangFx.drawHud(ctx, this._w2s, state);
 
     // Minimap vuông góc dưới phải
     this._drawMinimap(ctx, state, myId, vw, vh);

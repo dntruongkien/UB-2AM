@@ -976,6 +976,19 @@ function renderRosterDetail(heroId) {
     `;
   }).join('');
 
+  const passiveHtml = hero.passive ? `
+      <div class="roster-skill-card">
+        <div class="roster-skill-key" title="Nội tại" style="border-color:${escapeHtml(accent)};color:${escapeHtml(accent)}">NT</div>
+        <div class="roster-skill-body">
+          <div class="roster-skill-head">
+            <span class="roster-skill-name">${escapeHtml(hero.passive.name)}</span>
+            <div class="roster-skill-costs"><span class="roster-cost-pill">Nội tại</span></div>
+          </div>
+          <p class="roster-skill-desc">${escapeHtml(hero.passive.desc || '')}</p>
+        </div>
+      </div>
+    ` : '';
+
   detailEl.innerHTML = `
     <div class="roster-detail-top">
       <div class="roster-preview-box">
@@ -1015,7 +1028,7 @@ function renderRosterDetail(heroId) {
     <div>
       <h5 class="roster-section-title">Bộ kỹ năng (Q / E / R)</h5>
       <div class="roster-skills-list">
-        ${skillsHtml}
+        ${passiveHtml}${skillsHtml}
       </div>
     </div>
   `;
@@ -1297,6 +1310,17 @@ function renderSelectSkillSummary(hero) {
     `;
   }).join('');
 
+  const passiveItem = hero.passive ? `
+      <div class="summary-skill-item">
+        <div class="summary-skill-top">
+          <span class="summary-skill-key" title="Nội tại">NT</span>
+          <span class="summary-skill-name">${escapeHtml(hero.passive.name)}</span>
+          <span class="summary-skill-meta">Nội tại</span>
+        </div>
+        <div class="summary-skill-desc">${escapeHtml(hero.passive.short || hero.passive.desc || '')}</div>
+      </div>
+    ` : '';
+
   box.innerHTML = `
     <div class="select-panel-title">Tóm tắt bộ kỹ năng</div>
     <div class="summary-hero-head">
@@ -1320,7 +1344,7 @@ function renderSelectSkillSummary(hero) {
       <div class="summary-stat"><span>Tầm</span><strong>${hero.attackRange ?? '-'}</strong></div>
       <div class="summary-stat"><span>Tốc</span><strong>${hero.speed ?? '-'}</strong></div>
     </div>
-    <div class="summary-skills-list">${skillItems}</div>
+    <div class="summary-skills-list">${passiveItem}${skillItems}</div>
   `;
 }
 
@@ -1435,6 +1459,7 @@ function updateHUD(snap) {
     const manaPct = me.maxMana > 0 ? Math.max(0, Math.min(100, (me.mana / me.maxMana) * 100)) : 0;
     document.getElementById('hud-mana-fill').style.width = `${manaPct}%`;
     document.getElementById('hud-mana-text').textContent = `${Math.ceil(me.mana)}/${Math.ceil(me.maxMana)}`;
+    updateRageBar(me);
 
     const curBaseExp = config.expTable[me.level - 1] || 0;
     const nextExp = config.expTable[me.level] || curBaseExp + 1;
@@ -1579,6 +1604,26 @@ init();
 
 // Bách Q: bị mù -> phủ tím toàn màn hình, mờ dần ở 0.35s cuối
 let blindOverlayEl = null;
+// Thanh Nộ dưới thanh năng lượng (chỉ hiện với tướng có Nộ: Đăng)
+let rageBarEl = null;
+function updateRageBar(me) {
+  const has = typeof me.rage === 'number';
+  if (!has && !rageBarEl) return;
+  if (!rageBarEl) {
+    rageBarEl = document.createElement('div');
+    rageBarEl.className = 'bar rage-bar';
+    rageBarEl.title = 'Nộ: đầy thanh thì Sung Máu';
+    rageBarEl.innerHTML = '<div class="fill"></div><span></span>';
+    document.querySelector('#hud-bottom .mana-bar').after(rageBarEl);
+  }
+  rageBarEl.classList.toggle('hidden', !has);
+  if (!has) return;
+  const blood = me.blood > 0;
+  rageBarEl.classList.toggle('blood', blood);
+  rageBarEl.firstElementChild.style.width = `${Math.min(100, me.rage)}%`;
+  rageBarEl.lastElementChild.textContent = blood ? `SUNG MÁU ${me.blood.toFixed(1)}s` : `Nộ ${Math.floor(me.rage)}/100`;
+}
+
 function updateBlindOverlay(remain) {
   if (!blindOverlayEl) {
     if (remain <= 0) return;

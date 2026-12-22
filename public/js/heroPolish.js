@@ -457,6 +457,7 @@ function installRim(material, uniforms) {
 const tierGeo = new THREE.RingGeometry(0.62, 1.0, 40, 1);
 tierGeo.rotateX(-Math.PI / 2);
 const TIER_COLORS = [0x000000, 0x93c5fd, 0xc084fc, 0xfbbf24];
+const BLOOD_RIM = new THREE.Color(0xdc2626);
 
 export function polishHeroMesh(root, hero, heroCfg, isSelf) {
   const rigPh = heroCfg.visualRig && heroCfg.visualRig.physique;
@@ -681,6 +682,12 @@ export function updateHeroPolish(root, hero, timeSec, dt) {
   // Tàng hình/bụi cỏ: tắt viền sáng để không lộ vị trí
   const hidden = hero.stealth || hero.inBush;
   p.uniforms.uRimStrength.value = hidden ? 0.0 : 0.35 + Math.sin(timeSec * 2.2) * 0.04;
+  if (hero.blood > 0 || p.bloodK > 0) { // Đăng Sung Máu: viền người chuyển đỏ, đập theo nhịp tim
+    if (!p.rimBase) p.rimBase = p.uniforms.uRimColor.value.clone();
+    p.bloodK = Math.max(0, Math.min(1, (p.bloodK || 0) + (hero.blood > 0 ? dt * 6 : -dt * 3)));
+    p.uniforms.uRimColor.value.copy(p.rimBase).lerp(BLOOD_RIM, p.bloodK);
+    if (!hidden) p.uniforms.uRimStrength.value += p.bloodK * (0.4 + 0.2 * Math.sin(timeSec * 11));
+  }
 
   const lv = hero.level || 1;
   const tier = lv >= 15 ? 3 : lv >= 11 ? 2 : lv >= 6 ? 1 : 0;

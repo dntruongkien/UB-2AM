@@ -1939,6 +1939,10 @@ input[type="text"]:focus {
   50% { filter: brightness(1.3); }
 }
 .mana-bar .fill { background: linear-gradient(90deg, #1d4ed8 0%, #3b82f6 65%, #38bdf8 100%); }
+.rage-bar .fill { background: linear-gradient(90deg, #450a0a 0%, #991b1b 65%, #dc2626 100%); }
+.rage-bar.blood { border-color: rgba(249, 115, 22, 0.8); }
+.rage-bar.blood .fill { background: linear-gradient(90deg, #991b1b 0%, #dc2626 60%, #f97316 100%); }
+.rage-bar.hidden { display: none; }
 .exp-bar .fill { background: linear-gradient(90deg, #ca8a04 0%, #facc15 65%, #fef08a 100%); }
 .bar span {
   position: absolute;
