@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createGoat } from './minhAnhAssets.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { createKunai } from './bachAssets.js';
+import { createKunai, createBlindHalo, updateBlindHalo } from './bachAssets.js';
 
 // Hậu xử lý model tướng sau khi animator dựng xong:
 //  1) Gộp các khối tĩnh dùng chung vật liệu -> giảm mạnh draw call (kể cả pass đổ bóng).
@@ -492,7 +492,7 @@ export function polishHeroMesh(root, hero, heroCfg, isSelf) {
   tierRing.visible = false;
   root.add(tierRing);
 
-  root.userData.polish = { uniforms, tierRing, tier: 0, flash: 0, flashColor: uniforms.uFlashColor.value, mergedCount: merged };
+  root.userData.polish = { uniforms, tierRing, tier: 0, flash: 0, flashColor: uniforms.uFlashColor.value, mergedCount: merged, headY: NECK_Y * (ph?.height ?? 1) + (44 - NECK_Y) * (ph?.head ?? 1), headScale: ph?.head ?? 1 };
   return root;
 }
 
@@ -651,6 +651,19 @@ function updateKunaiOrbit(root, hero, p, timeSec) {
   }
 }
 
+// Dính Q của Bách: khói tím quấn quanh đầu suốt thời gian mù, cả hai đội đều thấy
+function updateBlind(root, hero, p, timeSec, dt) {
+  const remain = hero.stealth ? 0 : hero.blind || 0;
+  if (!remain && !p.blindHalo) return;
+  if (!p.blindHalo) {
+    p.blindHalo = createBlindHalo();
+    p.blindHalo.position.y = p.headY;
+    p.blindHalo.scale.setScalar(p.headScale);
+    root.userData.bodyGroup.add(p.blindHalo); // đi theo đầu khi cúi, nhảy, cưỡi dê
+  }
+  updateBlindHalo(p.blindHalo, remain, timeSec, dt);
+}
+
 export function updateHeroPolish(root, hero, timeSec, dt) {
   const p = root.userData.polish;
   if (!p) return;
@@ -660,6 +673,7 @@ export function updateHeroPolish(root, hero, timeSec, dt) {
     animateRacketSmash(root, hero, p, timeSec);
     rideGoat(root, hero, p, timeSec);
   }
+  updateBlind(root, hero, p, timeSec, dt);
   if (p.flash > 0) {
     p.flash = Math.max(0, p.flash - dt * 6.5);
   }
