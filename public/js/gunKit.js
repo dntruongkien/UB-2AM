@@ -32,7 +32,9 @@ export function delaunay(pts) {
 }
 
 export class Kit {
-  constructor(px, seed = 7) { this.px = px; this.r = rng(seed); this.by = new Map(); }
+  constructor(px, seed = 7) { this.px = px; this.r = rng(seed); this.by = new Map(); this.parts = { '': this.by }; }
+  // các khối dựng sau lệnh này thuộc phần `name` (vd 'mag'), được tách thành nhóm riêng để hoạt ảnh tháo rời; gọi part() để quay về thân súng
+  part(name = '') { this.by = this.parts[name] ||= new Map(); }
   put(geo, mat, tone = 0) {
     const g = geo.index ? geo.toNonIndexed() : geo; g.deleteAttribute('uv'); g.computeVertexNormals();
     const n = g.attributes.normal, c = new Float32Array(n.count * 3), edge = mat.userData.edge ?? 1, fl = mat.userData.flat;
@@ -106,7 +108,11 @@ export class Kit {
   bolt(P, x, r, mat, t = 0.5) { const [u, v] = this.px(P); for (const s of [-1, 1]) { const g = new THREE.CylinderGeometry(r * 0.8, r, t, 8); g.rotateZ((-s * Math.PI) / 2); g.translate(s * (x + t / 2), v, -u); this.put(g, mat); } }
   build(mu, mv) {
     const group = new THREE.Group();
-    for (const [mat, l] of this.by) { const m = new THREE.Mesh(mergeGeometries(l), mat); m.scale.setScalar(0.01); group.add(m); }
+    group.userData.parts = {};
+    for (const [name, by] of Object.entries(this.parts)) {
+      const to = name ? (group.userData.parts[name] = new THREE.Group()) : group; if (name) group.add(to);
+      for (const [mat, l] of by) { const m = new THREE.Mesh(mergeGeometries(l), mat); m.scale.setScalar(0.01); to.add(m); }
+    }
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, mv / 100, -mu / 100); group.add(muzzle);
     return { group, muzzle };
   }
