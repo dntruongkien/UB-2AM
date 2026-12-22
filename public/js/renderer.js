@@ -8,6 +8,7 @@ import { MinhAnhFX } from './minhAnhAssets.js';
 import { buildAramWorld } from './aramWorld.js';
 import { buildStructures, updateStructures, buildRelic, MinionArmy } from './aramUnits.js';
 import { pointScale } from './aramKit.js';
+import { gfx, onGfxChange, pixelRatio, setLiteMaterials, thinLeaves, setSunShadow, LEAF_KEEP } from './graphics.js';
 
 // Bi số 8: cầu đen bóng, vòng tròn trắng có số 8, quầng tím mờ khi chờ dịch chuyển
 function createEightBall(radius) {
@@ -57,7 +58,7 @@ export class GameRenderer {
     this.config = config;
 
     // WebGL 3D Renderer
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: gfx.aa, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -79,7 +80,7 @@ export class GameRenderer {
     this._projVec = new THREE.Vector3();
     this._ndc = new THREE.Vector2();
     this._stHpMap = new Map();
-    this.quality = 'high';
+    this.autoScale = 1;
 
     this.heroMeshes = new Map();
     this.relicMeshes = new Map();
@@ -93,6 +94,8 @@ export class GameRenderer {
     this.fx = new HeroFX(this.scene, config);
     this.maFx = new MinhAnhFX(this.scene, this.fx);
     this._fxDt = 0;
+    this.applyGraphics();
+    onGfxChange(() => this.applyGraphics());
   }
 
   _buildPrisonArena() {
@@ -155,7 +158,7 @@ export class GameRenderer {
     }
 
     // Đèn vàng áp mái rọi giữa buồng giam
-    const cellLight = new THREE.PointLight(0xfde68a, 2.4, 1050, 1.0);
+    const cellLight = this.prisonLight = new THREE.PointLight(0xfde68a, 2.4, 1050, 1.0);
     cellLight.position.set(0, 230, 0);
     group.add(cellLight);
 
@@ -180,9 +183,9 @@ export class GameRenderer {
     const w = window.innerWidth;
     const h = window.innerHeight;
     const rawDpr = window.devicePixelRatio || 1;
-    const maxDpr = this.quality === 'low' ? 1 : (this.quality === 'medium' ? 1.5 : 2);
-    const dpr = Math.min(rawDpr, maxDpr);
-    this.renderer.setPixelRatio(dpr);
+    const dpr = Math.min(rawDpr, 2); // thanh máu và tên luôn nét, chỉ cảnh 3D đổi độ nét
+    const sceneDpr = pixelRatio() * this.autoScale;
+    this.renderer.setPixelRatio(sceneDpr);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -190,7 +193,7 @@ export class GameRenderer {
     this.hudCanvas.width = Math.floor(w * dpr);
     this.hudCanvas.height = Math.floor(h * dpr);
     this.hudCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    pointScale.value = (h * dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
+    pointScale.value = (h * sceneDpr) / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
   }
 
   screenToWorld(screenX, screenY) {
@@ -237,30 +240,30 @@ export class GameRenderer {
     dir.position.set(x + 1200, 1700, z + 1800);
   }
 
-  setQuality(level) {
-    const q = (level === 'low' || level === 'medium' || level === 'high') ? level : 'high';
-    this.quality = q;
-    if (this.dirLight) {
-      if (q === 'low') {
-        this.renderer.shadowMap.enabled = false;
-        this.dirLight.castShadow = false;
-      } else {
-        const size = q === 'medium' ? 1024 : 2048;
-        this.renderer.shadowMap.enabled = true;
-        this.dirLight.castShadow = true;
-        if (this.dirLight.shadow.mapSize.width !== size) {
-          this.dirLight.shadow.mapSize.width = size;
-          this.dirLight.shadow.mapSize.height = size;
-          if (this.dirLight.shadow.map) {
-            this.dirLight.shadow.map.dispose();
-            this.dirLight.shadow.map = null;
-          }
-        }
-      }
-    }
-    if (this.world) for (const o of [this.world.petals, this.world.group.getObjectByName('grassBlades')]) o.visible = q !== 'low';
-    this.renderer.toneMappingExposure = q === 'low' ? 1.15 : 1.1;
-    if (this.fx) this.fx.setQuality(q);
+  // Độ nét tự chỉnh khi máy giật (0.6 đến 1)
+  setAutoScale(k) {
+    this.autoScale = k;
+    this.resize();
+  }
+
+  /** Áp cài đặt đồ họa đang chọn (graphics.js) lên toàn bộ cảnh ARAM. */
+  applyGraphics() {
+    const { detail, fx } = gfx;
+    setSunShadow(this.renderer, this.dirLight, [1024, 2048]);
+    const { group, petals } = this.world;
+    const lite = detail === 0;
+    setLiteMaterials(group, lite);
+    for (const g of this.structureMeshes.values()) setLiteMaterials(g, lite);
+    for (const g of this.relicMeshes.values()) setLiteMaterials(g, lite);
+    this.army.setLite(lite);
+    group.traverse((o) => {
+      if (o.name === 'leaves') thinLeaves(o, LEAF_KEEP[detail]);
+      if (o.name === 'extra') o.visible = !lite;
+    });
+    petals.visible = fx > 0;
+    this.prisonLight.visible = !lite;
+    this.renderer.toneMappingExposure = lite ? 1.16 : 1.1;
+    this.fx.setQuality(['low', 'medium', 'high'][fx]);
     this.resize();
   }
 

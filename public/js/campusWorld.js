@@ -371,6 +371,7 @@ export function buildTraffic(group, mats, makeBatcher) {
   const items = [];
   const add = (fn, x, dir, speed, phase) => {
     const g = new THREE.Group();
+    g.name = 'extra';
     const b = makeBatcher();
     b.chunk = 'world-traffic';
     fn(b);
@@ -392,7 +393,7 @@ export function buildTraffic(group, mats, makeBatcher) {
     for (const v of items) {
       const s = ((t * v.speed + v.phase) % L) - L / 2;
       v.g.position.z = v.dir * s;
-      v.g.visible = Math.abs(s) < 140;
+      v.g.visible = Math.abs(s) < 140 && !v.g.userData.hide;
     }
   };
 }
@@ -419,6 +420,7 @@ export function buildLife(group, materials, leafTex, treeSpots) {
   const nb = LOW_END ? 8 : 16;
   const birds = new THREE.InstancedMesh(birdGeo, birdMat, nb);
   birds.frustumCulled = false;
+  birds.name = 'extra'; // mức đồ họa thấp sẽ ẩn
   birds.raycast = () => {};
   const bs = Array.from({ length: nb }, (_, i) => ({ a: rng() * 0.8 + (i % 2) * Math.PI, r: 46 + rng() * 26, y: 34 + rng() * 11, s: 0.085 + rng() * 0.012 }));
   const M = new THREE.Matrix4();
@@ -449,6 +451,7 @@ export function buildLife(group, materials, leafTex, treeSpots) {
     new THREE.MeshLambertMaterial({ map: oneLeaf, alphaTest: 0.5, side: THREE.DoubleSide }), nl
   );
   falling.frustumCulled = false;
+  falling.name = 'extra';
   falling.raycast = () => {};
   const ls = Array.from({ length: nl }, () => {
     const s = treeSpots[(rng() * treeSpots.length) | 0];

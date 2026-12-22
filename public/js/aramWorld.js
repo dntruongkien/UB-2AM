@@ -336,7 +336,7 @@ export function buildAramWorld(scene, config) {
     const m = blades.mesh(worldMaterial({ roughness: 0.9 }, {}), { cast: false });
     const n = m.geometry.attributes.normal;
     for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); // sáng đều như mặt đất
-    m.name = 'grassBlades';
+    m.name = 'extra'; // mức đồ họa thấp sẽ ẩn
     group.add(m);
   }
 
@@ -596,6 +596,7 @@ export function buildAramWorld(scene, config) {
   group.add(poolRim.mesh(worldMaterial({ roughness: 0.6 }, { abyss: true })), wood.mesh(bark), glowPoints(glows));
   for (const g of leaves.values()) {
     const m = g.mesh(leafMat);
+    m.name = 'leaves';
     m.customDepthMaterial = depthLeaf;
     group.add(m);
   }
@@ -688,6 +689,7 @@ export function buildAramWorld(scene, config) {
     group.add(m);
     const mg = glowPoints(mists.map(([x, y, z, s, k]) => [x, y, z, s, 0x9fc4ea, k * 0.6]), { pulse: 0.16 });
     mg.renderOrder = 3;
+    mg.name = 'extra';
     group.add(mg);
   }
 
@@ -759,6 +761,7 @@ export function buildAramWorld(scene, config) {
     m.rotation.x = -Math.PI / 2;
     m.position.y = y;
     m.renderOrder = 1;
+    m.name = 'extra';
     group.add(m);
   }
 
@@ -857,6 +860,7 @@ export function buildAramWorld(scene, config) {
       fragmentShader: 'varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.0);\n#include <colorspace_fragment>\n}',
     }));
     m.frustumCulled = false;
+    m.name = 'extra';
     group.add(m);
   }
 

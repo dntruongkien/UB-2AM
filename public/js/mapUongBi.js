@@ -1909,7 +1909,7 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
   ];
 
   return {
-    group, solids, colliders, ramps, minimapItems, dummySpots, triangles,
+    group, sun, solids, colliders, ramps, minimapItems, dummySpots, triangles,
     // Màu trời và sương của map (gọi khi vào map)
     applyEnvironment(s) {
       s.background = new THREE.Color(HORIZON);

@@ -3,6 +3,7 @@
 // Mỗi công trình là 1 khối gộp màu theo đỉnh + tinh thể động. Lính vẽ bằng InstancedMesh nên đông vẫn nhẹ.
 // Quy ước: mặt trước của mọi mô hình hướng về +x.
 import * as THREE from 'three';
+import { setLiteMaterials } from './graphics.js';
 import { Geo, worldMaterial, glowPoints, kitTextures, makeRng, lerp } from './aramKit.js';
 
 const TEAM = {
@@ -412,6 +413,10 @@ export class MinionArmy {
     }));
     this.sparks.frustumCulled = false;
     scene.add(this.sparks);
+  }
+
+  setLite(lite) {
+    for (const s of this.sets.values()) for (const m of Object.values(s)) setLiteMaterials(m, lite);
   }
 
   _targetNear(m, state, structures, range) {

@@ -3,6 +3,7 @@ import { createHeroMesh, updateHeroMesh } from './animator.js';
 import { polishHeroMesh, updateHeroPolish } from './heroPolish.js';
 import { InputHandler } from './input.js';
 import { GameRenderer } from './renderer.js';
+import { gfx, adoptAccountLevel, initGraphicsUI, FramePacer } from './graphics.js';
 import { SoundFX } from './audio.js';
 import { NetClient } from './netcode.js';
 import { TaiXiuGame } from './taixiu.js';
@@ -64,10 +65,10 @@ const RESERVED_CODES = new Set([
   'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight',
 ]);
 const BIND_LABELS = {
-  skillQ: 'Chi?u Q',
-  skillE: 'Chi?u E',
-  skillR: 'Chi?u R',
-  flash: 'T?c bi?n',
+  skillQ: 'Chiêu Q',
+  skillE: 'Chiêu E',
+  skillR: 'Chiêu R',
+  flash: 'Tốc biến',
 };
 let keybinds = { ...DEFAULT_KEYBINDS };
 let recordingBind = null;
@@ -127,15 +128,15 @@ function applyKeybinds(binds) {
   const uQ = document.getElementById('up-Q');
   const uE = document.getElementById('up-E');
   const uR = document.getElementById('up-R');
-  if (uQ) uQ.title = `N?ng chi?u Q (Ctrl+${lblQ} / 1)`;
-  if (uE) uE.title = `N?ng chi?u E (Ctrl+${lblE} / 2)`;
-  if (uR) uR.title = `N?ng chi?u R (Ctrl+${lblR} / 3)`;
+  if (uQ) uQ.title = `Nâng chiêu Q (Ctrl+${lblQ} / 1)`;
+  if (uE) uE.title = `Nâng chiêu E (Ctrl+${lblE} / 2)`;
+  if (uR) uR.title = `Nâng chiêu R (Ctrl+${lblR} / 3)`;
   const fSlot = document.querySelector('.skill-slot.flash');
-  if (fSlot) fSlot.title = `T?c bi?n (${lblF})`;
+  if (fSlot) fSlot.title = `Tốc biến (${lblF})`;
   document.querySelectorAll('.keybind-btn').forEach((btn) => {
     const id = btn.dataset.bind;
     if (recordingBind === id) {
-      btn.textContent = 'Nh?n ph?m...';
+      btn.textContent = 'Nhấn phím...';
       btn.classList.add('recording');
     } else {
       btn.textContent = formatKeyCode(keybinds[id]);
@@ -162,7 +163,7 @@ function openSettingsModal() {
   if (!modal) return;
   recordingBind = null;
   applyKeybinds(keybinds);
-  setSettingsHint('B?m v?o ? ph?m r?i nh?n ph?m m?i tr?n b?n ph?m. Nh?n <b>Esc</b> ?? h?y.');
+  setSettingsHint('Bấm vào ô phím rồi nhấn phím mới trên bàn phím. Nhấn <b>Esc</b> để hủy.');
   modal.classList.remove('hidden');
   input.setPaused(true);
 }
@@ -176,24 +177,12 @@ function closeSettingsModal() {
   input.setPaused(false);
 }
 
-function applyQuality(level) {
-  const q = (level === 'low' || level === 'medium' || level === 'high') ? level : 'high';
-  try { localStorage.setItem('ub2am_quality', q); } catch (_) {}
-  saveAccountSetting('quality', q);
-  document.querySelectorAll('.quality-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.quality === q);
-  });
-  if (renderer) renderer.setQuality(q);
-}
-
 async function init() {
   const res = await fetch('/shared/game_config.json');
   config = await res.json();
   renderer = new GameRenderer(canvas, config);
   net = new NetClient(config);
-  let savedQuality = 'high';
-  try { savedQuality = localStorage.getItem('ub2am_quality') || 'high'; } catch (_) {}
-  applyQuality(savedQuality);
+  initGraphicsUI((level) => saveAccountSetting('quality', level));
   applyKeybinds(loadKeybinds());
   input.onZoom = (d) => renderer.adjustZoom(d);
   input.onUpgradeSkill = (key) => send({ type: 'upgrade_skill', key });
@@ -361,7 +350,7 @@ function applyAccountToUI(acc) {
     nameInput.readOnly = true;
     nameInput.title = 'Đổi tên trong game ở mục Tài khoản';
   }
-  if (acc && !accountWasLoggedIn && acc.settings?.quality) applyQuality(acc.settings.quality);
+  if (acc && !accountWasLoggedIn && acc.settings?.quality) adoptAccountLevel(acc.settings.quality);
   const walletValue = document.getElementById('home-wallet-balance');
   const balance = acc ? Math.max(0, Math.floor(Number(acc.walletBalance) || 0)) : null;
   if (walletValue) walletValue.textContent = balance === null ? '— VNĐ' : `${balance.toLocaleString('en-US')} VNĐ`;
@@ -479,6 +468,7 @@ function bindUI() {
         tacticalGame = new TacticalRange({
           root: document.getElementById('screen-fps'),
           send,
+          openSettings: openSettingsModal,
           onExit: () => {
             showScreen('home');
             setHomeView('modes');
@@ -602,11 +592,6 @@ function bindUI() {
       }, 900);
     };
   }
-  document.querySelectorAll('.quality-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      applyQuality(btn.dataset.quality);
-    });
-  });
   document.getElementById('btn-join-blue').onclick = () => send({ type: 'switch_team', team: 'blue' });
   document.getElementById('btn-join-red').onclick = () => send({ type: 'switch_team', team: 'red' });
   document.getElementById('btn-goto-select').onclick = () => send({ type: 'goto_select' });
@@ -695,7 +680,7 @@ function bindUI() {
     }
   });
 
-  // ---- HUD C?i ??t (?? h?a & Ph?m t?t k? n?ng) ----
+  // ---- HUD Cài đặt (Đồ họa & Phím tắt kỹ năng) ----
   const settingsModal = document.getElementById('settings-modal');
   document.querySelectorAll('[data-open-settings]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
@@ -711,7 +696,7 @@ function bindUI() {
   document.getElementById('btn-reset-keybinds')?.addEventListener('click', () => {
     recordingBind = null;
     applyKeybinds(DEFAULT_KEYBINDS);
-    setSettingsHint('?? kh?i ph?c ph?m m?c ??nh: <b>Q / E / R / Space</b>.', 'ok');
+    setSettingsHint('Đã khôi phục phím mặc định: <b>Q / E / R / Space</b>.', 'ok');
   });
   document.querySelectorAll('.keybind-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -719,9 +704,9 @@ function bindUI() {
       recordingBind = recordingBind === target ? null : target;
       applyKeybinds(keybinds);
       if (recordingBind) {
-        setSettingsHint(`?ang ch? ph?m m?i cho <b>${BIND_LABELS[recordingBind]}</b>... Nh?n <b>Esc</b> ?? h?y.`);
+        setSettingsHint(`Đang chờ phím mới cho <b>${BIND_LABELS[recordingBind]}</b>... Nhấn <b>Esc</b> để hủy.`);
       } else {
-        setSettingsHint('B?m v?o ? ph?m r?i nh?n ph?m m?i tr?n b?n ph?m. Nh?n <b>Esc</b> ?? h?y.');
+        setSettingsHint('Bấm vào ô phím rồi nhấn phím mới trên bàn phím. Nhấn <b>Esc</b> để hủy.');
       }
     });
   });
@@ -733,21 +718,21 @@ function bindUI() {
       if (e.key === 'Escape') {
         recordingBind = null;
         applyKeybinds(keybinds);
-        setSettingsHint('?? h?y ??i ph?m.');
+        setSettingsHint('Đã hủy đổi phím.');
         return;
       }
       const code = e.code;
       if (RESERVED_CODES.has(code)) {
-        setSettingsHint('Kh?ng th? d?ng ph?m <b>WASD</b>, <b>Tab</b> ho?c ph?m ch?c n?ng (Ctrl/Shift/Alt).', 'warn');
+        setSettingsHint('Không thể dùng phím <b>WASD</b>, <b>Tab</b> hoặc phím chức năng (Ctrl/Shift/Alt).', 'warn');
         return;
       }
       const next = { ...keybinds };
       const dupKey = Object.keys(next).find((k) => k !== recordingBind && next[k] === code);
       if (dupKey) {
         next[dupKey] = next[recordingBind];
-        setSettingsHint(`?? ??i <b>${BIND_LABELS[recordingBind]}</b> sang <b>${formatKeyCode(code)}</b> (ho?n ??i v?i ${BIND_LABELS[dupKey]}).`, 'ok');
+        setSettingsHint(`Đã đổi <b>${BIND_LABELS[recordingBind]}</b> sang <b>${formatKeyCode(code)}</b> (hoán đổi với ${BIND_LABELS[dupKey]}).`, 'ok');
       } else {
-        setSettingsHint(`?? ??i <b>${BIND_LABELS[recordingBind]}</b> sang ph?m <b>${formatKeyCode(code)}</b>.`, 'ok');
+        setSettingsHint(`Đã đổi <b>${BIND_LABELS[recordingBind]}</b> sang phím <b>${formatKeyCode(code)}</b>.`, 'ok');
       }
       next[recordingBind] = code;
       recordingBind = null;
@@ -1355,8 +1340,10 @@ let fpsPrevFrame = 0;
 let fpsWorstMs = 0;
 let lastHudSnap = null;
 let lastHudScoreboard = false;
+const pacer = new FramePacer(() => renderer?.setAutoScale(pacer.scale));
 function renderLoop(now) {
   requestAnimationFrame(renderLoop);
+  if (!pacer.ready(now)) return;
   fpsFrames++;
   if (fpsPrevFrame) fpsWorstMs = Math.max(fpsWorstMs, now - fpsPrevFrame);
   fpsPrevFrame = now;

@@ -487,18 +487,18 @@
       <div class="settings-header">
         <div>
           <h3 id="settings-title">⚙ Cài đặt</h3>
-          <p class="muted">Tùy chỉnh chất lượng đồ họa và phím tắt kỹ năng</p>
+          <p class="muted">Đồ họa dùng chung cho ARAM và VALORANT, phím tắt dùng cho ARAM</p>
         </div>
         <button id="btn-close-settings" type="button" class="btn small secondary" aria-label="Đóng">✕</button>
       </div>
 
       <div class="settings-body">
         <section class="settings-section">
-          <div class="settings-section-title">Đồ họa</div>
+          <div class="settings-section-title">Đồ họa <span id="gfx-custom" class="gfx-custom hidden">Tùy chỉnh riêng</span></div>
           <div class="quality-cards-grid" role="group" aria-label="Chọn cấu hình đồ họa">
             <button type="button" class="quality-btn quality-card" data-quality="low">
               <strong>Thấp</strong>
-              <small>Tắt bóng đổ, ưu tiên FPS cao</small>
+              <small>Cho máy yếu: nhẹ nhất, ưu tiên FPS</small>
             </button>
             <button type="button" class="quality-btn quality-card" data-quality="medium">
               <strong>Trung bình</strong>
@@ -509,6 +509,11 @@
               <small>Bóng đổ sắc nét, đầy đủ hiệu ứng</small>
             </button>
           </div>
+          <details class="gfx-more">
+            <summary>Chỉnh từng mục</summary>
+            <div id="gfx-rows" class="keybind-list"></div>
+          </details>
+          <p id="gfx-reload" class="settings-hint warn hidden">Khử răng cưa sẽ đổi sau khi bạn tải lại trang (F5). Trong VALORANT, thoát ra sảnh rồi vào lại là được.</p>
         </section>
 
         <section class="settings-section">

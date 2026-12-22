@@ -10,6 +10,7 @@ import {
   CAMPUS_BOUNDS,
 } from './mapUongBi.js';
 import { buildTheRange } from './mapTheRange.js';
+import { gfx, onGfxChange, pixelRatio, setLiteMaterials, thinLeaves, setSunShadow, FramePacer, LEAF_KEEP } from './graphics.js';
 import { createHeroMesh, updateHeroMesh } from './animator.js';
 
 let HERO_CFG_PROMISE = null;
@@ -876,10 +877,13 @@ class Avatar {
 }
 
 export class TacticalRange {
-  constructor({ root, onExit, send }) {
+  constructor({ root, onExit, send, openSettings }) {
     this.root = root;
     this.onExit = onExit;
     this.send = send || (() => false);
+    this.openSettings = openSettings || (() => {});
+    this.pacer = new FramePacer(() => this._resize());
+    onGfxChange(() => this._applyGraphics());
     this.mode = null; // 'practice' | 'online'
     this.active = false;
     this.audio = new FpsAudio();
@@ -912,9 +916,11 @@ export class TacticalRange {
     this._showOverlay('start');
     this._resize();
     this.lastT = performance.now();
+    this.pacer.reset();
     const loop = (t) => {
       if (!this.active) return;
       this.raf = requestAnimationFrame(loop);
+      if (!this.pacer.ready(t)) return;
       const dt = Math.min(0.05, (t - this.lastT) / 1000);
       this.lastT = t;
       this.step(dt, t / 1000);
@@ -954,6 +960,7 @@ export class TacticalRange {
       <div class="fps-hitmarker"><i></i><i></i><i></i><i></i></div>
       <div class="fps-dmgnums"></div>
       <div class="fps-hurt"></div>
+      <div class="fps-rate hidden"></div>
       <div class="fps-flash"></div>
       <div class="fps-top">
         <div class="fps-title">VALORANT <small>• The Range</small></div>
@@ -1024,6 +1031,7 @@ export class TacticalRange {
             <div class="fps-settings-right">
               <label class="fps-sens">Độ nhạy <input type="range" min="0.2" max="3" step="0.05" value="${this.sens}"><output>${this.sens.toFixed(2)}</output></label>
               <button type="button" class="btn secondary fps-back-btn" data-act="buy">🛒 Kho súng (B)</button>
+              <button type="button" class="btn secondary fps-back-btn" data-act="settings">⚙ Đồ họa</button>
             </div>
           </div>
           <div class="fps-keys-compact">
@@ -1055,7 +1063,7 @@ export class TacticalRange {
       stats: q('.fps-stats'), feed: q('.fps-feed'), hp: q('.fps-hp-num'), speed: q('.fps-speed'),
       mag: q('.fps-ammo-mag'), res: q('.fps-ammo-res'), wname: q('.fps-wname'), reload: q('.fps-reload'),
       slots: q('.fps-slots'), toast: q('.fps-toast'), overlay: q('.fps-overlay'), buy: q('.fps-buy'),
-      buyGrid: q('.fps-buy-grid'), sens: q('.fps-sens input'), sensOut: q('.fps-sens output'),
+      buyGrid: q('.fps-buy-grid'), rate: q('.fps-rate'), sens: q('.fps-sens input'), sensOut: q('.fps-sens output'),
       minimap: q('.fps-minimap'),
     };
     this.el.buyGrid.innerHTML = BUY_ORDER.map((id) => {
@@ -1090,6 +1098,7 @@ export class TacticalRange {
       else if (act === 'buy') this._openBuy();
       else if (act === 'buy-close') { this._closeBuy(); this._lock(); }
       else if (act === 'refill') { this._refillUtils(); this._toast('Đã nạp đầy lựu đạn, khói và chớp sáng'); }
+      else if (act === 'settings') this.openSettings();
       else if (act === 'exit') this.close();
     });
     this._afterDom();
@@ -1141,8 +1150,7 @@ export class TacticalRange {
   // -------------------------------------------------------------- cảnh 3D
   _buildScene() {
     const canvas = this.el.canvas;
-    const r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    const r = new THREE.WebGLRenderer({ canvas, antialias: gfx.aa, powerPreference: 'high-performance' });
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.autoClear = false;
     this.renderer = r;
@@ -1198,6 +1206,33 @@ export class TacticalRange {
     this.vmFlash.visible = false;
     this.vmModels = {};
     this.raycaster = new THREE.Raycaster();
+    this._applyGraphics();
+  }
+
+  /** Áp cài đặt đồ họa đang chọn (graphics.js) lên bãi tập, map trường và đèn hiệu ứng. */
+  _applyGraphics() {
+    if (!this.renderer) return;
+    const lite = gfx.detail === 0;
+    for (const map of [this.range, this.campus]) {
+      if (!map) continue;
+      setLiteMaterials(map.group, lite);
+      map.group.traverse((o) => {
+        if (o.isMesh && o.material.userData?.fx === 'leaf') thinLeaves(o, LEAF_KEEP[gfx.detail]);
+        if (o.name === 'extra') { o.visible = !lite; o.userData.hide = lite; }
+        if (o.name === 'fill') { o.userData.full ??= o.intensity; o.intensity = o.userData.full * (lite ? 1.5 : 1); }
+      });
+      if (map.group.visible) setSunShadow(this.renderer, map.sun, map === this.campus ? [2048, 4096] : [1024, 2048], true);
+    }
+    this.muzzleLight.visible = gfx.fx > 0;
+    if (this.bombLight) this.bombLight.visible = gfx.fx > 0;
+    this._resize();
+  }
+
+  // Đèn chớp của vụ nổ. Hiệu ứng thấp thì không thêm vào cảnh, vì mỗi lần thêm đèn GPU phải dựng lại mọi vật liệu
+  _burstLight(color, power, dist) {
+    const light = new THREE.PointLight(color, power, dist, 2);
+    if (gfx.fx > 0) this.scene.add(light);
+    return light;
   }
 
   _vmFor(id) {
@@ -1210,6 +1245,7 @@ export class TacticalRange {
     const c = this.el.canvas;
     const w = c.clientWidth || window.innerWidth;
     const h = c.clientHeight || window.innerHeight;
+    this.renderer.setPixelRatio(pixelRatio(1.5) * this.pacer.scale);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -1899,9 +1935,8 @@ export class TacticalRange {
     const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
     ball.position.copy(pos);
     this.scene.add(ball);
-    const light = new THREE.PointLight(0xff9a3c, 40, 18, 2);
+    const light = this._burstLight(0xff9a3c, 40, 18);
     light.position.copy(pos).add(new THREE.Vector3(0, 0.5, 0));
-    this.scene.add(light);
     const scorch = new THREE.Mesh(new THREE.CircleGeometry(1.4, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false }));
     scorch.rotation.x = -Math.PI / 2;
     scorch.position.set(pos.x, 0.015, pos.z);
@@ -1966,9 +2001,8 @@ export class TacticalRange {
     sp.position.copy(pos);
     sp.scale.setScalar(6);
     this.scene.add(sp);
-    const light = new THREE.PointLight(0xffffff, 80, 30, 2);
+    const light = this._burstLight(0xffffff, 80, 30);
     light.position.copy(pos);
-    this.scene.add(light);
     this.effects.push({ until: now + 0.35, born: now, update: (t) => {
       sp.material.opacity = 1 - t / 0.35;
       light.intensity = 80 * (1 - t / 0.35);
@@ -2294,6 +2328,8 @@ export class TacticalRange {
     if (!this._hudTick || now - this._hudTick > 0.25) {
       this._hudTick = now;
       this._renderHud();
+      this.el.rate.classList.toggle('hidden', !gfx.showFps);
+      if (gfx.showFps) this.el.rate.textContent = `${this.pacer.fps || '…'} FPS`;
     }
   }
 
@@ -2391,6 +2427,7 @@ export class TacticalRange {
     bomb.add(this.bombLed);
     this.bombLight = new THREE.PointLight(0xff2222, 0, 4, 2);
     this.bombLight.position.set(0, 0.4, 0);
+    this.bombLight.visible = gfx.fx > 0;
     bomb.add(this.bombLight);
     bomb.visible = false;
     this.scene.add(bomb);
@@ -2735,6 +2772,7 @@ export class TacticalRange {
     if (!this.campus) this.campus = buildUongBiCampus(this.scene, { renderer: this.renderer });
     this.range.group.visible = false;
     this.campus.group.visible = true;
+    this._applyGraphics();
     this.solids = this.campus.solids;
     this.campus.applyEnvironment(this.scene);
   }
@@ -2743,6 +2781,7 @@ export class TacticalRange {
     this.range.group.visible = true;
     this.solids = this.range.solids;
     this.range.applyEnvironment(this.scene);
+    if (this.raycaster) this._applyGraphics();
   }
 
   _roomToast(text) {

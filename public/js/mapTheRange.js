@@ -1048,6 +1048,9 @@ export function buildTheRange(scene, { renderer = null } = {}) {
   bounce2.position.set(0, 3.2, -3);
   const cool = new THREE.PointLight(0xc4ecff, 9, 8, 1.8);
   cool.position.set(0, 1.3, 19.9);
+  // Đèn phụ tốn nhiều khi vẽ: mức thấp tắt đi và bù bằng ánh sáng chung
+  for (const l of [bounce, bounce2, cool]) l.name = 'extra';
+  hemi.name = 'fill';
   group.add(hemi, sun, target, bounce, bounce2, cool);
   if (renderer) {
     // Nhà kho đứng yên nên bóng nắng chỉ vẽ một lần
@@ -1109,6 +1112,7 @@ export function buildTheRange(scene, { renderer = null } = {}) {
     g.setAttribute('seed', new THREE.Float32BufferAttribute(seed, 1));
     g.setIndex(idx);
     const m = new THREE.Mesh(g, shaftMat);
+    m.name = 'extra'; // mức đồ họa thấp sẽ ẩn
     m.raycast = () => {};
     m.renderOrder = 3;
     group.add(m);
@@ -1145,6 +1149,7 @@ export function buildTheRange(scene, { renderer = null } = {}) {
         void main() { float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vec3(1.0, 0.88, 0.66) * smoothstep(0.5, 0.1, d) * vA * 0.5, 1.0); }`,
     }));
     dust.frustumCulled = false;
+    dust.name = 'extra';
     dust.raycast = () => {};
     group.add(dust);
   }
@@ -1156,7 +1161,7 @@ export function buildTheRange(scene, { renderer = null } = {}) {
 
   let shown = '';
   return {
-    group, solids, colliders, ramps,
+    group, sun, solids, colliders, ramps,
     applyEnvironment(s) {
       s.background = new THREE.Color(0xbfd9ec);
       s.fog = new THREE.Fog(0xcdb496, 34, 150);

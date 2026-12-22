@@ -459,6 +459,10 @@ export class CampusMaterials {
           }`)
         .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
           float skyV = campusSky(inverseTransformDirection(normal, viewMatrix));
+          #if ! defined( USE_SHADOWMAP ) || NUM_DIR_LIGHT_SHADOWS == 0
+            // Tắt bóng đổ: chỗ khuất trời vẫn không bị nắng rọi xuyên mái
+            reflectedLight.directDiffuse *= smoothstep(0.3, 0.8, skyV);
+          #endif
           #if defined( RE_IndirectDiffuse )
             irradiance *= mix(uShade, vec3(1.0), skyV);
           #endif`)
@@ -486,6 +490,7 @@ export class CampusMaterials {
       }
       sh.fragmentShader = fs;
     };
+    m.userData.fx = fx;
     m.customProgramCacheKey = () => `campus-${fx}`;
     return m;
   }
