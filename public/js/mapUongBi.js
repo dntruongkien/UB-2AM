@@ -7,7 +7,8 @@
 //   - Bể bơi (mái xanh) nằm ngay cạnh phía Tây Tòa 6.
 //   - Site A: trước sảnh Tòa 2.
 //   - Site B: giữa Tòa 3 & Tòa 4, có cây cầu tầng 2 nối thẳng Tòa 3 <-> Tòa 4.
-//   - ATK Spawn: cổng chính (đường Lựng Xanh, phía Đông). DEF Spawn: sân phía Tây.
+//   - ATK Spawn: cổng chính (đường Lựng Xanh, phía Đông). DEF Spawn: sau Tòa 5 (phía Tây).
+//   - Bãi xe ở cổng (campusCars.js) che tầm nhìn từ sân vào ATK Spawn.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -15,11 +16,12 @@ import { CampusMaterials, Batcher, buildSkyVisibility, canvasTex, textTex, makeR
 import {
   buildSky, buildTown, parkVehicles, buildTraffic, buildLife, growTree, growHedge, growCypress, HORIZON, SUN_DIR,
 } from './campusWorld.js';
+import { buildParkedCars } from './campusCars.js';
 
 export const CAMPUS_BOUNDS = { minX: -68, maxX: 74, minZ: -54, maxZ: 54 };
 export const CAMPUS_SPAWNS = {
   atk: { x: 65, y: 0, z: -4, yaw: Math.PI / 2 },   // Cổng chính nhìn vào sân trường (-X)
-  def: { x: -53, y: 0, z: 5, yaw: -Math.PI / 2 },  // Sân Tây nhìn ra giữa sân (+X)
+  def: { x: -57, y: 0, z: -15, yaw: Math.PI },     // Sau Tòa 5, nhìn dọc sân Tây (+Z)
 };
 
 const FLOOR_H = 3.6;
@@ -1767,6 +1769,9 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
     growHedge(B, plants, bx, 0.62, bz, 2.1, 0.34, 0.55, bx + 40);
   }
 
+  buildParkedCars({ B, M, mats: town, addBox, signMat, minimapItems });
+  B.chunk = 'yard';
+
   // Lá khô rơi trên sân quanh gốc cây
   {
     const rng = makeRng(808);
@@ -1872,7 +1877,7 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
     const view = new THREE.Matrix4().lookAt(sun.position, target.position, new THREE.Vector3(0, 1, 0)).setPosition(sun.position).invert();
     const box = new THREE.Box3();
     const p = new THREE.Vector3();
-    for (const x of [-69, 63]) for (const y of [0, 22]) for (const z of [-54, 54]) box.expandByPoint(p.set(x, y, z).applyMatrix4(view));
+    for (const x of [-69, 66]) for (const y of [0, 22]) for (const z of [-54, 54]) box.expandByPoint(p.set(x, y, z).applyMatrix4(view));
     const c = sun.shadow.camera;
     c.left = box.min.x; c.right = box.max.x; c.bottom = box.min.y; c.top = box.max.y;
     c.near = Math.max(1, -box.max.z - 5); c.far = -box.min.z + 5;
@@ -2033,7 +2038,10 @@ export function drawCampusMinimap(ctx, w, h, minimapItems, playerPos, playerYaw)
   ctx.fillRect(mapX(58), mapZ(-52), 16 * scX, 104 * scZ);
 
   for (const it of minimapItems) {
-    if (it.kind === 'building' || it.kind === 'gym' || it.kind === 'pool' || it.kind === 'bridge') {
+    if (it.kind === 'car') {
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(mapX(it.x - it.w / 2), mapZ(it.z - it.d / 2), it.w * scX, it.d * scZ);
+    } else if (it.kind === 'building' || it.kind === 'gym' || it.kind === 'pool' || it.kind === 'bridge') {
       const rx = mapX(it.x - it.w / 2);
       const ry = mapZ(it.z - it.d / 2);
       const rw = it.w * scX;

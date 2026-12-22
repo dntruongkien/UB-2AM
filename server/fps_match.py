@@ -22,7 +22,7 @@ MAPS = {
     # Phải khớp public/js/mapUongBi.js (CAMPUS_BOUNDS, CAMPUS_SPAWNS, Site A trước Tòa 2, Site B cầu Tòa 3-4)
     "campus": {
         "bounds": (-68.0, 74.0, -54.0, 54.0, 30.0),
-        "spawns": {"atk": (65.0, -4.0, math.pi / 2), "def": (-53.0, 5.0, -math.pi / 2)},
+        "spawns": {"atk": (65.0, -4.0, math.pi / 2), "def": (-57.0, -15.0, math.pi)},
         "sites": {"A": (-7.0, -22.2, 5.5), "B": (-6.0, 29.0, 4.8)},
         "server_physics": False,
     },

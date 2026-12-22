@@ -2363,7 +2363,7 @@ export class TacticalRange {
     this.p.vel.set(0, 0, 0);
     this.p.yaw = sp.yaw;
     this.p.pitch = 0;
-    this._toast(this._campusSide === 'atk' ? 'Đã chuyển về ATK Spawn (Cổng chính)' : 'Đã chuyển về DEF Spawn (Sân Tây)');
+    this._toast(this._campusSide === 'atk' ? 'Đã chuyển về ATK Spawn (Cổng chính)' : 'Đã chuyển về DEF Spawn (sau Tòa 5)');
   }
 
   // ================================================================ TRẬN ONLINE
