@@ -99,7 +99,7 @@ export class Kit {
   taper(pts, r0, r1, mat, { n = 5, seg = 10, flat = 1, tone = 0.12, mid } = {}) {
     const c = new THREE.CatmullRomCurve3(pts.map(([u, v, x]) => new THREE.Vector3(x, v, -u))); const fr = c.computeFrenetFrames(seg), pos = [], idx = [];
     for (let i = 0; i <= seg; i++) { const t = i / seg, r = mid ? (t < 0.4 ? THREE.MathUtils.lerp(r0, mid, t / 0.4) : THREE.MathUtils.lerp(mid, r1, (t - 0.4) / 0.6)) : THREE.MathUtils.lerp(r0, r1, t), p = c.getPoint(t); for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; const v = p.clone().addScaledVector(fr.normals[i], Math.cos(a) * r).addScaledVector(fr.binormals[i], Math.sin(a) * r * flat); pos.push(v.x, v.y, v.z); } }
-    for (let i = 0; i < seg; i++) for (let k = 0; k < n; k++) { const a = i * n + k, b = i * n + ((k + 1) % n), d = a + n, e = b + n; idx.push(a, d, b, b, d, e); }
+    for (let i = 0; i < seg; i++) for (let k = 0; k < n; k++) { const a = i * n + k, b = i * n + ((k + 1) % n), d = a + n, e = b + n; idx.push(a, b, d, b, e, d); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3)); g.setIndex(idx); this.put(g, mat, tone);
   }
   mesh(g, mat, tone = 0) { this.put(g, mat, tone); }
