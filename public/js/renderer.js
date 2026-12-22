@@ -1269,6 +1269,9 @@ export class GameRenderer {
           const kg = grp.userData.kunaiGroup;
           kg.visible = true;
           grp.position.y = 22;
+          // Kích thước theo bán kính trúng ("width" của R trong game_config.json)
+          const len = (p.r || 22) * 3.3;
+          kg.scale.set(len, len, len * 1.4);
           kg.rotation.set(0, -(p.angle || 0), 0);
         } else if (p.shape === 'handcuffs') {
           cuffsGroup.visible = true;
