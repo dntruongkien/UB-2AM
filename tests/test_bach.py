@@ -44,19 +44,30 @@ class TestBachSkills(unittest.TestCase):
         self._cast(eng, b, "Q", dist=300.0)
         self.assertTrue(any(p.get("kind") == "void_eye" for p in eng.projectiles))
         self.assertEqual(e["hp"], 5000.0)  # chưa tới nơi
-        self._run(eng, 0.7)
+        q = eng.config["heroes"]["bach"]["skills"]["Q"]
+        flight = (300.0 - b["radius"] - 6) / q["speed"]
+        # Mắt tới nơi nhưng còn chờ nổ: chưa gây sát thương, chưa làm mù
+        self._run(eng, flight + q["detonationDelay"] / 2)
+        eye = next(p for p in eng.projectiles if p.get("kind") == "void_eye")
+        self.assertAlmostEqual(eye["x"], b["x"] + 300.0, delta=1)
+        self.assertEqual(e["hp"], 5000.0)
+        self.assertEqual(e["blindUntil"], 0.0)
+        # Hết thời gian chờ thì nổ
+        self._run(eng, q["detonationDelay"] / 2 + 0.05)
         self.assertFalse(any(p.get("kind") == "void_eye" for p in eng.projectiles))
         self.assertLess(e["hp"], 5000.0)
         snap = eng.get_snapshot_for_team("red")
         me = next(h for h in snap["heroes"] if h["id"] == "e0")
-        self.assertGreater(me["blind"], 1.0)
-        self._run(eng, 1.6)
-        self.assertEqual(eng.get_snapshot_for_team("red")["heroes"][1]["blind"], 0.0)
+        self.assertAlmostEqual(me["blind"], q["blind"], delta=0.1)
+        self._run(eng, q["blind"] + 0.1)
+        me = next(h for h in eng.get_snapshot_for_team("red")["heroes"] if h["id"] == "e0")
+        self.assertEqual(me["blind"], 0.0)
 
     def test_q_misses_outside_blast(self):
         eng, b, (e,) = self._setup(((300.0, 260.0),))
         self._cast(eng, b, "Q", dist=300.0)
-        self._run(eng, 0.8)
+        self._run(eng, 1.0)
+        self.assertFalse(any(p.get("kind") == "void_eye" for p in eng.projectiles))  # đã nổ
         self.assertEqual(e["hp"], 5000.0)
         self.assertEqual(e["blindUntil"], 0.0)
 
