@@ -24,11 +24,11 @@
 
 /* Đủ ngang (hoặc điện thoại xoay ngang, lúc đó fit.js thu nhỏ cả màn): bảng, logo, menu thành ba cột */
 @media (min-width: 1180px), (max-height: 500px) and (min-width: 640px) {
-  .home-stage { max-width: 1240px; grid-template-columns: 310px minmax(0, 1fr) minmax(0, 390px); gap: 30px; }
+  .home-stage { max-width: 1240px; grid-template-columns: 236px minmax(0, 1fr) minmax(0, 390px); gap: 30px; }
   .home-stage .lobby-boards { order: -1; }
 }
 /* Hẹp hơn: hai bảng nằm cạnh nhau, dưới logo và menu */
 @media (max-width: 1179px) and (min-height: 501px) {
-  .lobby-boards { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .lobby-boards { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 236px)); justify-content: center; }
   .lobby-board ul, .lobby-board ol { height: 112px; }
 }

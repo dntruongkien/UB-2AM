@@ -5,12 +5,12 @@ import { getCosmeticClasses } from './shop.js';
 const POLL_MS = 5000;
 const ACTIVITY = {
   home: 'Ở sảnh',
-  trade: 'Đang trao đổi',
-  aram_room: 'Phòng chờ ARAM',
-  aram: 'Đang đánh ARAM',
-  valorant_room: 'Phòng chờ VALORANT',
-  valorant: 'Đang đánh VALORANT',
-  xbet: 'Đang chơi 7xbet',
+  trade: 'Trao đổi',
+  aram_room: 'Chờ ARAM',
+  aram: 'ARAM',
+  valorant_room: 'Chờ VALORANT',
+  valorant: 'VALORANT',
+  xbet: '7xbet',
 };
 
 let send = () => false;
@@ -41,7 +41,7 @@ export function onLobbyBoards({ online, rich }) {
     const c = getCosmeticClasses(p.equipped);
     return `<li class="${p.id === myId ? 'is-me' : ''}">
       <span class="lobby-avatar ${esc(c.frameClass)}" aria-hidden="true">${esc(p.name.charAt(0).toUpperCase())}</span>
-      <b class="${esc(c.nameClass)}">${esc(p.name)}</b>
+      <b class="${esc(c.nameClass)}" title="${esc(p.name)}">${esc(p.name)}</b>
       <small>${p.id === myId ? 'Bạn' : ACTIVITY[p.activity] || ''}</small></li>`;
   }).join('');
   $('lobby-rich').innerHTML = rich.map((r) => `<li class="top${r.rank} ${r.id === myId ? 'is-me' : ''}">
