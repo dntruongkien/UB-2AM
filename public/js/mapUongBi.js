@@ -1772,7 +1772,7 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
   // Xe đỗ là lớp riêng: có trong trận đấu, cất đi khi khám phá map
   const lists = [solids, colliders, minimapItems];
   const before = lists.map((l) => l.length);
-  buildParkedCars({ B, M, mats: town, addBox, signMat, minimapItems });
+  buildParkedCars({ B, M, addBox, signMat, minimapItems });
   const parked = lists.map((l, i) => l.slice(before[i]));
   let parkedOn = true;
   B.chunk = 'yard';

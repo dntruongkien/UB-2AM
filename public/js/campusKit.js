@@ -631,13 +631,15 @@ export class Batcher {
     const P = g.attributes.position;
     const N = g.attributes.normal;
     const T = g.attributes.uv;
+    const G = g.attributes.color; // màu sẵn từng đỉnh, nhân với color
+    const tint = new THREE.Color();
     const base = s.pos.length / 3;
     const p = V(0, 0, 0);
     const n = V(0, 0, 0);
     for (let i = 0; i < P.count; i++) {
       p.fromBufferAttribute(P, i).applyMatrix4(matrix);
       n.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
-      this._vert(s, [p.x, p.y, p.z], [n.x, n.y, n.z], (T ? T.getX(i) : 0) * uvMul[0], (T ? T.getY(i) : 0) * uvMul[1], color, sway);
+      this._vert(s, [p.x, p.y, p.z], [n.x, n.y, n.z], (T ? T.getX(i) : 0) * uvMul[0], (T ? T.getY(i) : 0) * uvMul[1], G ? tint.fromBufferAttribute(G, i).multiply(color || Batcher.white) : color, sway);
     }
     const flip = matrix.determinant() < 0;
     const I = g.index;
