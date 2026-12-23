@@ -13,7 +13,7 @@ node tests/test_dice_rng.mjs
 ```
 Biến môi trường: `PORT`, `SNAPSHOT_HZ` (mặc định 60), `UB2AM_DB` (mặc định `data/accounts.db`). Khi thử nghiệm luôn trỏ `UB2AM_DB` sang file tạm.
 
-`test_bach.test_q_eye_flies_then_blinds` đang đỏ do test cũ: chiêu Q giờ chờ thêm 0,3 giây mới nổ (0,76 giây với cự ly 300) và chỉ mù 1,2 giây, còn test đòi nổ trong 0,7 giây và mù trên 1 giây. Chiêu vẫn chạy đúng.
+Kiểm tra 5v5 qua server thật (10 kết nối mỗi trận, tự dùng DB tạm): `python docs/ban-giao/cong-cu/kiem-tra-5v5/mang.py`, hơn 1 phút.
 
 ## Quy tắc của chủ dự án
 - Sửa thẳng trong `D:\DTK\Game` **và** đẩy lên GitHub. Chỉ nằm trên GitHub là chưa xong.

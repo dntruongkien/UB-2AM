@@ -889,7 +889,8 @@ async def fps_loop():
     last_room_push = 0.0
     prev = time.monotonic()
     while True:
-        await asyncio.sleep(1.0 / 30)
+        # Nhịp này phải chia hết khoảng gửi 0,05 giây bên dưới: 1/30 làm trạng thái chỉ đi 15 lần/giây thay vì 20
+        await asyncio.sleep(1.0 / 40)
         try:
             now = time.monotonic()
             dt = min(0.2, now - prev)

@@ -2,6 +2,7 @@
 
 ## Netcode
 - ARAM mô phỏng 120 tick/giây, gửi 60 snapshot/giây. Mỗi kết nối có hàng đợi gửi riêng. Trên Windows server bật timer 1 ms.
+- VALORANT gửi trạng thái 20 lần/giây. Vòng `fps_loop` ngủ 1/40 giây để chia hết khoảng gửi 0,05 giây; để 1/30 thì chỉ còn 15 lần/giây.
 - `public/js/netcode.js`: nội suy có độ trễ tự chỉnh, dự đoán tướng của mình bằng `seq`/`ack`.
 - Rớt mạng: giữ chỗ 60 giây trong trận, 15 giây ở sảnh, token trong `sessionStorage`. Tự bấm thoát trận (`leave_room`) thì rời hẳn, không giữ chỗ.
 
