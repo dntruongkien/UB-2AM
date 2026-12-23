@@ -28,7 +28,7 @@ Phím: WASD, C/Ctrl ngồi, R nạp đạn, B mua, 1/2/3 súng chính/phụ/dao,
 - Giữ khuôn: chủ dự án đã chỉnh cho giống trường thật. Trong `mapUongBi.js`, `addBox` là khuôn; `deco`/`B.*` chỉ là hình.
 - Tòa 1 = A (cột vàng, thang thoát hiểm), Tòa 2 = B, Tòa 3 = E (sân khấu chính), Tòa 4 = G. Chữ của Tòa 5 chưa rõ.
 - Điểm xuất phát nằm ở cả `CAMPUS_SPAWNS` (`mapUongBi.js`) và `MAPS` (`fps_match.py`). Bên thủ ở sau Tòa 5.
-- 15 xe đỗ che bên công (`campusCars.js`) **chỉ có trong trận**, không có khi khám phá map, và luôn hiện ở mọi mức đồ họa. Sau khi dời xe hoặc điểm xuất phát, chạy `cong-cu/map-truong/sight.py` (hiện sớm nhất 3 giây hai bên mới thấy nhau). Kiên đã bảo bỏ 2 xe van trắng ngay trước cổng, đừng thêm lại.
+- 15 xe đỗ che bên công (`campusCars.js`: vị trí, khối chặn đạn; `campusCarModel.js`: hình 4 loại xe, phải vừa khít khối chặn đạn) **chỉ có trong trận**, không có khi khám phá map, và luôn hiện ở mọi mức đồ họa. Sau khi dời xe hoặc điểm xuất phát, chạy `cong-cu/map-truong/sight.py` (hiện sớm nhất 3 giây hai bên mới thấy nhau). Kiên đã bảo bỏ 2 xe van trắng ngay trước cổng, đừng thêm lại.
 - Đạn và chớp trúng khối ẩn, không trúng hình. Đừng đặt vật chỉ có hình trong khu chơi, vì người chơi sẽ tưởng nấp được.
 
 ## The Range
