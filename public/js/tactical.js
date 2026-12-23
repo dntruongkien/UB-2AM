@@ -938,6 +938,9 @@ export class TacticalRange {
   close() {
     if (!this.active) return;
     this._stopSpectate();
+    this._unsure();
+    clearTimeout(this._lockRetry);
+    this._leaving = false;
     this.active = false;
     cancelAnimationFrame(this.raf);
     this._bindInput(false);
@@ -948,7 +951,7 @@ export class TacticalRange {
     this.mode = null;
     this.campus = null;
     this.net = null;
-    this.bombMesh = null; // thuộc cảnh 3D cũ, lần sau phải dựng lại
+    this.bombMesh = this.spawnRing = null; // thuộc cảnh 3D cũ, lần sau phải dựng lại
     this._roomsBound = false; // bảng phòng được dựng lại, phải gắn lại nút bấm
     this.buyOpen = false;
     this.roomsOpen = false;
@@ -1015,14 +1018,22 @@ export class TacticalRange {
       <div class="fps-rooms hidden"><div class="fps-panel fps-rooms-panel"></div></div>
       <div class="fps-overlay">
         <div class="fps-panel fps-mode-panel">
-          <div class="fps-ui-head">
+          <div class="fps-ui-head on-pause">
+            <div>
+              <div class="fps-panel-tag fps-pause-tag">TẠM DỪNG</div>
+              <h2 class="fps-pause-title">The Range</h2>
+            </div>
+            <button type="button" class="fps-close" data-act="resume" title="Đóng bảng, chơi tiếp" aria-label="Đóng bảng, chơi tiếp">✕</button>
+          </div>
+          <button type="button" class="btn primary glow-btn fps-resume on-pause" data-act="resume">▶ Tiếp tục</button>
+          <div class="fps-ui-head on-start">
             <div>
               <div class="fps-panel-tag">VALORANT • FPS CHIẾN THUẬT</div>
               <h2>Chọn chế độ chơi</h2>
             </div>
             <button type="button" class="btn secondary fps-back-btn" data-act="exit">← Thoát về sảnh</button>
           </div>
-          <div class="fps-mode-grid">
+          <div class="fps-mode-grid on-start">
             <button type="button" class="fps-mode-card featured" data-act="rooms">
               <span class="fps-mode-badge">5V5 • ĐẶT / GỠ BOM</span>
               <strong>PLAY</strong>
@@ -1046,7 +1057,7 @@ export class TacticalRange {
             <div class="fps-xhair-pick"><span>Tâm ngắm</span>${Object.entries(CROSSHAIRS).map(([id, c]) => `<button type="button" class="fps-xhair-opt${id === this.crosshair ? ' active' : ''}" data-xhair="${id}" title="${c.name}"><span class="fps-xhair-prev" style="background-image:url('${c.src}')"></span><small>${c.name}</small></button>`).join('')}</div>
             <div class="fps-settings-right">
               <label class="fps-sens">Độ nhạy <input type="range" min="0.2" max="3" step="0.05" value="${this.sens}"><output>${this.sens.toFixed(2)}</output></label>
-              <button type="button" class="btn secondary fps-back-btn" data-act="buy">🛒 Kho súng (B)</button>
+              <button type="button" class="btn secondary fps-back-btn on-pause" data-act="buy">🛒 Kho súng (B)</button>
               <button type="button" class="btn secondary fps-back-btn" data-act="settings">⚙ Đồ họa</button>
             </div>
           </div>
@@ -1055,6 +1066,10 @@ export class TacticalRange {
             <span><b>Space</b> Nhảy</span><span><b>Chuột trái</b> Bắn</span><span><b>Chuột phải</b> Ngắm</span>
             <span><b>R</b> Nạp</span><span><b>F</b> Xem súng/dao</span><span><b>1-3</b> Súng/Dao</span><span><b>4-6</b> Lựu/Khói/Chớp</span>
             <span><b>Q</b> Đổi lại</span><span><b>B</b> Mua súng</span><span><b>Esc</b> Menu</span>
+          </div>
+          <div class="fps-leave on-pause">
+            <button type="button" class="btn secondary fps-back-btn" data-act="modes"></button>
+            <button type="button" class="fps-exit-link" data-act="leave"></button>
           </div>
           <div class="fps-touch-note">Chế độ này cần chuột và bàn phím.</div>
         </div>
@@ -1119,6 +1134,9 @@ export class TacticalRange {
       else if (act === 'buy-close') { this._closeBuy(); this._lock(); }
       else if (act === 'refill') { this._refillUtils(); this._toast('Đã nạp đầy lựu đạn, khói và chớp sáng'); }
       else if (act === 'settings') this.openSettings();
+      else if (act === 'resume') this._lock();
+      else if (act === 'modes') { if (this.mode !== 'online' || this._sure(e.target.closest('[data-act]'))) this._backToModes(); }
+      else if (act === 'leave') { if (this._sure(e.target.closest('[data-act]'))) this.close(); }
       else if (act === 'exit') this.close();
     });
     this.root.addEventListener('contextmenu', (e) => {
@@ -1154,17 +1172,61 @@ export class TacticalRange {
   _showOverlay(kind) {
     this.el.overlay.classList.toggle('hidden', !kind);
     if (kind) {
-      const btn = this.el.overlay.querySelector('[data-act="play"]');
-      btn.textContent = kind === 'start' ? '🎯 The Range' : '▶ Tiếp tục';
-      btn.className = kind === 'start' ? 'btn secondary' : 'btn primary glow-btn';
-      const campusBtn = this.el.overlay.querySelector('[data-act="campus"]');
-      if (campusBtn) campusBtn.style.display = kind === 'start' ? '' : 'none';
-      const roomsBtn = this.el.overlay.querySelector('[data-act="rooms"]');
-      if (roomsBtn) roomsBtn.style.display = kind === 'start' ? '' : 'none';
-      const buyBtn = this.el.overlay.querySelector('[data-act="buy"]');
-      if (buyBtn) buyBtn.style.display = kind === 'start' ? 'none' : '';
-      this.el.overlay.querySelector('[data-act="exit"]').textContent = this.mode === 'online' ? '← Rời trận về sảnh' : '← Thoát về sảnh';
+      clearTimeout(this._lockRetry);
+      // Chưa vào chế độ nào thì luôn là bảng chọn chế độ, không phải bảng tạm dừng
+      const paused = kind === 'pause' && !!this.mode, online = this.mode === 'online';
+      const q = (s) => this.el.overlay.querySelector(s);
+      this.el.overlay.classList.toggle('paused', paused);
+      q('.fps-pause-tag').textContent = online ? 'TRẬN VẪN ĐANG CHẠY' : 'TẠM DỪNG';
+      q('.fps-pause-title').textContent = online ? 'Đang trong trận' : this.mode === 'campus' ? 'Map THPT Uông Bí' : 'The Range';
+      this._unsure();
+      q('[data-act="modes"]').textContent = online ? '☰ Rời trận, chọn chế độ khác' : '☰ Chọn chế độ khác';
+      q('[data-act="leave"]').textContent = online ? 'Rời trận, về sảnh chính' : 'Thoát về sảnh chính';
+      this.pausedAt = performance.now();
     }
+  }
+
+  // Nút dễ gây tiếc khi bấm nhầm: lần đầu chỉ hỏi lại, bấm lần nữa trong 3 giây mới làm
+  _sure(btn) {
+    if (this._asking?.btn === btn) { this._unsure(); return true; }
+    this._unsure();
+    this._asking = { btn, text: btn.textContent, timer: setTimeout(() => this._unsure(), 3000) };
+    btn.textContent = 'Bấm lần nữa để thoát';
+    btn.classList.add('asking');
+    return false;
+  }
+
+  _unsure() {
+    const a = this._asking;
+    if (!a) return;
+    clearTimeout(a.timer);
+    a.btn.textContent = a.text;
+    a.btn.classList.remove('asking');
+    this._asking = null;
+  }
+
+  // Rời The Range / map trường / trận đấu, về bảng chọn chế độ của VALORANT
+  _backToModes() {
+    if (this.mode === 'online') {
+      this._leaving = !!this.send({ type: 'fps_room_leave' }); // bỏ qua tin phòng cũ còn trên đường tới
+      this.room = null;
+      this._endRoomMatch();
+    }
+    for (const list of [this.throwables, this.smokes]) for (const t of list) this.scene.remove(t.mesh || t.group);
+    for (const d of this.decals) this.scene.remove(d);
+    this.throwables = [];
+    this.smokes = [];
+    this.decals = [];
+    if (this.campus) this.campus.group.visible = false;
+    this._showRange();
+    this._spawnRangeDummies();
+    this._resetPlayer();
+    this.el.minimap?.classList.add('hidden');
+    this.el.stats.style.display = '';
+    this.mode = null;
+    this.root.querySelector('.fps-title small').textContent = '• The Range';
+    this._renderHud(true);
+    this._showOverlay('start');
   }
 
   _toast(text) {
@@ -1421,15 +1483,25 @@ export class TacticalRange {
   _lock() {
     this.audio.ensure();
     this.audio.ctx?.resume?.();
-    const c = this.el.canvas;
-    try {
-      const p = c.requestPointerLock?.({ unadjustedMovement: true });
-      if (p?.catch) p.catch(() => { try { c.requestPointerLock(); } catch (_) {} });
-    } catch (_) {
-      try { c.requestPointerLock(); } catch (__) {}
-    }
     this._showOverlay(null);
     this.playing = true;
+    // Vừa bấm Esc xong thì trình duyệt từ chối khoá chuột trong khoảng một giây: thử lại vài lần để không phải bấm lại
+    const c = this.el.canvas;
+    let left = 6;
+    const ask = async () => {
+      try { await c.requestPointerLock?.({ unadjustedMovement: true }); } catch (_) {
+        try { await c.requestPointerLock(); } catch (__) {
+          if (left-- > 0) this._lockRetry = setTimeout(() => { if (this._canLock()) ask(); }, 300);
+        }
+      }
+    };
+    clearTimeout(this._lockRetry);
+    ask();
+  }
+
+  // Đang ở trong màn chơi, không có bảng nào che
+  _canLock() {
+    return this.active && !!this.mode && !this.locked && !this.buyOpen && !this.roomsOpen && this.el.overlay.classList.contains('hidden');
   }
 
   _onLockChange() {
@@ -1505,7 +1577,18 @@ export class TacticalRange {
       return;
     }
     if (!this.locked) {
-      if (down && code === 'KeyB') { e.preventDefault(); e.stopPropagation(); this._openBuy(); }
+      // Esc bật / tắt bảng tạm dừng (bảng cài đặt đang mở đè lên thì phím này đã được nó dùng)
+      if (down && code === 'Escape' && !e.repeat && this.mode && !e.defaultPrevented) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this._canLock()) this._showOverlay('pause');
+        else if (performance.now() - this.pausedAt > 250) { // không phải chính lần Esc vừa mở bảng
+          this._showOverlay(null);
+          this._toast('Bấm chuột vào màn hình để chơi tiếp'); // trình duyệt không cho khoá chuột bằng phím Esc
+        }
+        return;
+      }
+      if (down && code === 'KeyB' && this.mode) { e.preventDefault(); e.stopPropagation(); this._openBuy(); }
       return;
     }
     // Đang chơi: chặn mọi phím để các phần khác của game không xử lý
@@ -1659,6 +1742,7 @@ export class TacticalRange {
       p.pos.x = lim(p.pos.x, ARENA.hx - PLAYER_R);
       p.pos.z = lim(p.pos.z, ARENA.hz - PLAYER_R);
     }
+    if (this.mode === 'online') this._keepInSpawn(p);
     // Tiếng bước chân khi chạy (đi bộ / ngồi thì im lặng)
     const hs = Math.hypot(p.vel.x, p.vel.z);
     if (p.onGround && hs > RUN_SPEED * 0.7) {
@@ -1669,6 +1753,37 @@ export class TacticalRange {
 
   // Người đang được nhìn qua mắt: mình, hoặc đồng đội đang xem sau khi chết
   _viewer() { return this.spec?.p || this.p; }
+
+  // Lúc mua đồ: đi lại tự do trong vòng xuất phát, chạm vành thì trượt theo vành (server cũng giữ như vậy)
+  _keepInSpawn(p) {
+    const zone = this.net?.state?.phase === 'buy' && this.net.me?.zone;
+    if (!zone) return;
+    const dx = p.pos.x - zone[0], dz = p.pos.z - zone[1], d = Math.hypot(dx, dz);
+    if (d <= zone[2]) return;
+    const nx = dx / d, nz = dz / d, out = p.vel.x * nx + p.vel.z * nz;
+    p.pos.x = zone[0] + nx * zone[2];
+    p.pos.z = zone[1] + nz * zone[2];
+    if (out > 0) { p.vel.x -= nx * out; p.vel.z -= nz * out; }
+  }
+
+  // Vành sáng mờ quanh vòng xuất phát của đội mình, chỉ hiện lúc mua đồ
+  _updateSpawnRing(now) {
+    const me = this.net?.me, zone = this.net?.state?.phase === 'buy' && me?.zone;
+    if (!zone) { if (this.spawnRing) this.spawnRing.visible = false; return; }
+    if (!this.spawnRing) {
+      const geo = new THREE.CylinderGeometry(1, 1, 1, 64, 1, true);
+      const rgba = new Float32Array(geo.attributes.position.count * 4);
+      for (let i = 0; i < rgba.length; i += 4) rgba.set([1, 1, 1, geo.attributes.position.getY(i / 4) < 0 ? 1 : 0], i); // chân đậm, lên cao tan dần
+      geo.setAttribute('color', new THREE.BufferAttribute(rgba, 4));
+      this.spawnRing = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      this.spawnRing.scale.set(5, 1.1, 5);
+      this.scene.add(this.spawnRing);
+    }
+    this.spawnRing.visible = true;
+    this.spawnRing.position.set(zone[0], 0.58, zone[1]);
+    this.spawnRing.material.color.setHex(me.side === 'atk' ? 0xf0a020 : 0x38a8e8);
+    this.spawnRing.material.opacity = 0.3 + Math.sin(now * 2.2) * 0.05;
+  }
 
   _eye() {
     const p = this._viewer();
@@ -1732,7 +1847,7 @@ export class TacticalRange {
 
   // Đang mua đồ hoặc đang đặt / gỡ bom thì không bắn được
   _holdFire() {
-    return this.mode === 'online' && (this._frozen() || this.net?.state?.phase === 'gameover');
+    return this.mode === 'online' && (this._frozen() || ['buy', 'gameover'].includes(this.net?.state?.phase));
   }
 
   _tryFire(now) {
@@ -2578,6 +2693,8 @@ export class TacticalRange {
 
   /** Gọi khi WebSocket kết nối lại. kept = server vẫn giữ chỗ trong phòng. */
   onReconnect(kept) {
+    this._leaving = false;
+    if (this.active && kept && !this.room) { this._leaving = !!this.send({ type: 'fps_room_leave' }); return; } // đã rời trận lúc mất mạng
     if (this.active && this.room && !kept) {
       // Quá thời gian giữ chỗ (hoặc server khởi động lại): đã bị xoá khỏi phòng
       this._roomToast('Mất kết nối tới server — bạn đã rời phòng.');
@@ -2729,8 +2846,7 @@ export class TacticalRange {
   }
 
   _frozen() {
-    const st = this.net?.state;
-    return !!(st && st.phase === 'buy') || !!this.net?.acting;
+    return !!this.net?.acting;
   }
 
   _actionKey(down) {
@@ -2865,7 +2981,7 @@ export class TacticalRange {
       const p = this.p;
       const c = this._cur();
       this.send({ type: 'fps_input', x: +p.pos.x.toFixed(3), y: +p.pos.y.toFixed(3), z: +p.pos.z.toFixed(3),
-        yaw: +p.yaw.toFixed(4), pitch: +p.pitch.toFixed(4), crouch: +p.crouch.toFixed(2), weapon: c.w ? c.state.id : this.slot, skin: c.w ? this._skinFor(c.state.id) : null, rl: this.reloadEnd ? 1 : 0, sc: this.scoped ? 1 : 0, ln: this.landings || 0 });
+        yaw: +p.yaw.toFixed(4), pitch: +p.pitch.toFixed(4), crouch: +p.crouch.toFixed(2), weapon: c.w ? c.state.id : this.slot, skin: c.w ? this._skinFor(c.state.id) : null, rl: this.reloadEnd ? 1 : 0, sc: this.scoped ? 1 : 0, ln: this.landings || 0, seq: net.spawnSeq });
     }
     // Người chơi khác: nội suy lùi 100ms
     const rt = now - 0.1;
@@ -2876,6 +2992,7 @@ export class TacticalRange {
       this._trackMove(a, s, dt);
     }
     this._updateSpectate(now, rt);
+    this._updateSpawnRing(now);
     // Bom
     const st = net.state;
     const bomb = st?.bomb;
@@ -3074,7 +3191,7 @@ export class TacticalRange {
     if (me && !me.alive) {
       dead = st.phase === 'warmup' ? `Bạn đã bị hạ — hồi sinh sau ${Math.max(0, me.respawnIn).toFixed(0)}s`
         : `Bạn đã bị hạ${this.killedBy ? ` bởi ${this.killedBy}` : ''} — chờ hiệp sau`;
-    } else if (st.phase === 'buy') dead = 'Đang mua đồ — bấm B để mua súng';
+    } else if (st.phase === 'buy') dead = 'Đang mua đồ — bấm B để mua súng, đi lại được trong vòng xuất phát';
     this.el.deadmsg.textContent = this.spec ? '' : dead;
     const seen = this.spec && st.players.find((x) => x.id === this.spec.id);
     this.el.spec.classList.toggle('hidden', !seen);
@@ -3288,6 +3405,7 @@ export class TacticalRange {
   }
 
   _onRoom(room) {
+    if (this._leaving) { if (!room) this._leaving = false; return; }
     const prev = this.room;
     this.room = room;
     if (!room) {
@@ -3542,6 +3660,7 @@ export class TacticalRange {
     if (this.net) for (const a of this.net.avatars.values()) a.dispose();
     this.net = null;
     if (this.bombMesh) this.bombMesh.visible = false;
+    if (this.spawnRing) this.spawnRing.visible = false;
     for (const s of this.smokes) this.scene.remove(s.group);
     this.smokes = [];
     for (const t of this.throwables) this.scene.remove(t.mesh);

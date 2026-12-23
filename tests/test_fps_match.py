@@ -4,7 +4,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from server.fps_match import FpsMatch, SITES, PLANT_TIME, DEFUSE_TIME, BUY_TIME, BOMB_TIME, END_TIME, ROUND_TIME
+from server.fps_match import FpsMatch, SITES, PLANT_TIME, DEFUSE_TIME, BUY_TIME, BOMB_TIME, END_TIME, ROUND_TIME, SPAWN_ZONE
 
 
 def run(m, t0, seconds, step=0.05):
@@ -260,7 +260,7 @@ class FpsRoomsTest(unittest.TestCase):
         self.assertIn(m.players["b"]["hero"], ["kien", "bach", "minh"])
         # xuất phát ở cổng chính / sân Tây
         atk = m.players["a"] if m.side_of(m.players["a"]["squad"]) == "atk" else m.players["b"]
-        self.assertAlmostEqual(atk["x"], 65.0, delta=4)
+        self.assertAlmostEqual(atk["x"], 69.0, delta=4)
 
     def test_teammates_cannot_pick_same_hero_and_forfeit(self):
         r = self.rooms.create("a", "A")
@@ -281,6 +281,25 @@ class FpsRoomsTest(unittest.TestCase):
         self.rooms.tick(2.0 + 11, 0.05)
         self.assertEqual(r.state, "lobby")
         self.assertEqual(r.last_result["squad"], 1)
+
+    def test_buy_phase_moves_only_inside_spawn_zone(self):
+        m = FpsMatch(0.0, "campus", warmup=False)
+        m.join("a", "A", 0.0, squad=1)
+        m.join("d", "D", 0.0, squad=2)
+        m.start(0.0)
+        a = m.players["a"]
+        sx, sz, _ = m.spawns["atk"]
+        seq = a["spawnSeq"]
+        m.input("a", {"x": sx - 2, "z": sz + 1, "seq": seq}, 1.0)
+        self.assertEqual((a["x"], a["z"]), (sx - 2, sz + 1))
+        m.input("a", {"x": sx - 30, "z": sz, "seq": seq}, 1.1)
+        self.assertAlmostEqual(a["x"], sx - SPAWN_ZONE)
+        self.assertEqual(m.shot("a", {"weapon": "ranger", "hits": []}, 1.2), [])  # vẫn chưa được bắn
+        m.input("a", {"x": sx, "z": sz, "seq": seq - 1}, 1.3)
+        self.assertAlmostEqual(a["x"], sx - SPAWN_ZONE, msg="tin gửi từ hiệp trước phải bị bỏ")
+        run(m, 1.3, BUY_TIME)
+        m.input("a", {"x": sx - 10, "z": sz, "seq": seq}, 17.0)
+        self.assertEqual(a["x"], sx - 10)
 
     def test_first_to_8_wins(self):
         m = FpsMatch(0.0, "campus", win_rounds=8, half_rounds=7, warmup=False)
