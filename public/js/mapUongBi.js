@@ -20,8 +20,8 @@ import { buildParkedCars } from './campusCars.js';
 
 export const CAMPUS_BOUNDS = { minX: -68, maxX: 74, minZ: -54, maxZ: 54 };
 export const CAMPUS_SPAWNS = {
-  atk: { x: 65, y: 0, z: -4, yaw: Math.PI / 2 },   // Cổng chính nhìn vào sân trường (-X)
-  def: { x: -57, y: 0, z: -15, yaw: Math.PI },     // Sau Tòa 5, nhìn dọc sân Tây (+Z)
+  atk: { x: 69, y: 0, z: -4, yaw: Math.PI / 2 },   // Cổng chính nhìn vào sân trường (-X)
+  def: { x: -60.6, y: 0, z: -16, yaw: Math.PI },   // Sau Tòa 5, nhìn dọc sân Tây (+Z)
 };
 
 const FLOOR_H = 3.6;
@@ -1772,7 +1772,7 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
   // Xe đỗ là lớp riêng: có trong trận đấu, cất đi khi khám phá map
   const lists = [solids, colliders, minimapItems];
   const before = lists.map((l) => l.length);
-  buildParkedCars({ B, M, mats: town, addBox, signMat, minimapItems });
+  buildParkedCars({ B, M, addBox, signMat, minimapItems });
   const parked = lists.map((l, i) => l.slice(before[i]));
   let parkedOn = true;
   B.chunk = 'yard';

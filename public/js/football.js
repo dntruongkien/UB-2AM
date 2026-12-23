@@ -489,7 +489,7 @@ export class FootballGame {
   _openRules() {
     this._openModal('Luật chơi Bet Bóng', `
       <ul class="tx-rules-list">
-        <li><b>Trận đấu:</b> 45 giây đặt cược trước trận, mỗi hiệp đá 90 giây, giữa hai hiệp nghỉ 10 giây. Mọi người cùng xem một trận.</li>
+        <li><b>Trận đấu:</b> 10 giây đặt cược trước trận, mỗi hiệp đá 90 giây, giữa hai hiệp nghỉ 10 giây. Mọi người cùng xem một trận.</li>
         <li><b>Cược lúc nào cũng được:</b> trước trận, trong lúc đá và giờ nghỉ. Kèo tạm khoá khi có cú sút, phạt đền, vừa có bàn thắng và 4 giây cuối trận.</li>
         <li><b>Tỷ lệ thay đổi từng giây</b> theo tỷ số, thời gian còn lại, đội nào đang tấn công và thẻ đỏ. Cược của bạn giữ nguyên tỷ lệ lúc đặt. Tiền nhận về bằng tiền cược nhân tỷ lệ.</li>
         <li><b>Kèo chấp:</b> cộng số chấp vào tỷ số của đội bạn chọn rồi so sánh. Ví dụ chọn đội -1 thì đội đó phải thắng cách biệt từ 2 bàn, thắng đúng 1 bàn thì hoàn tiền. Tính theo tỷ số cả trận.</li>

@@ -18,8 +18,22 @@
 - Sao lưu tay: tắt server rồi chép cả thư mục `data/`. Chép riêng `accounts.db` lúc server đang chạy có thể thiếu dữ liệu còn nằm trong file `-wal`.
 - Cược Tài Xỉu và Baccarat đang treo nằm trong bảng `open_bets`, đổi cùng giao dịch với ví. Server tắt ngang thì lần mở sau hoàn lại. Bet Bóng dùng `data/football_open.json`.
 
+## Bảng online và bảng đại gia
+- Chủ dự án chọn chỗ hiện (23/12): màn PLAY (chọn chế độ) và sảnh 7xbet, không để ở sảnh chính.
+- Client (`public/js/lobbyBoards.js`) hỏi `lobby_boards` mỗi 5 giây, chỉ khi một trong hai màn đó đang hiện và tab đang mở. Server trả người online kèm việc đang làm, và top 10 số dư VNĐ (đọc DB nhiều nhất 5 giây một lần).
+- Mở nhiều tab cùng tài khoản chỉ tính một người. Số dư là tiền trong ví, không tính tiền đang cược hay giá trị vật phẩm.
+
+## Trao đổi (TRADE) ở sảnh
+- `server/trade.py` giữ lời mời và bàn trao đổi, `public/js/trade.js` vẽ giao diện, tin WebSocket bắt đầu bằng `trade_`.
+- Chỉ đổi vật phẩm. Chủ dự án chốt 23/12: không cho đổi VNĐ, và server không có đường nào chuyển tiền giữa hai tài khoản.
+- Mời, nhận lời, đặt đồ, cả hai khóa, cả hai xác nhận. Đổi đồ thì cả hai bị mở khóa; lệnh khóa và xác nhận kèm `rev` để không tráo đồ phút chót.
+- Đồ chỉ rời tài khoản trong `AccountStore.execute_trade`, một giao dịch SQLite. Hủy hay rớt mạng trước đó thì không mất gì. Mỗi lần đổi ghi một dòng vào bảng `trades` (hai cột `money_a`, `money_b` là của bản đầu, giờ luôn bằng 0).
+- Kho đồ không chứa hai món giống nhau, nên không đưa được món người kia đã có. Món đang đeo mà đưa đi thì tự tháo.
+- Đang chọn tướng, trong trận ARAM hoặc trong phòng VALORANT thì không mời được.
+- Số tự chọn: lời mời hết hạn sau 30 giây, bị từ chối thì chờ 10 giây mới mời lại người đó.
+
 ## Mở cho bạn bè từ máy ở nhà
-Bấm đúp `mo-server.bat` (chạy `mo_server.py`): mở server, xin link Cloudflare, chép link vào clipboard và giữ máy không tự Sleep. Server lỗi thì tự mở lại. Trong cửa sổ đó gõ `R` để chạy lại server với code mới mà giữ link, `L` để xin link mới, `Q` để tắt.
+Bấm đúp `mo-server.bat` (chạy `mo_server.py`): mở server, xin link Cloudflare, chép link vào clipboard và giữ máy không tự Sleep. Server lỗi thì tự mở lại. Nó tự kiểm tra link và báo khi vào được (hỏi DNS thẳng Cloudflare/Google để Windows không nhớ nhầm "link không tồn tại"). Trong cửa sổ đó gõ `R` để chạy lại server với code mới mà giữ link, `K` để kiểm tra link, `L` để xin link mới, `Q` để tắt.
 
 Server nén file chữ (js, css, html, json) khi gửi và cho trình duyệt giữ bản cũ nhưng luôn hỏi lại bằng ETag, nên F5 là thấy code mới.
 

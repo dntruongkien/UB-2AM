@@ -113,6 +113,16 @@ class AccountStore:
                     amount INTEGER NOT NULL,
                     PRIMARY KEY (user_id, game)
                 );
+                CREATE TABLE IF NOT EXISTS trades (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    traded_at REAL NOT NULL,
+                    user_a INTEGER NOT NULL,
+                    items_a TEXT NOT NULL,
+                    money_a INTEGER NOT NULL,
+                    user_b INTEGER NOT NULL,
+                    items_b TEXT NOT NULL,
+                    money_b INTEGER NOT NULL
+                );
                 CREATE INDEX IF NOT EXISTS idx_history_user ON match_history(user_id, played_at);
                 """
             )
@@ -519,6 +529,42 @@ class AccountStore:
                 (json.dumps(equipped, ensure_ascii=False, separators=(",", ":")), user_id),
             )
             return self._profile(self._user_row(user_id))
+
+    def execute_trade(self, user_a: int, items_a: list, user_b: int, items_b: list) -> Tuple[dict, dict]:
+        """Đổi đồ giữa hai tài khoản: được tất cả hoặc không đổi gì. Không đụng tới ví.
+
+        Kiểm tra lại trên dữ liệu mới nhất, vì kho đồ có thể đã thay đổi từ lúc đặt lên bàn.
+        """
+        if user_a == user_b:
+            raise AccountError("Trao đổi không hợp lệ.")
+        with self._lock, self._db:
+            sides = []
+            for user_id, give, get in ((user_a, items_a, items_b), (user_b, items_b, items_a)):
+                row = self._user_row(user_id)
+                if row is None:
+                    raise AccountError("Tài khoản không tồn tại.")
+                prof = self._profile(row)
+                name = prof["displayName"] or prof["username"]
+                if len(set(give)) != len(give) or any(i not in prof["inventory"] for i in give):
+                    raise AccountError(f"{name} không còn sở hữu vật phẩm đã đặt.")
+                if any(i in prof["inventory"] for i in get):
+                    raise AccountError(f"{name} đã có vật phẩm này rồi.")
+                inventory = [i for i in prof["inventory"] if i not in give] + list(get)
+                equipped = {slot: i for slot, i in prof["equipped"].items() if i not in give}
+                sides.append((inventory, equipped, user_id))
+            for inventory, equipped, user_id in sides:
+                self._db.execute(
+                    "UPDATE users SET inventory = ?, equipped = ? WHERE id = ?",
+                    (json.dumps(inventory, separators=(",", ":")),
+                     json.dumps(equipped, separators=(",", ":")), user_id),
+                )
+            # Hai cột money là của bản đầu còn cho đổi VNĐ; bảng đã có trên máy thật nên giữ nguyên, luôn ghi 0
+            self._db.execute(
+                "INSERT INTO trades (traded_at, user_a, items_a, money_a, user_b, items_b, money_b)"
+                " VALUES (?, ?, ?, 0, ?, ?, 0)",
+                (time.time(), user_a, json.dumps(items_a), user_b, json.dumps(items_b)),
+            )
+            return self._profile(self._user_row(user_a)), self._profile(self._user_row(user_b))
 
     def top_wallet_leaderboard(self, limit: int = 10) -> list:
         """Top tài khoản có số dư VNĐ cao nhất trong game."""

@@ -9,7 +9,7 @@ Lớp này không đụng tới mạng hay cơ sở dữ liệu: app.py lo ví t
 import math
 import secrets
 
-PRE_SECONDS = 45.0
+PRE_SECONDS = 10.0
 HALF_STEPS = 90  # 1 hiệp = 90 giây, mỗi bước 1 giây
 STEP_SECONDS = 1.0
 HT_SECONDS = 10.0

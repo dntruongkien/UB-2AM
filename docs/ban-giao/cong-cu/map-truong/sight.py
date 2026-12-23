@@ -1,5 +1,5 @@
 # Lần đầu hai bên có thể thấy nhau (giây), nếu cả hai chạy tối ưu ngay từ đầu
-import json,sys,heapq
+import json,sys,heapq,math
 import numpy as np
 C=.5
 def run(port):
@@ -18,8 +18,9 @@ def run(port):
     def dist(sp):
         D=np.full((W,H),1e9)
         q=[]
-        for o in (-3.2,-1.6,0,1.6,3.2):
-            x,z=(sp['x'],sp['z']+o) if abs(abs(sp['yaw'])-1.5708)<.1 else (sp['x']+o,sp['z'])
+        R=sp.get('r',0)
+        pts=[(sp['x']+a*.5,sp['z']+b*.5) for a in range(-10,11) for b in range(-10,11) if math.hypot(a*.5,b*.5)<=R] if R else [((sp['x'],sp['z']+o) if abs(abs(sp['yaw'])-1.5708)<.1 else (sp['x']+o,sp['z'])) for o in (-3.2,-1.6,0,1.6,3.2)]
+        for x,z in pts:
             i,j=int((x-x0)/C),int((z-z0)/C);assert walk[i,j],('spawn kẹt',x,z);D[i,j]=0;q.append((0,i,j))
         heapq.heapify(q)
         while q:

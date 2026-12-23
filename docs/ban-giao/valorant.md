@@ -4,6 +4,7 @@
 - Bắn kiểu Valorant/CS: đứng yên thì chính xác, di chuyển thì lệch. Không giật kiểu PUBG.
 - Không có kỹ năng đặc vụ. Tướng chỉ là ngoại hình, đồng đội không chọn trùng. Thay kỹ năng bằng lựu đạn, khói, chớp sáng.
 - Phòng mã 5 ký tự, tối đa 10 người, chọn nhân vật 30 giây. **Thắng 8 hiệp**, đổi phe sau hiệp 7. Một đội rời hết thì đội kia thắng.
+- Lúc mua đồ được đi lại trong vòng xuất phát (`SPAWN_ZONE` 4,65 m, server gửi qua `you.zone`), chưa bắn hay ném được.
 - Mua 15 giây, hiệp 100 giây, đặt bom 4 giây, bom nổ sau 40 giây, gỡ 7 giây.
 - Gỡ qua 3,5 giây thì bom giữ mốc một nửa (`bomb.half`): ai gỡ lại cũng chỉ cần 3,5 giây nữa. Thả ra trước mốc thì gỡ lại từ đầu. Chỉ phe thủ được báo.
 - Giáp nhẹ $400 (+25), giáp nặng $1000 (+50), chịu thay 66% sát thương. Sống thì giữ phần còn lại; chết hoặc đổi phe thì mất.
@@ -11,6 +12,8 @@
 - Mã súng trong code khác tên hiện ra: `thunder` = Vandal, `ghost` = Phantom, `magnum` = Sheriff, `longbow` = Operator.
 
 Phím: WASD, C/Ctrl ngồi, R nạp đạn, B mua, 1/2/3 súng chính/phụ/dao, 4/5/6 lựu đạn/khói/chớp. F đặt hoặc gỡ bom khi đứng đúng chỗ, còn lại là ngắm súng.
+
+Bảng Esc (`_showOverlay`): lớp `paused` tách bảng tạm dừng (`on-pause`) khỏi bảng chọn chế độ (`on-start`). Góc trên phải là ✕ chơi tiếp; nút thoát nằm dưới cùng và phải bấm hai lần (`_sure`). `_backToModes()` đưa về bảng chọn chế độ từ The Range, map trường hoặc trận đấu.
 
 ## Đồng bộ và bẫy
 - `WEAPONS`, `ARMORS`, `ARMOR_ABSORB` có ở cả `server/fps_match.py` và `tactical.js`: phải bằng nhau.
@@ -27,8 +30,9 @@ Phím: WASD, C/Ctrl ngồi, R nạp đạn, B mua, 1/2/3 súng chính/phụ/dao,
 ## Map THPT Uông Bí
 - Giữ khuôn: chủ dự án đã chỉnh cho giống trường thật. Trong `mapUongBi.js`, `addBox` là khuôn; `deco`/`B.*` chỉ là hình.
 - Tòa 1 = A (cột vàng, thang thoát hiểm), Tòa 2 = B, Tòa 3 = E (sân khấu chính), Tòa 4 = G. Chữ của Tòa 5 chưa rõ.
+- Điểm xuất phát: công (69, -4) giữa đường ngoài cổng, thủ (-60,6, -16) sát tường rào phía Tây. Không lùi thêm được nữa vì vòng 5 m đã chạm mép map. Đo lại 23/12 bằng `sight.py` (chạy `frame.js` trước để xuất dữ liệu map), tính từ mép vòng: sớm nhất 2,3 giây hai bên mới thấy nhau.
 - Điểm xuất phát nằm ở cả `CAMPUS_SPAWNS` (`mapUongBi.js`) và `MAPS` (`fps_match.py`). Bên thủ ở sau Tòa 5.
-- 17 xe đỗ che bên công (`campusCars.js`) **chỉ có trong trận**, không có khi khám phá map, và luôn hiện ở mọi mức đồ họa. Sau khi dời xe hoặc điểm xuất phát, chạy `cong-cu/map-truong/sight.py` (hiện sớm nhất 3 giây hai bên mới thấy nhau).
+- 15 xe đỗ che bên công (`campusCars.js`: vị trí, khối chặn đạn; `campusCarModel.js`: hình 4 loại xe, phải vừa khít khối chặn đạn) **chỉ có trong trận**, không có khi khám phá map, và luôn hiện ở mọi mức đồ họa. Sau khi dời xe hoặc điểm xuất phát, chạy `cong-cu/map-truong/sight.py` (hiện sớm nhất 3 giây hai bên mới thấy nhau). Kiên đã bảo bỏ 2 xe van trắng ngay trước cổng, đừng thêm lại.
 - Đạn và chớp trúng khối ẩn, không trúng hình. Đừng đặt vật chỉ có hình trong khu chơi, vì người chơi sẽ tưởng nấp được.
 
 ## The Range

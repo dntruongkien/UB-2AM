@@ -22,7 +22,7 @@ MAPS = {
     # Phải khớp public/js/mapUongBi.js (CAMPUS_BOUNDS, CAMPUS_SPAWNS, Site A trước Tòa 2, Site B cầu Tòa 3-4)
     "campus": {
         "bounds": (-68.0, 74.0, -54.0, 54.0, 30.0),
-        "spawns": {"atk": (65.0, -4.0, math.pi / 2), "def": (-57.0, -15.0, math.pi)},
+        "spawns": {"atk": (69.0, -4.0, math.pi / 2), "def": (-60.6, -16.0, math.pi)},
         "sites": {"A": (-7.0, -22.2, 5.5), "B": (-6.0, 29.0, 4.8)},
         "server_physics": False,
     },
@@ -30,6 +30,7 @@ MAPS = {
 
 WARMUP_RESPAWN = 3.0
 BUY_TIME = 15.0
+SPAWN_ZONE = 4.65  # lúc mua đồ, tâm người chơi đi được trong bán kính này (vòng sơn 5 m trừ nửa thân người)
 ROUND_TIME = 100.0
 BOMB_TIME = 40.0
 END_TIME = 5.0
@@ -318,8 +319,9 @@ class FpsMatch:
         if w in (p["primary"], p["secondary"], "knife") or w in UTILS:
             p["weapon"] = w
             p["skins"][w] = d.get("skin")  # app.py đã kiểm quyền sở hữu
-        if self.phase == "buy":
-            return  # đứng yên ở điểm xuất phát trong lúc mua đồ
+        buying = self.phase == "buy"
+        if buying and d.get("seq") != p["spawnSeq"]:
+            return  # tin gửi từ trước khi về điểm xuất phát: vị trí cũ
         try:
             x, y, z = float(d["x"]), float(d.get("y", 0)), float(d["z"])
         except (KeyError, TypeError, ValueError):
@@ -330,6 +332,11 @@ class FpsMatch:
         x = max(minx, min(maxx, x))
         z = max(minz, min(maxz, z))
         y = max(-1.0, min(maxy, y))
+        if buying:  # đi lại được, nhưng không ra khỏi vòng xuất phát
+            sx, sz, _ = self.spawns[self.side_of(p["squad"])]
+            out = _dist2d(x, z, sx, sz) / SPAWN_ZONE
+            if out > 1:
+                x, z = sx + (x - sx) / out, sz + (z - sz) / out
         if math.hypot(x - p["x"], z - p["z"]) > 0.03 or abs(y - p["y"]) > 0.05:
             p["lastMove"] = now
         p["x"], p["y"], p["z"] = x, y, z
@@ -810,6 +817,6 @@ class FpsMatch:
         return {"id": pid, "squad": p["squad"], "side": self.side_of(p["squad"]), "credits": p["credits"],
                 "primary": p["primary"], "secondary": p["secondary"], "utils": dict(p["utils"]),
                 "refund": {b["item"]: b["paid"] for b in p["bought"]} if self.phase in ("warmup", "buy") else {},
-                "spawnSeq": p["spawnSeq"], "alive": p["alive"], "hp": p["hp"], "armor": p["armor"], "armorMax": p["armorMax"],
+                "spawnSeq": p["spawnSeq"], "zone": [*self.spawns[self.side_of(p["squad"])][:2], SPAWN_ZONE], "alive": p["alive"], "hp": p["hp"], "armor": p["armor"], "armorMax": p["armorMax"],
                 "x": p["x"], "y": p["y"], "z": p["z"], "yaw": p["yaw"],
                 "respawnIn": round(max(0.0, p["respawnAt"] - self.now), 1) if not p["alive"] else 0}
