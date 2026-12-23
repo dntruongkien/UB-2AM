@@ -285,8 +285,10 @@
         },
         "R": {
           "name": "Nhà Tù Không Gian",
-          "short": "Ném còng, vào Nhà Tù Không Gian tối đa 10s và lập tức hồi đầy máu.",
+          "short": "Ném còng, vào Nhà Tù Không Gian tối đa 10s: hồi 40% máu và mạnh hơn 15% khi ở trong tù.",
           "type": "prison_duel",
+          "healPercent": 0.4,
+          "damageBonus": 0.15,
           "cooldown": 30.0,
           "mana": 100,
           "damage": 110,
@@ -294,7 +296,7 @@
           "speed": 760,
           "duration": 10.0,
           "radius": 780,
-          "desc": "Ném còng tay về hướng con trỏ. Trúng tướng địch sẽ đưa cả hai vào Nhà Tù Không Gian bán kính 780 tối đa 10s (trở về khi hết giờ hoặc có 1 người bị hạ); Dũng lập tức hồi đầy máu khi vào tù."
+          "desc": "Ném còng tay về hướng con trỏ. Trúng tướng địch sẽ đưa cả hai vào Nhà Tù Không Gian bán kính 780 tối đa 10s (trở về khi hết giờ hoặc có 1 người bị hạ); Dũng lập tức hồi 40% máu tối đa khi vào tù và gây thêm 15% sát thương trong lúc ở trong tù."
         }
       }
     },
@@ -428,8 +430,9 @@
         },
         "R": {
           "name": "Mưa Cúp Vàng",
-          "short": "Mưa cúp 4s gây sát thương, làm chậm; mỗi nhịp trúng có 30% đóng băng 0,2s.",
+          "short": "Mưa cúp 4s gây sát thương, làm chậm; mỗi nhịp trúng có 30% đóng băng 0,2s. Ấn R lần nữa để hủy.",
           "type": "messi_rain",
+          "cancelDelay": 0.4,
           "cooldown": 32.0,
           "mana": 100,
           "damage": 22,
@@ -445,7 +448,7 @@
           "slowDuration": 1.0,
           "freezeChance": 0.3,
           "freezeDuration": 0.2,
-          "desc": "Minh Anh cưỡi dê đứng im tại chỗ (không thể di chuyển) và triệu hồi tượng Messi giơ cao hai tay cùng vòng tròn bán kính 220 tại con trỏ chuột (tối đa 650). Trong 4 giây cúp vàng World Cup rơi liên tục xuống vùng; mỗi 0.5 giây kẻ địch đứng trong vùng nhận sát thương, bị làm chậm 40% trong 1 giây và có 30% xác suất bị đóng băng 0,2 giây. Kẻ địch đang bị khóa chặt bởi Q chịu sát thương gấp 2.5 lần."
+          "desc": "Minh Anh cưỡi dê đứng im tại chỗ (không thể di chuyển) và triệu hồi tượng Messi giơ cao hai tay cùng vòng tròn bán kính 220 tại con trỏ chuột (tối đa 650). Trong 4 giây cúp vàng World Cup rơi liên tục xuống vùng; mỗi 0.5 giây kẻ địch đứng trong vùng nhận sát thương, bị làm chậm 40% trong 1 giây và có 30% xác suất bị đóng băng 0,2 giây. Kẻ địch đang bị khóa chặt bởi Q chịu sát thương gấp 2.5 lần. Ấn R lần nữa để hủy sớm và di chuyển ngay (chiêu vẫn hồi như bình thường)."
         }
       }
     },
@@ -506,6 +509,7 @@
           "name": "Tam Thức Cơ Thủ",
           "short": "3 thức liên tiếp: quét quạt hồi máu, chọc lướt, bắn 5 viên bi.",
           "type": "cue_three_forms",
+          "formDelay": 0.5,
           "cooldown": 24.0,
           "mana": 100,
           "damage": 150,
@@ -513,7 +517,7 @@
           "form1": { "radius": 215, "angle": 125, "damageScale": 1.0, "heal": 70, "slow": 0.35, "slowDuration": 1.5 },
           "form2": { "length": 260, "width": 55, "dash": 170, "dashTime": 0.22, "damageScale": 0.9, "slow": 0.45, "slowDuration": 1.2 },
           "form3": { "length": 330, "nearWidth": 60, "farWidth": 180, "delay": 0.3, "ballSpeed": 520, "ballRadius": 14, "damageScale": 1.2, "heal": 90 },
-          "desc": "3 thức, ấn R liên tiếp (mỗi thức cách nhau tối đa 4s). Thức 1: gậy hóa khổng lồ vụt ngang hình quạt, gây sát thương, hồi máu và làm chậm. Thức 2: chọc thẳng và lướt theo một đoạn ngắn, gây sát thương và làm chậm. Thức 3: trải một vùng mặt bàn bi-a hình tứ giác phía trước, 0.3s sau chọc ra 5 viên bi xòe đều; mỗi kẻ địch trúng bi nhận sát thương (1 lần), Đạt Trịnh hồi máu."
+          "desc": "3 thức, ấn R liên tiếp (chờ 0.5s sau mỗi thức mới ấn tiếp được, tối đa 4s). Thức 1: gậy hóa khổng lồ vụt ngang hình quạt, gây sát thương, hồi máu và làm chậm. Thức 2: chọc thẳng và lướt theo một đoạn ngắn, gây sát thương và làm chậm. Thức 3: trải một vùng mặt bàn bi-a hình tứ giác phía trước, 0.3s sau chọc ra 5 viên bi xòe đều; mỗi kẻ địch trúng bi nhận sát thương (1 lần), Đạt Trịnh hồi máu."
         }
       }
     },

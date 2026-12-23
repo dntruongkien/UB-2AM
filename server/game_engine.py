@@ -197,6 +197,8 @@ class GameEngine:
                 "rootUntil": 0.0,
                 "maRacketUntil": 0.0,
                 "maZoneUntil": 0.0,
+                "maZoneMax": 4.0,
+                "maCancelAt": 0.0,
                 "maZoneX": 0.0,
                 "maZoneY": 0.0,
                 "maZoneR": 220.0,
@@ -433,6 +435,11 @@ class GameEngine:
         """Thế Anh đang tụ lực R (Ôm Ném): vẫn nhận sát thương nhưng miễn mọi khống chế."""
         return h["rChargeUntil"] > 0.0
 
+    def _prison_power(self, h: dict) -> float:
+        """Phần sát thương cộng thêm của Dũng khi đang trong Nhà Tù do chính mình tạo ra."""
+        pr = self.prisons.get(h.get("prisonId") or "")
+        return pr["power"] if pr and pr["casterId"] == h["id"] else 0.0
+
     def _apply_damage_to_hero(self, target: dict, amount: float, attacker_id: Optional[str] = None, is_basic: bool = False):
         if not target["alive"] or amount <= 0:
             return
@@ -453,6 +460,9 @@ class GameEngine:
                 "ttl": 0.55,
             })
             return
+
+        if attacker_id in self.heroes:
+            amount *= 1.0 + self._prison_power(self.heroes[attacker_id])
 
         if self.time < target["susanooUntil"]:
             r_skill = self.config["heroes"].get(target["heroId"], {}).get("skills", {}).get("R", {})
@@ -716,6 +726,12 @@ class GameEngine:
                 h["cueFormUntil"] = self.time + h["cueFormWindow"]
             return
 
+        # Minh Anh R (lần 2): hủy mưa cúp, xuống dê và được di chuyển ngay
+        if stype == "messi_rain" and self.time < h["maZoneUntil"]:
+            if self.time >= h["maCancelAt"]:
+                self._ma_cancel_rain(h)
+            return
+
         if h[cd_field] > 0 or h["mana"] < skill["mana"]:
             return
 
@@ -843,6 +859,8 @@ class GameEngine:
             tx, ty = self._ma_aim_point(h, inp, ang, rng)
             dur = float(skill.get("duration", 4.0))
             h["maZoneUntil"] = self.time + dur
+            h["maZoneMax"] = dur
+            h["maCancelAt"] = self.time + float(skill.get("cancelDelay", 0.4))
             h["maZoneX"], h["maZoneY"] = tx, ty
             h["maZoneR"] = float(skill.get("radius", 220.0))
             h["maZoneInterval"] = float(skill.get("interval", 0.12))
@@ -859,7 +877,7 @@ class GameEngine:
             h["maFreezeDuration"] = max(0.0, float(skill.get("freezeDuration", 0.2)))
             # đứng im cưỡi dê suốt thời gian gọi mưa cúp
             h["vx"] = h["vy"] = 0.0
-            self.effects.append({"type": "ma_zone", "x": tx, "y": ty, "radius": h["maZoneR"], "color": "#75bde8", "ttl": dur, "maxTtl": dur})
+            self.effects.append({"type": "ma_zone", "ownerId": h["id"], "x": tx, "y": ty, "radius": h["maZoneR"], "color": "#75bde8", "ttl": dur, "maxTtl": dur})
             h["animActionUntil"] = self.time + 0.4
         elif stype == "void_eye":
             # Bách Q: ném con mắt hư không bay tới điểm con trỏ rồi nổ
@@ -989,6 +1007,8 @@ class GameEngine:
                 "kind": "handcuffs",
                 "prisonDuration": float(skill.get("duration", 10.0)),
                 "prisonHalfSize": float(skill.get("radius", 390.0)) - 30.0,
+                "prisonHeal": float(skill.get("healPercent", 0.3)),
+                "prisonPower": float(skill.get("damageBonus", 0.15)),
             })
         elif stype == "ally_heal_projectile":
             speed = float(skill.get("speed", 520.0))
@@ -1202,7 +1222,7 @@ class GameEngine:
         h["animState"] = "skill"
         h["aimAngle"] = ang
         h["attackCombo"] = (h["attackCombo"] + 1) % 2
-        h["cueFormLock"] = self.time + 0.35
+        h["cueFormLock"] = self.time + float(skill.get("formDelay", 0.5))
         ca, sa = math.cos(ang), math.sin(ang)
         hx, hy = h["x"], h["y"]
         if form == 1:
@@ -1307,6 +1327,14 @@ class GameEngine:
             for m in list(self.minions.values()):
                 if m["team"] != s["team"] and dist(tx, ty, m["x"], m["y"]) <= rad + m["radius"]:
                     self._hit_minion(m, s["damage"], s["ownerId"])
+
+    def _ma_cancel_rain(self, h: dict):
+        """Minh Anh bấm R lần nữa: dừng mưa cúp sớm, hồi chiêu vẫn tính từ lúc dùng."""
+        h["maZoneUntil"] = 0.0
+        h["animActionUntil"] = self.time
+        for e in self.effects:
+            if e["type"] == "ma_zone" and e.get("ownerId") == h["id"]:
+                e["ttl"] = min(e["ttl"], 0.3)  # tượng chìm xuống rồi biến mất
 
     def _ma_update_rain(self):
         # Minh Anh R: sát thương theo chu kỳ lên địch trong vùng; cúp rơi chỉ là hiệu ứng
@@ -2576,6 +2604,7 @@ class GameEngine:
                                     "cy": cy,
                                     "halfSize": half_s,
                                     "endAt": self.time + dur,
+                                    "power": float(p.get("prisonPower", 0.0)),
                                     "casterOrigX": owner["x"],
                                     "casterOrigY": owner["y"],
                                     "targetOrigX": h["x"],
@@ -2583,7 +2612,7 @@ class GameEngine:
                                 }
                                 owner["prisonId"] = pid
                                 h["prisonId"] = pid
-                                owner["hp"] = owner["maxHp"]
+                                owner["hp"] = min(owner["maxHp"], owner["hp"] + owner["maxHp"] * float(p.get("prisonHeal", 0.0)))
                                 owner["chainDashUntil"] = 0.0
                                 h["chainDashUntil"] = 0.0
                                 owner["x"], owner["y"] = cx - 185.0, cy
@@ -2766,7 +2795,10 @@ class GameEngine:
                 "recastQ": round(max(0.0, h["counterUntil"] - self.time), 2) if (h["counterTarget"] and self.time < h["counterUntil"]) else 0.0,
                 "recastQMax": 3.5,
                 "recastR": round(max(0.0, h["susanooUntil"] - self.time), 2) if (h["indraReady"] and self.time < h["susanooUntil"])
-                else (round(max(0.0, h["cueFormUntil"] - self.time), 2) if (h["cueFormNext"] and self.time < h["cueFormUntil"]) else 0.0),
+                else (round(max(0.0, h["cueFormUntil"] - self.time), 2) if (h["cueFormNext"] and self.time < h["cueFormUntil"])
+                      else (round(max(0.0, h["maZoneUntil"] - self.time), 2) if self.time >= h["maCancelAt"] else 0.0)),
+                # Còn bao lâu mới bấm được thức kế tiếp (R Đạt Trịnh)
+                "lockR": round(max(0.0, h["cueFormLock"] - self.time), 2) if (h["cueFormNext"] and self.time < h["cueFormUntil"]) else 0.0,
                 "rForm": h["cueFormNext"] if self.time < h["cueFormUntil"] else 0,
                 "recastE": round(max(0.0, h["eightBallUntil"] - self.time), 2) if self.time < h["eightBallUntil"]
                 else (round(max(0.0, h["windUntil"] - self.time), 2) if self.time < h["windUntil"] else 0.0),
@@ -2778,6 +2810,7 @@ class GameEngine:
                 "rooted": round(max(0.0, h["rootUntil"] - self.time), 2),
                 "racketSmash": self.time < h["maRacketUntil"],
                 "goatRide": self.time < h["maZoneUntil"],
+                "prisonPower": self._prison_power(h) > 0.0,
                 "blind": round(max(0.0, h["blindUntil"] - self.time), 2),
                 "rage": self._rage_snapshot(h),
                 "blood": round(max(0.0, h["bloodUntil"] - self.time), 2),
@@ -2788,7 +2821,7 @@ class GameEngine:
                 "dangPunch": h["dangPunch"] if self.time < h["dangPunchUntil"] else 0,
                 "windState": (1 if self.time < h["windPrepUntil"] else 2) if self.time < h["windUntil"] else 0,
                 "kunai": h["kunaiCharges"] if self.time < h["kunaiUntil"] else 0,
-                "recastRMax": h["cueFormWindow"] if h["cueFormNext"] else 8.0,
+                "recastRMax": h["cueFormWindow"] if h["cueFormNext"] else (h["maZoneMax"] if self.time < h["maZoneUntil"] else 8.0),
                 "inBush": bool(self._bush_for_pos(h["x"], h["y"])),
             })
 

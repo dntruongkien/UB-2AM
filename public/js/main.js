@@ -1499,7 +1499,8 @@ function updateHUD(snap) {
 
     setCd('cd-Q', me.cdQ);
     setCd('cd-E', me.cdE);
-    setCd('cd-R', me.cdR);
+    setCd('cd-R', me.cdR || me.lockR || 0); // lockR: chờ giữa các thức R của Đạt Trịnh
+    if (me.goatRide && me.recastR > 0) document.getElementById('cd-R').textContent = 'HỦY'; // Minh Anh: ấn R lần nữa
     setCd('cd-Flash', me.cdFlash);
 
     setRecastRing('Q', me.recastQ, me.recastQMax);

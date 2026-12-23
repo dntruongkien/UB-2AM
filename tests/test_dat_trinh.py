@@ -85,12 +85,12 @@ class TestDatTrinhSkills(unittest.TestCase):
         self.assertGreater(d["hp"], 300.0)  # thức 1 hồi máu
         self.assertEqual(d["cdR"], 0.0)  # chưa hồi chiêu khi còn thức
         self.assertEqual(d["cueFormNext"], 2)
-        self._run(eng, 0.4)
+        self._run(eng, 0.52)
         x0 = d["x"]
         hp_b = e["hp"]
         self._cast(eng, d, "R")  # thức 2: chọc + lướt
         self.assertLess(e["hp"], hp_b)
-        self._run(eng, 0.4)
+        self._run(eng, 0.52)
         self.assertGreater(d["x"], x0 + 100)
         d["hp"] = 300.0
         hp2, my_hp = e["hp"], d["hp"]
@@ -107,6 +107,24 @@ class TestDatTrinhSkills(unittest.TestCase):
         self._run(eng, 0.7)
         self.assertLess(e["hp"], hp2)
         self.assertGreater(d["cdR"], 0)
+        self.assertEqual(d["cueFormNext"], 0)
+
+    def test_r_waits_half_second_between_forms(self):
+        eng, d, e = self._setup((150.0, 0.0))
+        self._cast(eng, d, "R")
+        self._run(eng, 0.4)
+        self._cast(eng, d, "R")  # bấm sớm: bỏ qua
+        self.assertEqual(d["cueFormNext"], 2)
+        me = next(h for h in eng.get_snapshot_for_team("blue")["heroes"] if h["id"] == d["id"])
+        self.assertGreater(me["lockR"], 0.0)
+        self._run(eng, 0.12)
+        self._cast(eng, d, "R")
+        self.assertEqual(d["cueFormNext"], 3)
+        self._run(eng, 0.4)
+        self._cast(eng, d, "R")
+        self.assertEqual(d["cueFormNext"], 3)
+        self._run(eng, 0.12)
+        self._cast(eng, d, "R")
         self.assertEqual(d["cueFormNext"], 0)
 
     def test_r_window_expiry_starts_cooldown(self):
