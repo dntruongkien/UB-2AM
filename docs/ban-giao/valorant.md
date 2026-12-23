@@ -12,6 +12,8 @@
 
 Phím: WASD, C/Ctrl ngồi, R nạp đạn, B mua, 1/2/3 súng chính/phụ/dao, 4/5/6 lựu đạn/khói/chớp. F đặt hoặc gỡ bom khi đứng đúng chỗ, còn lại là ngắm súng.
 
+Bảng Esc (`_showOverlay`): lớp `paused` tách bảng tạm dừng (`on-pause`) khỏi bảng chọn chế độ (`on-start`). Góc trên phải là ✕ chơi tiếp; nút thoát nằm dưới cùng và phải bấm hai lần (`_sure`). `_backToModes()` đưa về bảng chọn chế độ từ The Range, map trường hoặc trận đấu.
+
 ## Đồng bộ và bẫy
 - `WEAPONS`, `ARMORS`, `ARMOR_ABSORB` có ở cả `server/fps_match.py` và `tactical.js`: phải bằng nhau.
 - Client tính trúng đạn; server kiểm lại khoảng cách và tốc độ bắn. Trên map trường, lựu đạn nổ do máy người ném báo (`fps_detonate`).
