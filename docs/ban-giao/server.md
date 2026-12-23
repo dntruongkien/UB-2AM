@@ -13,6 +13,11 @@
 - Sao lưu: tắt server rồi chép cả thư mục `data/`. Chép riêng `accounts.db` lúc server đang chạy có thể thiếu dữ liệu còn nằm trong file `-wal`.
 
 ## Mở cho bạn bè từ máy ở nhà
+Bấm đúp `mo-server.bat` (chạy `mo_server.py`): mở server, xin link Cloudflare, chép link vào clipboard và giữ máy không tự Sleep. Server lỗi thì tự mở lại. Trong cửa sổ đó gõ `R` để chạy lại server với code mới mà giữ link, `L` để xin link mới, `Q` để tắt.
+
+Server nén file chữ (js, css, html, json) khi gửi và cho trình duyệt giữ bản cũ nhưng luôn hỏi lại bằng ETag, nên F5 là thấy code mới.
+
+Mở bằng tay:
 ```powershell
 cd D:\DTK\Game
 python server/app.py
