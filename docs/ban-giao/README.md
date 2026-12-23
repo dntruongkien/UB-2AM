@@ -10,6 +10,8 @@ Trước lần bàn giao này, `main` trên GitHub dừng ở `ca77c32` và thi�
 
 Kiểm tra lúc chụp: 112 test, 111 đạt, 1 đỏ (`test_bach`, do test cũ, lý do ghi trong `CLAUDE.md`). Trang chủ mở không lỗi, đăng ký được, 12 module lớn nạp được. Chưa đo FPS trên card đồ họa thật và chưa có trận 5v5 thật nào được ghi nhận.
 
+Sau đó (23/12): `test_bach` đã sửa theo chiêu Q mới, 112 test đều đạt. Trận 5v5 giả lập (10 kết nối, bot điều khiển) chạy đúng ở cả ARAM và VALORANT; trận với 10 người thật vẫn chưa có.
+
 ## Đã có
 - **ARAM:** 10 tướng, 8 tướng đủ Q/E/R. Map, trụ, lính, animation mới. Phòng bằng mã, tự kết nối lại, đầu hàng, thoát trận, đổi phím.
 - **VALORANT:** phòng 2 đội tối đa 10 người, thắng 8 hiệp, mua súng/giáp/lựu đạn, hoàn đồ, map THPT Uông Bí, bãi tập The Range, chế độ khám phá map.
@@ -29,7 +31,7 @@ Kiểm tra lúc chụp: 112 test, 111 đạt, 1 đỏ (`test_bach`, do test cũ,
 - VALORANT: xem đồng đội sau khi chết, tiếng bước chân địch, gỡ bom một nửa.
 - Bet Bóng: cược xiên, rút tiền sớm.
 - Chế độ FC Online.
-- Cập nhật `test_bach`, `README.md`, `specs/`.
+- Cập nhật `README.md`, `specs/`.
 
 ## Công cụ kèm theo (`cong-cu/`)
 Đây là script dùng riêng lúc phát triển. Nhiều script còn đường dẫn `/tmp/...` cũ, sửa trước khi chạy.
@@ -37,6 +39,7 @@ Kiểm tra lúc chụp: 112 test, 111 đạt, 1 đỏ (`test_bach`, do test cũ,
 | Thư mục | Dùng để |
 |---|---|
 | `valorant-kiem-thu/` | Thử VALORANT bằng Playwright. `mk.sh` dựng bản sao game với giờ ngắn; `full.js` trận 2 người 9 hiệp, `solo.js` bãi tập, `re.js` thoát và vào lại, `arm.js` giáp, `ref.js` hoàn đồ, `ch.js` vùng trúng đạn |
+| `kiem-tra-5v5/mang.py` | Bật server thật, cho 10 kết nối vào ARAM và VALORANT: luật phòng, nhịp gửi, rớt mạng, lưu kết quả |
 | `can-bang-bot/` | Bot đấu bằng chính `GameEngine` để đo cân bằng. Biến `GAME` trỏ tới thư mục game |
 | `map-truong/sight.py` | Tính lúc hai đội sớm nhất nhìn thấy nhau; chạy lại sau khi dời xe hoặc điểm xuất phát |
 | `skin-sung/` | `grid.py`, `preview.js`, `range.js` cho skill "dung-skin-sung-3d" |
