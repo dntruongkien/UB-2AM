@@ -37,6 +37,8 @@ SNAPSHOT_HZ = int(os.environ.get("SNAPSHOT_HZ", 60))
 # Thời gian giữ chỗ khi rớt mạng (giây)
 GRACE_PLAYING = 60.0
 GRACE_LOBBY = 15.0
+# Nối lại bằng token mà kết nối cũ chưa đóng: chờ kết nối cũ trả lời bao lâu (giây)
+PROBE_TIMEOUT = 1.5
 
 
 class Conn:
@@ -52,6 +54,7 @@ class Conn:
         self.ctrl = []
         self.latest_state = None
         self.event = asyncio.Event()
+        self.probe_id = None  # mã đang hỏi thăm, xoá khi client trả lời
         self.task = asyncio.create_task(self._writer())
 
     def send(self, payload: dict):
@@ -190,6 +193,8 @@ async def _leave_after(player_id: str, delay: float):
     if player_id in clients:
         return  # đã kết nối lại
     _forget_player(player_id)
+    if fps_rooms and fps_rooms.room_of(player_id):
+        _fps_leave(player_id, time.monotonic())
     room = room_manager.leave_room(player_id)
     if room:
         await broadcast_room(room)
@@ -210,9 +215,42 @@ async def _leave_now(player_id: str):
         await broadcast_room(room)
 
 
-def _resolve_identity(token: str):
+async def _close_ws(ws):
+    try:
+        await ws.close()
+    except Exception:
+        pass
+
+
+async def _probe_alive(conn: Conn) -> bool:
+    """Kết nối cũ còn sống không? Hỏi một câu rồi chờ client trả lời đúng mã đó."""
+    if conn.probe_id is None:
+        conn.probe_id = uuid.uuid4().hex[:8]
+        conn.send({"type": "probe", "n": conn.probe_id})
+    end = time.monotonic() + PROBE_TIMEOUT
+    while time.monotonic() < end:
+        if conn.probe_id is None:
+            return True
+        if conn.ws.closed:
+            return False
+        await asyncio.sleep(0.05)
+    return conn.probe_id is None
+
+
+async def _resolve_identity(token: str):
     """Trả về (player_id, token, resumed)."""
     pid = sessions.get(token) if token else None
+    old = clients.get(pid) if pid else None
+    if old:
+        # Đổi Wi-Fi sang 4G: client đã nối lại nhưng server chưa biết kết nối cũ đứt.
+        # Còn sống thật (nhân đôi tab, tab mới mang theo token cũ) thì tab mới là người chơi khác.
+        alive = await _probe_alive(old)
+        if clients.get(pid) is old and not alive:
+            clients.pop(pid)
+            old.close()
+            asyncio.create_task(_close_ws(old.ws))
+        # Trong lúc chờ, kết nối cũ có thể đã tự đóng và hết hạn giữ chỗ
+        pid = sessions.get(token)
     if pid and pid not in clients:
         task = pending_leave.pop(pid, None)
         if task:
@@ -228,14 +266,18 @@ def _resolve_identity(token: str):
 async def ws_handler(request: web.Request):
     ws = web.WebSocketResponse(heartbeat=10.0, compress=True)
     await ws.prepare(request)
-    player_id, token, resumed = _resolve_identity(request.query.get("token", ""))
+    player_id, token, resumed = await _resolve_identity(request.query.get("token", ""))
     conn = Conn(ws)
     clients[player_id] = conn
     profile = await _attach_account(player_id, request.query.get("auth", ""))
     conn.send({
         "type": "welcome", "playerId": player_id, "token": token, "resumed": resumed,
         "account": _public_account(profile),
+        "fpsRoom": bool(fps_rooms and fps_rooms.room_of(player_id)),
     })
+    if fps_rooms and fps_rooms.room_of(player_id):
+        conn.send({"type": "fps_joined", "id": player_id})
+        _fps_set_online(player_id, True, time.monotonic())
 
     room = room_manager.get_room_by_player(player_id)
     if room and player_id in room.players:
@@ -254,7 +296,10 @@ async def ws_handler(request: web.Request):
                 continue
 
             mtype = data.get("type")
-            if mtype == "auth":
+            if mtype == "alive":
+                if data.get("n") == conn.probe_id:
+                    conn.probe_id = None
+            elif mtype == "auth":
                 # Đăng nhập / đăng xuất ngay trên kết nối hiện tại
                 profile = await _attach_account(player_id, str(data.get("token", "")))
                 await send_json(conn, {"type": "account", "account": _public_account(profile)})
@@ -369,22 +414,26 @@ async def ws_handler(request: web.Request):
                         for pid in list(room.players.keys()):
                             await send_json(clients.get(pid), payload)
     finally:
-        tx_viewers.discard(player_id)
-        bac_viewers.discard(player_id)
-        fb_viewers.discard(player_id)
-        if fps_rooms and fps_rooms.room_of(player_id):
-            _fps_leave(player_id, time.monotonic())
         conn.close()
+        # Kết nối mới đã thế chỗ thì kết nối cũ không được đụng vào trạng thái của người chơi nữa
         if clients.get(player_id) is conn:
             clients.pop(player_id, None)
+            tx_viewers.discard(player_id)
+            bac_viewers.discard(player_id)
+            fb_viewers.discard(player_id)
             room = room_manager.get_room_by_player(player_id)
-            if room and player_id in room.players:
-                room.players[player_id].online = False
-                if room.engine:
-                    room.engine.clear_input(player_id)
-                grace = GRACE_PLAYING if room.state == "playing" else GRACE_LOBBY
+            fps_room = fps_rooms.room_of(player_id) if fps_rooms else None
+            if room or fps_room:
+                playing = "playing" in (room and room.state, fps_room and fps_room.state)
+                grace = GRACE_PLAYING if playing else GRACE_LOBBY
                 pending_leave[player_id] = asyncio.create_task(_leave_after(player_id, grace))
-                await broadcast_room(room)
+                if fps_room:
+                    _fps_set_online(player_id, False, time.monotonic())
+                if room and player_id in room.players:
+                    room.players[player_id].online = False
+                    if room.engine:
+                        room.engine.clear_input(player_id)
+                    await broadcast_room(room)
             else:
                 _forget_player(player_id)
 
@@ -801,6 +850,15 @@ def _fps_leave(player_id: str, now: float):
     if room:
         _fps_emit(room, events)
         _fps_room_broadcast(room, now)
+
+
+def _fps_set_online(player_id: str, online: bool, now: float):
+    """Rớt mạng / vào lại: giữ nguyên chỗ trong phòng, báo cho mọi người."""
+    room, events = fps_rooms.set_online(player_id, online, now)
+    if room:
+        _fps_emit(room, events)
+        _fps_room_broadcast(room, now)
+        _fps_match_broadcast(room, now)
 
 
 async def _handle_fps(player_id: str, conn, mtype: str, data: dict):
