@@ -18,8 +18,9 @@
 - Sao lưu tay: tắt server rồi chép cả thư mục `data/`. Chép riêng `accounts.db` lúc server đang chạy có thể thiếu dữ liệu còn nằm trong file `-wal`.
 - Cược Tài Xỉu và Baccarat đang treo nằm trong bảng `open_bets`, đổi cùng giao dịch với ví. Server tắt ngang thì lần mở sau hoàn lại. Bet Bóng dùng `data/football_open.json`.
 
-## Bảng online và bảng đại gia ở sảnh
-- Client (`public/js/lobbyBoards.js`) hỏi `lobby_boards` mỗi 5 giây, chỉ khi sảnh chính đang hiện và tab đang mở. Server trả người online kèm việc đang làm, và top 10 số dư VNĐ (đọc DB nhiều nhất 5 giây một lần).
+## Bảng online và bảng đại gia
+- Chủ dự án chọn chỗ hiện (23/12): màn PLAY (chọn chế độ) và sảnh 7xbet, không để ở sảnh chính.
+- Client (`public/js/lobbyBoards.js`) hỏi `lobby_boards` mỗi 5 giây, chỉ khi một trong hai màn đó đang hiện và tab đang mở. Server trả người online kèm việc đang làm, và top 10 số dư VNĐ (đọc DB nhiều nhất 5 giây một lần).
 - Mở nhiều tab cùng tài khoản chỉ tính một người. Số dư là tiền trong ví, không tính tiền đang cược hay giá trị vật phẩm.
 
 ## Trao đổi (TRADE) ở sảnh

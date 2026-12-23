@@ -454,7 +454,7 @@ async def ws_handler(request: web.Request):
     return ws
 
 
-# ---------------- Bảng online và bảng đại gia ở sảnh ----------------
+# ---------------- Bảng online và bảng đại gia (màn PLAY, 7xbet) ----------------
 LOBBY_RICH_TTL = 5.0  # đọc lại bảng đại gia từ DB nhiều nhất 5 giây một lần, dù có bao nhiêu người xem
 _lobby_rich = (float("-inf"), [])
 

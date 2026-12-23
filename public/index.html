@@ -198,21 +198,11 @@
           <span class="cta-arrow" aria-hidden="true">›</span>
         </button>
       </nav>
-
-      <aside class="lobby-boards" aria-label="Người online và bảng đại gia">
-        <section class="lobby-board">
-          <h2><i class="live-dot" aria-hidden="true"></i>Đang online <span id="lobby-online-count"></span></h2>
-          <ul id="lobby-online"><li class="lobby-board-empty">Đang tải…</li></ul>
-        </section>
-        <section class="lobby-board rich">
-          <h2>Bảng đại gia <span>Top 10 VNĐ</span></h2>
-          <ol id="lobby-rich"><li class="lobby-board-empty">Đang tải…</li></ol>
-        </section>
-      </aside>
     </div>
 
     <!-- View 2: HUD Chọn chế độ chơi (ARAM / FC Online / Đang cập nhật) -->
     <div id="home-view-modes" class="play-stage">
+      <aside class="lobby-boards" aria-label="Người online và bảng đại gia"></aside>
       <div class="card modes-hub-card">
         <div class="play-hub-header">
           <button id="btn-modes-back" type="button" class="btn-back-menu">
@@ -837,6 +827,8 @@
     <main class="xb-main">
       <h1 class="xb-title">7xbet</h1>
       <p class="xb-sub">Chọn bàn để vào chơi. Tất cả đều dùng chung số dư VNĐ ảo của bạn.</p>
+      <div class="xb-body">
+      <aside class="lobby-boards" aria-label="Người online và bảng đại gia"></aside>
       <div class="xb-games">
         <button type="button" class="xb-card" data-xbet="taixiu">
           <span id="xb-art-taixiu" class="xb-art xb-art-dice" aria-hidden="true"></span>
@@ -862,6 +854,7 @@
           <span>Trận đấu ảo, tỷ lệ cược nhảy từng giây</span>
           <em>Vào sân</em>
         </button>
+      </div>
       </div>
     </main>
   </section>

@@ -1,9 +1,9 @@
-/* Bảng người online và bảng đại gia ở sảnh chính: js/lobbyBoards.js */
+/* Bảng người online và bảng đại gia ở màn PLAY và sảnh 7xbet: js/lobbyBoards.js */
 .lobby-boards { display: grid; gap: 14px; min-width: 0; }
-.lobby-board { min-width: 0; padding: 12px 6px 4px 0; border-radius: 14px; background: rgba(13, 21, 38, 0.84); border: 1px solid rgba(148, 163, 184, 0.22); }
+.lobby-board { display: flex; flex-direction: column; min-width: 0; padding: 12px 6px 4px 0; border-radius: 14px; background: rgba(13, 21, 38, 0.84); border: 1px solid rgba(148, 163, 184, 0.22); }
 .lobby-board h2 { display: flex; align-items: center; gap: 8px; margin: 0 8px 6px 14px; font-size: 15px; font-weight: 800; color: #f1f5f9; }
 .lobby-board h2 span { margin-left: auto; font-size: 13px; font-weight: 600; color: #a9b6c8; }
-.lobby-board ul, .lobby-board ol { list-style: none; margin: 0; padding: 2px 8px 16px 14px; height: clamp(150px, calc(50vh - 174px), 304px); overflow-y: auto;
+.lobby-board ul, .lobby-board ol { list-style: none; margin: 0; padding: 2px 8px 16px 14px; flex: 1 1 0; min-height: 130px; overflow-y: auto;
   /* Còn dòng bên dưới thì mờ dần, thay vì cắt ngang chữ. Lề trái nằm trong khung cuộn để hào quang avatar không bị xén */
   -webkit-mask-image: linear-gradient(#000 calc(100% - 20px), transparent); mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
   scrollbar-width: thin; scrollbar-color: #334155 transparent; }
@@ -22,13 +22,37 @@
 .lobby-board.rich li span { color: #fde68a; font-weight: 700; font-variant-numeric: tabular-nums; }
 .lobby-board.rich li.is-me b { color: #6ee7b7; }
 
-/* Đủ ngang (hoặc điện thoại xoay ngang, lúc đó fit.js thu nhỏ cả màn): bảng, logo, menu thành ba cột */
+/* Trong 7xbet: tông nâu vàng của sòng */
+.xb-screen .lobby-board { background: rgba(29, 14, 7, 0.88); border-color: rgba(223, 169, 79, 0.42); }
+.xb-screen .lobby-board h2 { color: #f3cf85; }
+.xb-screen .lobby-board h2 span, .xb-screen .lobby-board li:not(.is-me) small { color: #d6c3a0; }
+.xb-screen .lobby-board li { color: #fef3c7; }
+.xb-screen .lobby-board li + li { border-top-color: rgba(223, 169, 79, 0.14); }
+.xb-screen .lobby-board ul, .xb-screen .lobby-board ol { scrollbar-color: #6b4a22 transparent; }
+
+.xb-body { width: 100%; display: flex; gap: 24px; }
+.xb-body .xb-games { flex: 1; min-width: 0; }
+
+/* Đủ ngang (hoặc điện thoại xoay ngang, lúc đó fit.js thu nhỏ cả màn): cột bảng bên trái, cao bằng khung bên cạnh */
 @media (min-width: 1180px), (max-height: 500px) and (min-width: 640px) {
-  .home-stage { max-width: 1240px; grid-template-columns: 236px minmax(0, 1fr) minmax(0, 390px); gap: 30px; }
-  .home-stage .lobby-boards { order: -1; }
+  #home-view-modes { max-width: 1240px; gap: 18px; }
+  #home-view-modes .modes-hub-card { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  #home-view-modes .modes-grid { flex: 1; }
+  #home-view-modes .lobby-board :is(ul, ol) { min-height: 152px; }
+  .xb-main { width: min(1200px, 94vw); }
+  .xb-body .xb-games { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .lobby-boards { width: 236px; flex-shrink: 0; grid-template-rows: 1fr 1fr; }
 }
-/* Hẹp hơn: hai bảng nằm cạnh nhau, dưới logo và menu */
+/* Hẹp hơn: hai bảng nằm cạnh nhau, dưới khung chính */
 @media (max-width: 1179px) and (min-height: 501px) {
-  .lobby-boards { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 236px)); justify-content: center; }
-  .lobby-board ul, .lobby-board ol { height: 112px; }
+  #home-view-modes, .xb-body { flex-direction: column-reverse; align-items: center; }
+  #home-view-modes { gap: 14px; }
+  .lobby-boards { width: 100%; grid-template-columns: repeat(2, minmax(0, 236px)); justify-content: center; }
 }
+/* Màn cao thì bảng ở PLAY hiện được nhiều dòng hơn */
+@media (min-width: 1180px) and (min-height: 860px) {
+  #home-view-modes .lobby-board :is(ul, ol) { min-height: 212px; }
+}
+/* Điện thoại: fit.js thu nhỏ cả màn nên phải dàn trang rộng hơn khung nhìn thật */
+@media (max-height: 500px) and (min-width: 640px) { .xb-main { width: 1100px; } }
+@media (max-width: 560px) { .xb-main { width: 500px; } }

@@ -38,7 +38,7 @@ Kiểm tra 5v5 qua server thật (10 kết nối mỗi trận, tự dùng DB t�
 | Hình ARAM | `renderer.js`, `aram*.js`, `animator.js`, `heroAnim.js`, `heroPolish.js`, `fx.js` |
 | VALORANT client | `tactical.js`, `viewAnim.js`, `fpsBodyAnim.js`, `fpsHero.js`, `mapUongBi.js`, `campus*.js`, `mapTheRange.js` |
 | Kho đồ, shop | `inventory.js`, `gunShowcase.js`, `shop.js`, `trade.js` |
-| Bảng online, bảng đại gia ở sảnh | `lobbyBoards.js` |
+| Bảng online, bảng đại gia (màn PLAY, 7xbet) | `lobbyBoards.js` |
 
 ## Dễ vấp
 - Số liệu súng, giáp và điểm xuất phát nằm ở **cả** `server/fps_match.py` và client (`tactical.js`, `mapUongBi.js`). Sửa một bên phải sửa bên kia.
