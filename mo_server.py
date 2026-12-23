@@ -2,13 +2,17 @@
 
 Bấm đúp mo-server.bat (hoặc chạy: python mo_server.py). Trong cửa sổ:
   R + Enter  chạy lại server để nhận code mới, link giữ nguyên
+  K + Enter  kiểm tra ngay xem link đã vào được chưa
   L + Enter  mở link mới (chỉ khi link cũ hỏng)
   Q + Enter  tắt tất cả
 """
+import http.client
+import json
 import os
 import re
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -20,6 +24,9 @@ PORT = int(os.environ.get("PORT", 8080))
 LINK_RE = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com")
 QUICK_CRASH = 10.0  # server tắt trước chừng này giây thì coi là lỗi ngay lúc mở
 MAX_QUICK_CRASHES = 3
+CHECK_EVERY = 10.0  # giây giữa hai lần tự kiểm tra link
+REPORT_EVERY = 60.0  # chưa vào được thì mỗi chừng này giây báo một lần
+DNS_SERVERS = (("1.1.1.1", "/dns-query"), ("8.8.8.8", "/resolve"))
 
 
 def say(text=""):
@@ -50,6 +57,61 @@ def find_cloudflared():
         if base and exe.exists():
             return str(exe)
     return None
+
+
+def lookup(host):
+    """Địa chỉ IP của link, None nếu link chưa có trên mạng.
+
+    Hỏi thẳng Cloudflare/Google thay vì hỏi Windows: hỏi Windows lúc link chưa có thì máy
+    sẽ nhớ câu trả lời "không có" thêm một lúc, link chạy rồi mà vẫn không vào được.
+    """
+    for server, path in DNS_SERVERS:
+        conn = http.client.HTTPSConnection(server, timeout=6)
+        try:
+            conn.request("GET", f"{path}?name={host}&type=A", headers={"Accept": "application/dns-json"})
+            answers = json.loads(conn.getresponse().read()).get("Answer") or []
+            return next((a["data"] for a in answers if a.get("type") == 1), None)
+        except (OSError, ValueError, http.client.HTTPException):
+            continue
+        finally:
+            conn.close()
+    # Mạng chặn cả hai máy chủ trên: đành hỏi Windows
+    try:
+        return socket.getaddrinfo(host, 443, socket.AF_INET)[0][4][0]
+    except socket.gaierror:
+        return None
+
+
+def fetch_status(host, ip):
+    """Mở trang chủ qua link như một người chơi ở ngoài, trả về mã HTTP."""
+    conn = http.client.HTTPSConnection(host, timeout=10)
+    raw = socket.create_connection((ip, 443), timeout=10)
+    try:
+        conn.sock = ssl.create_default_context().wrap_socket(raw, server_hostname=host)
+        conn.request("GET", "/", headers={"User-Agent": "Mozilla/5.0"})
+        return conn.getresponse().status
+    finally:
+        conn.close()
+        raw.close()
+
+
+def check_link(link):
+    """(vào được chưa, lời giải thích)."""
+    host = link.split("//", 1)[1]
+    try:
+        ip = lookup(host)
+        if not ip:
+            return False, "link chưa lên mạng, chờ thêm"
+        status = fetch_status(host, ip)
+    except (OSError, http.client.HTTPException) as exc:
+        return False, f"chưa kết nối được ({exc})"
+    if status == 200:
+        return True, "link đã vào được"
+    if status == 502:
+        return False, "link chạy rồi nhưng server game đang tắt"
+    if status == 530:
+        return False, "Cloudflare chưa nối tới máy này, chờ thêm"
+    return False, f"Cloudflare trả về lỗi {status}"
 
 
 def copy_to_clipboard(text):
@@ -147,6 +209,7 @@ class Launcher:
             if found and not self.link:
                 self.link = found.group()
                 self.show_link()
+                threading.Thread(target=self.wait_for_link, args=(self.link,), daemon=True).start()
         if not self.closing and self.tunnel is proc:
             say("\n[!] cloudflared đã tắt. Gõ L rồi Enter để mở link mới. Dòng cuối của nó:")
             say("\n".join("      " + t for t in tail))
@@ -157,13 +220,39 @@ class Launcher:
         say(f"  LINK CHO BẠN BÈ:  {self.link}")
         if copied:
             say("  (đã chép sẵn, chỉ cần dán gửi đi)")
-        say("  Link mới có thể mất 5 đến 20 phút mới vào được. Cứ để yên cửa sổ này.")
+        say("  Link mới có thể mất 5 đến 20 phút mới vào được. Cứ để yên cửa sổ này,")
+        say("  vào được là ở đây báo ngay.")
         say("=" * 64)
         self.show_help()
 
+    def wait_for_link(self, link):
+        """Tự kiểm tra tới khi link vào được, rồi báo một lần kèm tiếng bíp."""
+        began = reported = time.monotonic()
+        while not self.closing and self.link == link:
+            ok, why = check_link(link)
+            if self.closing or self.link != link:
+                return  # đã xin link khác trong lúc chờ
+            now = time.monotonic()
+            if ok:
+                say(f"\a\n[OK] LINK ĐÃ VÀO ĐƯỢC, gửi bạn bè được rồi: {link}")
+                return
+            if now - reported >= REPORT_EVERY:
+                reported = now
+                say(f"  ... đã chờ {round((now - began) / 60)} phút: {why}.")
+            time.sleep(CHECK_EVERY)
+
+    def check_now(self):
+        link = self.link
+        if not link:
+            say("Chưa có link để kiểm tra.")
+            return
+        say("Đang kiểm tra link...")
+        ok, why = check_link(link)
+        say(f"{'[OK]' if ok else '[CHƯA]'} {why[0].upper() + why[1:]}: {link}")
+
     @staticmethod
     def show_help():
-        say("  R = chạy lại server (giữ link)   L = link mới   Q = tắt      (gõ chữ rồi Enter)")
+        say("  K = kiểm tra link   R = chạy lại server (giữ link)   L = link mới   Q = tắt   (gõ chữ rồi Enter)")
 
     # ---------- chạy ----------
     def run(self):
@@ -206,8 +295,10 @@ class Launcher:
                 return
             if cmd == "r":
                 self.restart_server()
+            elif cmd == "k":
+                self.check_now()
             elif cmd == "l":
-                old, self.tunnel = self.tunnel, None
+                old, self.tunnel, self.link = self.tunnel, None, None
                 stop(old)
                 self.start_tunnel()
             elif cmd == "q":
