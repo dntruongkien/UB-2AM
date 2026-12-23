@@ -5,6 +5,7 @@
 - Không có kỹ năng đặc vụ. Tướng chỉ là ngoại hình, đồng đội không chọn trùng. Thay kỹ năng bằng lựu đạn, khói, chớp sáng.
 - Phòng mã 5 ký tự, tối đa 10 người, chọn nhân vật 30 giây. **Thắng 8 hiệp**, đổi phe sau hiệp 7. Một đội rời hết thì đội kia thắng.
 - Mua 15 giây, hiệp 100 giây, đặt bom 4 giây, bom nổ sau 40 giây, gỡ 7 giây.
+- Gỡ qua 3,5 giây thì bom giữ mốc một nửa (`bomb.half`): ai gỡ lại cũng chỉ cần 3,5 giây nữa. Thả ra trước mốc thì gỡ lại từ đầu. Chỉ phe thủ được báo.
 - Giáp nhẹ $400 (+25), giáp nặng $1000 (+50), chịu thay 66% sát thương. Sống thì giữ phần còn lại; chết hoặc đổi phe thì mất.
 - Chuột phải trong bảng mua để hoàn đủ tiền, chỉ trong giờ mua và chỉ với đồ mua ở hiệp đó. Món mới trong bảng mua phải đi qua `_pay()`.
 - Mã súng trong code khác tên hiện ra: `thunder` = Vandal, `ghost` = Phantom, `magnum` = Sheriff, `longbow` = Operator.
@@ -18,6 +19,10 @@ Phím: WASD, C/Ctrl ngồi, R nạp đạn, B mua, 1/2/3 súng chính/phụ/dao,
 - `window.__fps` là đối tượng game để thử; `window.__fpsShowHitbox = true` hiện vùng trúng đạn.
 - Khi thử mà bỏ bước vẽ, phải gọi `scene.updateMatrixWorld()`, nếu không tia bắn cho kết quả sai.
 - `solo.js` có mục "Ném nhanh không xuyên tường" thỉnh thoảng sai 1/120, có từ trước.
+
+## Xem đồng đội và tiếng bước chân
+- Chết 1,5 giây (`SPEC_DELAY`) thì nhìn qua mắt đồng đội còn sống; chuột trái/phải đổi người. `this.spec` khác null là đang xem, lúc đó `_viewer()` và `_eye()` trả về người được xem. Không bao giờ xem được địch.
+- Bước chân tính trên máy người nghe từ vị trí nội suy (`_trackMove`): chạy thì nghe trong 30 m, đi bộ/ngồi thì im, có tường thì đục tiếng. Đồng đội nhỏ hơn (45%). Tiếp đất dùng bộ đếm `ln` do máy người nhảy gửi. Các số này là tự chọn, nằm cạnh `STEP_RANGE` trong `tactical.js`.
 
 ## Map THPT Uông Bí
 - Giữ khuôn: chủ dự án đã chỉnh cho giống trường thật. Trong `mapUongBi.js`, `addBox` là khuôn; `deco`/`B.*` chỉ là hình.

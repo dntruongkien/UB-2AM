@@ -12,7 +12,7 @@ Kiểm tra lúc chụp: 112 test, 111 đạt, 1 đỏ (`test_bach`, do test cũ,
 
 ## Đã có
 - **ARAM:** 10 tướng, 8 tướng đủ Q/E/R. Map, trụ, lính, animation mới. Phòng bằng mã, tự kết nối lại, đầu hàng, thoát trận, đổi phím.
-- **VALORANT:** phòng 2 đội tối đa 10 người, thắng 8 hiệp, mua súng/giáp/lựu đạn, hoàn đồ, map THPT Uông Bí, bãi tập The Range, chế độ khám phá map.
+- **VALORANT:** phòng 2 đội tối đa 10 người, thắng 8 hiệp, mua súng/giáp/lựu đạn, hoàn đồ, gỡ bom một nửa, xem đồng đội sau khi chết, tiếng bước chân, map THPT Uông Bí, bãi tập The Range, chế độ khám phá map.
 - **7xbet:** Tài Xỉu, Baccarat (Đăng chia bài), Bet Bóng 3 phút có kèo đổi theo trận.
 - **Chung:** bắt buộc đăng nhập, ví tiền ảo, shop, hòm súng, kho đồ kiểu VALORANT, ba mức đồ họa.
 
@@ -26,7 +26,6 @@ Kiểm tra lúc chụp: 112 test, 111 đạt, 1 đỏ (`test_bach`, do test cũ,
 
 ## Chưa làm
 - **Vanh** và **Kai** chưa có chiêu, nên chỉ số gốc đang được nâng để bù.
-- VALORANT: xem đồng đội sau khi chết, tiếng bước chân địch, gỡ bom một nửa.
 - Bet Bóng: cược xiên, rút tiền sớm.
 - Chế độ FC Online.
 - Cập nhật `test_bach`, `README.md`, `specs/`.
@@ -36,7 +35,7 @@ Kiểm tra lúc chụp: 112 test, 111 đạt, 1 đỏ (`test_bach`, do test cũ,
 
 | Thư mục | Dùng để |
 |---|---|
-| `valorant-kiem-thu/` | Thử VALORANT bằng Playwright. `mk.sh` dựng bản sao game với giờ ngắn; `full.js` trận 2 người 9 hiệp, `solo.js` bãi tập, `re.js` thoát và vào lại, `arm.js` giáp, `ref.js` hoàn đồ, `ch.js` vùng trúng đạn |
+| `valorant-kiem-thu/` | Thử VALORANT bằng Playwright. `mk.sh` dựng bản sao game với giờ ngắn; `full.js` trận 2 người 9 hiệp, `solo.js` bãi tập, `re.js` thoát và vào lại, `arm.js` giáp, `ref.js` hoàn đồ, `spec.js` trận 4 người thử bước chân, xem đồng đội, gỡ nửa bom, `ch.js` vùng trúng đạn |
 | `can-bang-bot/` | Bot đấu bằng chính `GameEngine` để đo cân bằng. Biến `GAME` trỏ tới thư mục game |
 | `map-truong/sight.py` | Tính lúc hai đội sớm nhất nhìn thấy nhau; chạy lại sau khi dời xe hoặc điểm xuất phát |
 | `skin-sung/` | `grid.py`, `preview.js`, `range.js` cho skill "dung-skin-sung-3d" |
