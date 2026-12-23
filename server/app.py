@@ -3,6 +3,7 @@ import json
 import os
 import socket
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -15,8 +16,10 @@ if str(ROOT) not in sys.path:
 from server.room_manager import RoomManager
 from server.game_engine import GameEngine, load_config
 from server.accounts import AccountStore, AccountError
-from server.shop import SHOP_BY_ID, SHOP_ITEMS, SHOP_SLOTS
+from server.shop import SHOP_BY_ID, SHOP_CASES, SHOP_CASE_BY_ID, SHOP_ITEMS, SHOP_SLOTS
 from server.taixiu import TaiXiuTable
+from server.baccarat import BaccaratTable
+from server.football import FootballTable
 from server.fps_rooms import FpsRooms
 
 PUBLIC_DIR = ROOT / "public"
@@ -87,8 +90,12 @@ login_failures = {}  # ip -> [thời điểm đăng nhập sai gần đây]
 LOGIN_FAIL_LIMIT = 8
 tx_table = None  # bàn Tài Xỉu 7xbet dùng chung, tạo khi server khởi động
 tx_viewers = set()  # player_id đang mở màn 7xbet
+bac_table = None  # bàn Baccarat 7xbet dùng chung
+bac_viewers = set()  # player_id đang ngồi bàn Baccarat
+fb_table = None  # trận Bet Bóng 7xbet dùng chung
+fb_viewers = set()  # player_id đang xem trận
 fps_rooms = None  # các phòng đấu Valorant (UB Tactical), tạo khi server khởi động
-SERVER_START_BONUS = 200_000
+SERVER_START_BONUS = 1_000_000
 LOGIN_FAIL_WINDOW = 300.0
 
 
@@ -253,6 +260,10 @@ async def ws_handler(request: web.Request):
                 await send_json(conn, {"type": "account", "account": _public_account(profile)})
             elif mtype in ("tx_join", "tx_leave", "tx_bet"):
                 await _handle_taixiu(player_id, conn, mtype, data)
+            elif mtype in ("bac_join", "bac_leave", "bac_bet"):
+                await _handle_baccarat(player_id, conn, mtype, data)
+            elif mtype in ("fb_join", "fb_leave", "fb_bet"):
+                await _handle_football(player_id, conn, mtype, data)
             elif isinstance(mtype, str) and mtype.startswith("fps_"):
                 await _handle_fps(player_id, conn, mtype, data)
             elif mtype == "list_rooms":
@@ -359,6 +370,8 @@ async def ws_handler(request: web.Request):
                             await send_json(clients.get(pid), payload)
     finally:
         tx_viewers.discard(player_id)
+        bac_viewers.discard(player_id)
+        fb_viewers.discard(player_id)
         if fps_rooms and fps_rooms.room_of(player_id):
             _fps_leave(player_id, time.monotonic())
         conn.close()
@@ -433,7 +446,7 @@ async def _tx_broadcast_leaderboard(target_conn=None, only_if_changed=False):
             tx_viewers.discard(pid)
 
 
-async def _tx_pay(results):
+async def _tx_pay(results, msg_type="tx_result"):
     paid_any = False
     for res in results:
         profile = None
@@ -442,11 +455,11 @@ async def _tx_pay(results):
                 profile = await asyncio.to_thread(accounts.adjust_wallet, res["userId"], res["payout"])
                 paid_any = True
             except Exception as exc:
-                print(f"[taixiu] trả thưởng lỗi: {exc}", flush=True)
+                print(f"[7xbet] trả thưởng lỗi: {exc}", flush=True)
         res["balance"] = profile["walletBalance"] if profile else None
         conn = clients.get(res["playerId"])
         if conn:
-            conn.send({"type": "tx_result", **{k: v for k, v in res.items() if k != "userId"}})
+            conn.send({"type": msg_type, **{k: v for k, v in res.items() if k != "userId"}})
         if profile:
             _push_account(res["userId"], profile)
     # BXH không gửi ngay sau khi trả thưởng: server tự đẩy theo chu kỳ (TX_LB_PUSH_SEC)
@@ -512,6 +525,183 @@ async def taixiu_loop():
                 asyncio.create_task(_tx_broadcast_leaderboard())
         except Exception as exc:
             print(f"[taixiu_loop error] {exc}", flush=True)
+
+
+# ---------------- 7xbet Baccarat ----------------
+def _bac_state_for(player_id: str, state: dict) -> dict:
+    return {**state, "type": "bac_state", "myBets": bac_table.my_bets(player_id), "viewers": len(bac_viewers)}
+
+
+def _bac_broadcast(now: float):
+    if not bac_viewers:
+        return
+    state = bac_table.public_state(now)
+    for pid in list(bac_viewers):
+        conn = clients.get(pid)
+        if conn:
+            conn.send(_bac_state_for(pid, state))
+        else:
+            bac_viewers.discard(pid)
+
+
+async def _handle_baccarat(player_id: str, conn, mtype: str, data: dict):
+    if mtype == "bac_join":
+        bac_viewers.add(player_id)
+        conn.send(_bac_state_for(player_id, bac_table.public_state(time.monotonic())))
+        return
+    if mtype == "bac_leave":
+        bac_viewers.discard(player_id)
+        return
+    acc = player_accounts.get(player_id)
+    if not acc:
+        conn.send({"type": "bac_error", "message": "Bạn cần đăng nhập để chơi 7xbet."})
+        return
+    user_id = acc["id"]
+    bets = data.get("bets")
+    try:
+        err = bac_table.check_bet(player_id, bets)
+        if err:
+            conn.send({"type": "bac_error", "message": err})
+            return
+        total = sum(bets.values())
+        round_no = bac_table.round
+        profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, -total)
+        # Trong lúc trừ tiền, ván có thể đã khoá cược: hoàn lại
+        err = bac_table.check_bet(player_id, bets)
+        if err or bac_table.round != round_no:
+            profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, total)
+            _push_account(user_id, profile)
+            conn.send({"type": "bac_error", "message": err or "Ván đã đổi, tiền cược đã được hoàn lại."})
+            return
+        bac_table.add_bet(player_id, user_id, acc.get("displayName") or "Người chơi", bets)
+        _push_account(user_id, profile)
+        conn.send({"type": "bac_bet_ok", "amount": total, "myBets": bac_table.my_bets(player_id)})
+        _bac_broadcast(time.monotonic())
+    except AccountError as exc:
+        conn.send({"type": "bac_error", "message": str(exc)})
+
+
+async def baccarat_loop():
+    last_push = 0.0
+    while True:
+        await asyncio.sleep(0.1)
+        try:
+            now = time.monotonic()
+            events = bac_table.tick(now)
+            if "result" in events:
+                results = bac_table.settle()
+                if results:
+                    asyncio.create_task(_tx_pay(results, "bac_result"))
+            if events or now - last_push >= 1.0:
+                last_push = now
+                _bac_broadcast(now)
+        except Exception as exc:
+            print(f"[baccarat_loop error] {exc}", flush=True)
+
+
+# ---------------- 7xbet Bet Bóng ----------------
+def _fb_state_for(player_id: str, state: dict) -> dict:
+    acc = player_accounts.get(player_id)
+    mine = fb_table.my_bets(acc["id"]) if acc else []
+    return {**state, "type": "fb_state", "myBets": mine, "viewers": len(fb_viewers)}
+
+
+def _fb_broadcast(now: float):
+    if not fb_viewers:
+        return
+    state = fb_table.public_state(now)
+    for pid in list(fb_viewers):
+        conn = clients.get(pid)
+        if conn:
+            conn.send(_fb_state_for(pid, state))
+        else:
+            fb_viewers.discard(pid)
+
+
+# Trận bóng dài gần 3 phút nên cược đang treo được ghi ra đĩa: server tắt giữa trận (kể cả đóng ngang
+# cửa sổ) thì lần khởi động sau sẽ hoàn lại tiền.
+FB_OPEN_PATH = Path(DB_PATH).with_name("football_open.json")
+_fb_file_lock = threading.Lock()
+
+
+async def _fb_save_open():
+    def write():
+        with _fb_file_lock:
+            tmp = FB_OPEN_PATH.with_suffix(".tmp")
+            tmp.write_text(json.dumps(fb_table.open_stakes()), encoding="utf-8")
+            tmp.replace(FB_OPEN_PATH)
+    try:
+        await asyncio.to_thread(write)
+    except OSError as exc:  # không ghi được thì trận vẫn chạy bình thường, chỉ mất phần dự phòng
+        print(f"[7xbet] không ghi được cược bóng đang treo: {exc}", flush=True)
+
+
+def _fb_refund_open():
+    if not FB_OPEN_PATH.exists():
+        return
+    stakes = json.loads(FB_OPEN_PATH.read_text(encoding="utf-8"))
+    FB_OPEN_PATH.unlink()  # xoá trước khi trả để không bao giờ hoàn hai lần
+    for user_id, amount in stakes.items():
+        accounts.adjust_wallet(int(user_id), amount)
+        print(f"[7xbet] hoàn {amount:,} VND cược bóng đang treo cho tài khoản {user_id}.", flush=True)
+
+
+async def _handle_football(player_id: str, conn, mtype: str, data: dict):
+    if mtype == "fb_join":
+        fb_viewers.add(player_id)
+        conn.send(_fb_state_for(player_id, fb_table.public_state(time.monotonic())))
+        return
+    if mtype == "fb_leave":
+        fb_viewers.discard(player_id)
+        return
+    acc = player_accounts.get(player_id)
+    if not acc:
+        conn.send({"type": "fb_error", "message": "Bạn cần đăng nhập để chơi 7xbet."})
+        return
+    user_id = acc["id"]
+    try:
+        _, err = fb_table.quote(user_id, data)
+        if err:
+            conn.send({"type": "fb_error", "message": err})
+            return
+        amount = data["amount"]
+        profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, -amount)
+        # Trong lúc trừ tiền, trận có thể đã sang giây khác: báo giá lại, không còn hợp lệ thì hoàn tiền
+        odds, err = fb_table.quote(user_id, data)
+        if err:
+            profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, amount)
+            _push_account(user_id, profile)
+            conn.send({"type": "fb_error", "message": err})
+            return
+        bet = fb_table.add_bet(player_id, user_id, acc.get("displayName") or "Người chơi", data, odds)
+        await _fb_save_open()
+        _push_account(user_id, profile)
+        conn.send({"type": "fb_bet_ok", "label": bet["label"], "stake": amount, "odds": odds})
+        _fb_broadcast(time.monotonic())
+    except AccountError as exc:
+        conn.send({"type": "fb_error", "message": str(exc)})
+
+
+async def football_loop():
+    last_push = 0.0
+    while True:
+        await asyncio.sleep(0.05)
+        try:
+            # Bảng xác suất của trận mới (hoặc sau thẻ đỏ) dựng ở luồng phụ để không làm khựng trận MOBA
+            match = fb_table.pending()
+            if match:
+                await asyncio.to_thread(fb_table.build, match, lambda: time.sleep(0.0005))
+            now = time.monotonic()
+            changed = fb_table.tick(now)
+            if changed or now - last_push >= 1.0:
+                last_push = now
+                _fb_broadcast(now)
+            results = fb_table.pop_results()
+            if results:
+                await _fb_save_open()
+                asyncio.create_task(_tx_pay(results, "fb_result"))
+        except Exception as exc:
+            print(f"[football_loop error] {exc}", flush=True)
 
 
 async def game_loop():
@@ -664,8 +854,8 @@ async def _handle_fps(player_id: str, conn, mtype: str, data: dict):
             _fps_emit(room, m.throw(player_id, data, now))
         elif mtype == "fps_detonate":
             _fps_emit(room, m.detonate(player_id, data, now))
-        elif mtype == "fps_buy":
-            e = m.buy(player_id, str(data.get("item", "")))
+        elif mtype in ("fps_buy", "fps_refund"):
+            e = (m.buy if mtype == "fps_buy" else m.refund)(player_id, str(data.get("item", "")))
             if e:
                 conn.send({"type": "fps_error", "message": e})
             conn.send({**m.public_state(now), "type": "fps_state", "you": m.private_state(player_id)})
@@ -716,13 +906,23 @@ async def on_startup(app: web.Application):
     _enable_high_res_timer()
     credited_accounts = await asyncio.to_thread(accounts.credit_all_wallets, SERVER_START_BONUS)
     print(
-        f"[accounts] Added 200000 VND to {credited_accounts} accounts at server startup.",
+        f"[accounts] Added {SERVER_START_BONUS:,} VND to {credited_accounts} accounts at server startup.",
         flush=True,
     )
     app["game_loop_task"] = asyncio.create_task(game_loop())
     global tx_table
     tx_table = TaiXiuTable(time.monotonic())
     app["taixiu_task"] = asyncio.create_task(taixiu_loop())
+    global bac_table
+    bac_table = BaccaratTable(time.monotonic())
+    app["baccarat_task"] = asyncio.create_task(baccarat_loop())
+    global fb_table
+    try:
+        await asyncio.to_thread(_fb_refund_open)
+    except Exception as exc:
+        print(f"[7xbet] hoàn cược bóng lỗi: {exc}", flush=True)
+    fb_table = FootballTable(time.monotonic())
+    app["football_task"] = asyncio.create_task(football_loop())
     global fps_rooms
     fps_rooms = FpsRooms(list(load_config()["heroes"].keys()))
     app["fps_task"] = asyncio.create_task(fps_loop())
@@ -731,6 +931,8 @@ async def on_startup(app: web.Application):
 async def on_cleanup(app: web.Application):
     app["game_loop_task"].cancel()
     app["taixiu_task"].cancel()
+    app["baccarat_task"].cancel()
+    app["football_task"].cancel()
     app["fps_task"].cancel()
 
 
@@ -861,7 +1063,7 @@ async def api_password(request: web.Request):
 
 
 async def api_shop_catalog(request: web.Request):
-    return web.json_response({"ok": True, "items": SHOP_ITEMS})
+    return web.json_response({"ok": True, "items": SHOP_ITEMS, "cases": SHOP_CASES})
 
 
 async def api_shop_buy(request: web.Request):
@@ -876,6 +1078,29 @@ async def api_shop_buy(request: web.Request):
         return _err(str(exc))
     _refresh_live_profile(updated)
     return web.json_response({"ok": True, "account": _public_account(updated), "item": SHOP_BY_ID.get(item_id)})
+
+
+async def api_shop_open_case(request: web.Request):
+    profile = await _require_user(request)
+    if not profile:
+        return _err("Phiên đăng nhập đã hết hạn.", 401)
+    data = await _read_json(request)
+    case_id = str(data.get("caseId", "")).strip()
+    try:
+        res = await asyncio.to_thread(
+            accounts.open_shop_case, profile["id"], case_id, SHOP_CASE_BY_ID, SHOP_BY_ID
+        )
+    except AccountError as exc:
+        return _err(str(exc))
+    _refresh_live_profile(res["profile"])
+    return web.json_response({
+        "ok": True,
+        "account": _public_account(res["profile"]),
+        "case": res["case"],
+        "wonItem": res["wonItem"],
+        "duplicate": res["duplicate"],
+        "refund": res["refund"],
+    })
 
 
 async def api_shop_equip(request: web.Request):
@@ -914,6 +1139,7 @@ def create_app() -> web.Application:
     app.router.add_post("/api/password", api_password)
     app.router.add_get("/api/shop/catalog", api_shop_catalog)
     app.router.add_post("/api/shop/buy", api_shop_buy)
+    app.router.add_post("/api/shop/open-case", api_shop_open_case)
     app.router.add_post("/api/shop/equip", api_shop_equip)
     app.router.add_get("/api/leaderboard/wallet", api_wallet_leaderboard)
     app.router.add_static("/shared/", SHARED_DIR)

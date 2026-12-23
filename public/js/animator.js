@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { rigHeroLimbs, animateHeroPose, slashProgress } from './heroAnim.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 // Găng tay boxing hồng bóng 3D cho Đăng v2 (dùng cho cả 2 tay và đòn đấm bay về phía trước)
@@ -3457,6 +3458,9 @@ export function createHeroMesh(hero, heroCfg, isSelf) {
   chidoriOrbGroup.visible = false;
   weaponArm.add(chidoriOrbGroup);
 
+  // Thêm khớp gối, vai + khuỷu tay trái để hoạt ảnh (heroAnim.js) điều khiển được
+  const { leftShin, rightShin, offArm, offFore } = rigHeroLimbs(bodyGroup, leftLeg, rightLeg, cueIdleArm);
+
   // Give each hero its own material instances so stealth can fade every
   // visible part of that hero without changing another character's materials.
   const materialStates = new Map();
@@ -3572,10 +3576,11 @@ export function createHeroMesh(hero, heroCfg, isSelf) {
     cueIdleArm,
     cueSupportArm,
     cueSupportParts,
+    leftShin,
+    rightShin,
+    offArm,
+    offFore,
     visualMaterialStates,
-    wasAttacking: false,
-    lastCombo: -1,
-    slashStart: 0,
   };
   return root;
 }
@@ -3583,9 +3588,6 @@ export function createHeroMesh(hero, heroCfg, isSelf) {
 export function updateHeroMesh(root, hero, timeSec) {
   const {
     bodyGroup,
-    leftLeg,
-    rightLeg,
-    weaponArm,
     shieldBubble,
     susanooGroup,
     susBowGroup,
@@ -3603,485 +3605,21 @@ export function updateHeroMesh(root, hero, timeSec) {
     chidoriShell,
     chidoriArc1,
     chidoriArc2,
-    heldFlask,
-    heldVandal,
-    heldSyringe,
-    heldSword,
-    heldPistol,
-    heldBaton,
-    heldBall,
-    heldRacket,
-    heldCue,
-    heldBoxingGlove,
-    offhandBoxingGlove,
-    offhandArm,
-    heldBoxingGloveV2,
-    offhandBoxingGloveV2,
-    offhandArmV2,
-    vanhCat,
-    vanhLeftArm,
-    vanhClawGlint,
-    kaiLeftArm,
-    cueIdleArm,
-    cueSupportArm,
-    cueSupportParts,
     visualMaterialStates,
   } = root.userData;
-  if (heldPistol && heldBaton) {
-    heldPistol.visible = !hero.baton;
-    heldBaton.visible = Boolean(hero.baton);
-  }
-  const isMinhJump = hero.heroId === 'minh' && Boolean(hero.minhJump);
-  const flyY = hero.airborneHeight || 0;
-  root.position.set(hero.x, flyY, hero.y);
-  if (flyY > 2 && !isMinhJump) {
-    bodyGroup.rotation.x = timeSec * 10;
-  } else {
-    bodyGroup.rotation.x = 0;
-  }
+  root.position.set(hero.x, hero.airborneHeight || 0, hero.y);
 
   const isWalking = hero.anim === 'walk';
   const isChidoriCharge = Boolean(hero.chidoriCharge);
   const isChidoriDash = Boolean(hero.chidoriDash);
   const isShRide = Boolean(hero.shRide);
-  const isShSpin = Boolean(hero.shSpin);
   const isRCharge = Boolean(hero.rCharge > 0);
   const isBenchPress = Boolean(hero.benchPress);
   const isBenchBuff = Boolean(hero.benchBuff);
-  const isAttacking = !isChidoriCharge && !isChidoriDash && !isShRide && !isShSpin && !isRCharge && !isBenchPress && (hero.anim === 'attack' || hero.anim === 'skill');
-  if (cueIdleArm) cueIdleArm.visible = !isAttacking;
-  if (cueSupportArm) cueSupportArm.visible = isAttacking;
-  const combo = hero.combo || 0;
-  const idleOffset = (hero.id || '').charCodeAt(0) || 0;
-  const idlePhase = (timeSec + idleOffset) % 11;
-  const isKienFlourish = hero.heroId === 'kien' && !isWalking && idlePhase > 7.2 && idlePhase < 9.4;
-  const bachIdlePhase = (timeSec + idleOffset) % 9;
-  const isBachPour = hero.heroId === 'bach' && !isWalking && bachIdlePhase > 5.8 && bachIdlePhase < 7.4;
 
-  if (isAttacking && (!root.userData.wasAttacking || root.userData.lastCombo !== combo)) {
-    root.userData.slashStart = timeSec;
-  }
-  root.userData.wasAttacking = isAttacking;
-  root.userData.lastCombo = combo;
-
-  if (isBenchPress) {
-    // Nằm ngửa lên ghế bench đẩy ngực trong 1.5s
-    const rep = 0.5 - 0.5 * Math.cos(timeSec * 12.6);
-    bodyGroup.rotation.y = -hero.aimAngle;
-    bodyGroup.rotation.z = Math.PI / 2;
-    bodyGroup.position.set(0, 19.5, 0);
-    leftLeg.rotation.z = -0.35;
-    rightLeg.rotation.z = -0.35;
-    weaponArm.rotation.z = 1.35 + rep * 0.25;
-    weaponArm.rotation.y = 0;
-    weaponArm.rotation.x = 0;
-    if (heldBall) heldBall.visible = false;
-  } else if (isShRide) {
-    // Ngồi lái xe Honda SH 2022 125i màu đỏ đô (khớp chiều cao yên model GLB scale 62)
-    bodyGroup.rotation.y = -hero.aimAngle;
-    bodyGroup.rotation.z = -0.08;
-    bodyGroup.position.y = 26.0 + (isWalking ? Math.sin(timeSec * 22) * 1.1 : Math.sin(timeSec * 6) * 0.5);
-    leftLeg.rotation.z = 0.52;
-    rightLeg.rotation.z = 0.52;
-    weaponArm.rotation.z = 0.65;
-    weaponArm.rotation.y = 0;
-    weaponArm.rotation.x = 0;
-    if (heldBall) heldBall.visible = false;
-  } else if (isShSpin) {
-    // Xoay 1 vòng 360 độ đáp đất làm choáng
-    bodyGroup.rotation.y = -hero.aimAngle + (timeSec * 14.0) % (Math.PI * 2);
-    bodyGroup.rotation.z = -0.15;
-    bodyGroup.position.y = 8.0 + Math.abs(Math.sin(timeSec * 10)) * 9.0;
-    leftLeg.rotation.z = 0.25;
-    rightLeg.rotation.z = -0.25;
-    weaponArm.rotation.z = 0.85;
-    weaponArm.rotation.y = 0;
-    weaponArm.rotation.x = 0;
-    if (heldBall) heldBall.visible = false;
-  } else if (isRCharge) {
-    // Tụ lực 1s giang tay chuẩn bị ôm ném toàn bộ tướng địch
-    const ratio = 1 - Math.max(0, Math.min(1, hero.rCharge / (hero.rChargeMax || 1.0)));
-    bodyGroup.rotation.y = -hero.aimAngle;
-    bodyGroup.rotation.z = -0.12 - ratio * 0.14;
-    bodyGroup.position.y = -2.2 + Math.sin(timeSec * 36) * 0.8;
-    leftLeg.rotation.z = 0.35;
-    rightLeg.rotation.z = -0.35;
-    weaponArm.rotation.z = 0.25 + ratio * 0.45;
-    weaponArm.rotation.y = 0.55;
-    weaponArm.rotation.x = 0.35;
-    if (heldBall) heldBall.visible = false;
-  } else if (isChidoriCharge) {
-    // Rặn Chidori 0.5s: khom người tụ lực, tay cầm cục sấm sét rung nhẹ
-    bodyGroup.rotation.y = -hero.aimAngle;
-    bodyGroup.rotation.z = -0.18;
-    bodyGroup.position.y = -4.2;
-    leftLeg.rotation.z = 0.35;
-    rightLeg.rotation.z = -0.35;
-    weaponArm.rotation.z = -0.55 + Math.sin(timeSec * 45) * 0.08;
-    weaponArm.rotation.y = -0.45;
-    weaponArm.rotation.x = 0.2;
-  } else if (isChidoriDash) {
-    // Lao thẳng về trước, tay chĩa cục sấm sét dí thẳng vào mục tiêu
-    bodyGroup.rotation.y = -hero.aimAngle;
-    bodyGroup.rotation.z = -0.26;
-    bodyGroup.position.y = -2.0;
-    leftLeg.rotation.z = 0.45;
-    rightLeg.rotation.z = -0.45;
-    weaponArm.rotation.z = 0.05;
-    weaponArm.rotation.y = 0;
-    weaponArm.rotation.x = 0;
-  } else if (isMinhJump) {
-    bodyGroup.rotation.y = -hero.aimAngle;
-    bodyGroup.rotation.z = -0.2;
-    bodyGroup.position.y = -1.5;
-    leftLeg.rotation.z = 0.58;
-    rightLeg.rotation.z = -0.58;
-    weaponArm.rotation.z = 0.52;
-    weaponArm.rotation.y = 0.12;
-    weaponArm.rotation.x = 0;
-    if (heldSyringe) {
-      heldSyringe.visible = true;
-      heldSyringe.rotation.z = -0.25;
-    }
-  } else if (isAttacking && hero.heroId === 'the_anh') {
-    // Động tác ném bóng rổ về phía trước
-    const p = Math.min(1, Math.max(0, (timeSec - root.userData.slashStart) / 0.28));
-    bodyGroup.rotation.y = -hero.aimAngle;
-    bodyGroup.rotation.z = -Math.sin(p * Math.PI) * 0.12;
-    bodyGroup.position.y = Math.sin(p * Math.PI) * 2.5;
-    leftLeg.rotation.z = 0.15 * Math.sin(p * Math.PI);
-    rightLeg.rotation.z = -0.15 * Math.sin(p * Math.PI);
-    weaponArm.rotation.z = p < 0.32 ? -0.55 + (p / 0.32) * 1.45 : 0.9 + (p - 0.32) * 0.8;
-    weaponArm.rotation.y = 0;
-    weaponArm.rotation.x = 0;
-    if (heldBall) {
-      heldBall.visible = p < 0.3 || p > 0.78;
-      heldBall.position.set(14 + p * 8, 22 + Math.sin(p * Math.PI) * 14, 15.8);
-    }
-  } else if (isAttacking && hero.heroId === 'bach') {
-    const p = Math.min(1, Math.max(0, (timeSec - root.userData.slashStart) / 0.2));
-    const kick = Math.sin(p * Math.PI);
-    bodyGroup.rotation.y = -hero.aimAngle;
-    bodyGroup.rotation.z = -kick * 0.04;
-    bodyGroup.position.y = -kick * 0.6;
-    leftLeg.rotation.z = 0;
-    rightLeg.rotation.z = 0;
-    weaponArm.rotation.z = kick * 0.16;
-    weaponArm.rotation.y = -kick * 0.08;
-    weaponArm.rotation.x = 0;
-    if (heldVandal) {
-      heldVandal.visible = true;
-      heldVandal.position.set(8.2 - kick * 2.2, -0.4 + kick * 0.5, 0.4);
-      if (heldVandal.userData.muzzleFlash) {
-        heldVandal.userData.muzzleFlash.visible = p < 0.32;
-        heldVandal.userData.muzzleFlash.scale.set(1.8 + kick * 1.4, 0.8 + kick * 0.4, 0.8);
-      }
-    }
-  } else if (isAttacking && hero.heroId === 'minh') {
-    const p = Math.min(1, Math.max(0, (timeSec - root.userData.slashStart) / 0.28));
-    const ease = 1 - Math.pow(1 - p, 2);
-    bodyGroup.rotation.y = -hero.aimAngle;
-    bodyGroup.rotation.z = -Math.sin(p * Math.PI) * 0.08;
-    bodyGroup.position.y = Math.sin(p * Math.PI) * 1.8;
-    leftLeg.rotation.z = 0.12 * Math.sin(p * Math.PI);
-    rightLeg.rotation.z = -0.12 * Math.sin(p * Math.PI);
-    weaponArm.rotation.z = p < 0.34 ? -0.62 + ease * 1.28 : 0.66 - (p - 0.34) * 0.78;
-    weaponArm.rotation.y = 0.08 + p * 0.12;
-    weaponArm.rotation.x = 0;
-    if (heldSyringe) {
-      heldSyringe.visible = p < 0.34 || p > 0.78;
-      heldSyringe.rotation.z = p < 0.34 ? -0.36 + ease * 0.36 : 0;
-    }
-  } else if (isAttacking && hero.heroId === 'minh_anh') {
-    const p = Math.min(1, Math.max(0, (timeSec - root.userData.slashStart) / 0.26));
-    const ease = 1 - Math.pow(1 - p, 2);
-    bodyGroup.rotation.y = -hero.aimAngle;
-    bodyGroup.rotation.z = -Math.sin(p * Math.PI) * 0.1;
-    bodyGroup.position.y = Math.sin(p * Math.PI) * 2.0;
-    leftLeg.rotation.z = 0.12 * Math.sin(p * Math.PI);
-    rightLeg.rotation.z = -0.12 * Math.sin(p * Math.PI);
-    weaponArm.rotation.z = p < 0.38
-      ? -1.0 + ease * 0.45
-      : -0.55 + ((p - 0.38) / 0.62) * 1.45;
-    weaponArm.rotation.y = 0.1 + Math.sin(p * Math.PI) * 0.18;
-    weaponArm.rotation.x = 0;
-    if (heldRacket) {
-      heldRacket.visible = true;
-      heldRacket.rotation.z = -0.18 + Math.sin(p * Math.PI) * 0.28;
-    }
-  } else if (isAttacking && hero.heroId === 'dang') {
-    // Đăng: đấm luân phiên tay phải / tay trái về phía trước
-    const p = Math.min(1, Math.max(0, (timeSec - root.userData.slashStart) / 0.24));
-    const punch = Math.sin(p * Math.PI);
-    const useRight = combo % 2 === 0;
-    bodyGroup.rotation.y = -hero.aimAngle + (useRight ? -0.34 : 0.34) * punch;
-    bodyGroup.rotation.z = -0.1 * punch;
-    leftLeg.rotation.z = 0.2 * punch;
-    rightLeg.rotation.z = -0.2 * punch;
-    if (useRight) {
-      weaponArm.position.set(3.2 + punch * 9.5, 31.5 + punch * 1.4, 12.6 - punch * 2.2);
-      weaponArm.rotation.set(0, -0.22 * punch, 0.14 * punch);
-      if (offhandArmV2) {
-        offhandArmV2.position.set(2.2 - punch * 1.8, 32.0, -12.2);
-        offhandArmV2.rotation.set(0, 0.22, -0.35);
-      }
-    } else {
-      weaponArm.position.set(2.2 - punch * 1.8, 32.0, 12.2);
-      weaponArm.rotation.set(0, -0.22, -0.35);
-      if (offhandArmV2) {
-        offhandArmV2.position.set(3.2 + punch * 9.5, 31.5 + punch * 1.4, -12.6 + punch * 2.2);
-        offhandArmV2.rotation.set(0, 0.22 * punch, 0.14 * punch);
-      }
-    }
-    if (heldBoxingGloveV2) heldBoxingGloveV2.visible = true;
-    if (offhandBoxingGloveV2) offhandBoxingGloveV2.visible = true;
-  } else if (isAttacking && hero.heroId === 'vanh') {
-    // Vanh: vung tay phải cào mạnh về phía trước, chú mèo bên cạnh cũng chồm người vồ theo
-    const p = Math.min(1, Math.max(0, (timeSec - root.userData.slashStart) / 0.24));
-    const swipe = Math.sin(p * Math.PI);
-    bodyGroup.rotation.y = -hero.aimAngle + (0.42 - p * 0.88);
-    bodyGroup.rotation.z = -0.12 * swipe;
-    leftLeg.rotation.z = 0.18 * swipe;
-    rightLeg.rotation.z = -0.18 * swipe;
-    weaponArm.position.set(2.4 + swipe * 7.5, 32.2 + swipe * 2.2, 11.4 - swipe * 4.5);
-    weaponArm.rotation.set(0.28 * swipe, -0.55 + p * 1.15, 0.35 * swipe);
-    if (vanhClawGlint) vanhClawGlint.visible = true;
-    if (vanhLeftArm) {
-      vanhLeftArm.rotation.set(0, 0.12 * swipe, -0.15 * swipe);
-    }
-    if (vanhCat) {
-      vanhCat.group.position.set(2.5 + swipe * 8.5, swipe * 4.2, -21.5 + swipe * 2.5);
-      vanhCat.group.rotation.z = 0.22 * swipe;
-      vanhCat.tail.rotation.z = Math.sin(timeSec * 24) * 0.4;
-    }
-  } else if (isAttacking && hero.heroId === 'kai') {
-    // Kai: vẩy cổ tay phải ném xu bet casino về phía trước đầy phong thái doanh nhân
-    const p = Math.min(1, Math.max(0, (timeSec - root.userData.slashStart) / 0.22));
-    const flick = Math.sin(p * Math.PI);
-    bodyGroup.rotation.y = -hero.aimAngle + (0.34 - p * 0.72);
-    bodyGroup.rotation.z = -0.08 * flick;
-    weaponArm.position.set(2.4 + flick * 7.2, 32.0 + flick * 2.0, 11.8 - flick * 3.4);
-    weaponArm.rotation.set(0.18 * flick, -0.45 + p * 1.05, 0.28 * flick);
-    if (kaiLeftArm) {
-      kaiLeftArm.position.set(1.8 - flick * 1.4, 32.0, -11.6);
-      kaiLeftArm.rotation.set(0, 0.24 * flick, -0.35);
-    }
-  } else if (isAttacking && hero.heroId === 'dat_trinh') {
-    const p = Math.min(1, Math.max(0, (timeSec - root.userData.slashStart) / 0.3));
-    const ease = 1 - Math.pow(1 - p, 2);
-    bodyGroup.rotation.y = -hero.aimAngle;
-    bodyGroup.rotation.z = -0.22 - Math.sin(p * Math.PI) * 0.06;
-    bodyGroup.position.y = -2.8 + Math.sin(p * Math.PI) * 1.1;
-    leftLeg.rotation.z = 0.28;
-    rightLeg.rotation.z = -0.34;
-    weaponArm.rotation.z = p < 0.36
-      ? -0.82 + ease * 0.72
-      : -0.1 + ((p - 0.36) / 0.64) * 0.18;
-    weaponArm.rotation.y = 0.12 + Math.sin(p * Math.PI) * 0.14;
-    weaponArm.rotation.x = 0;
-    if (heldCue) {
-      heldCue.visible = true;
-      heldCue.rotation.z = -0.04 + Math.sin(p * Math.PI) * 0.08;
-      heldCue.position.x = p > 0.36 ? ((p - 0.36) / 0.64) * 2.0 : 0;
-    }
-    if (cueSupportArm && cueSupportParts && heldCue) {
-      // Track the cue shaft so the off hand stays planted on it through the whole thrust.
-      heldCue.updateWorldMatrix(true, false);
-      const handTarget = heldCue.localToWorld(new THREE.Vector3(22, -9.2, 1.8));
-      bodyGroup.worldToLocal(handTarget);
-      const shoulder = new THREE.Vector3(-0.7, 31.8, -12.2);
-      const elbow = shoulder.clone().lerp(handTarget, 0.5);
-      elbow.x -= 1.8;
-      elbow.y += 1.2;
-      elbow.z -= 2.0;
-      const placeArmSegment = (mesh, start, end) => {
-        const direction = end.clone().sub(start);
-        mesh.position.copy(start).add(end).multiplyScalar(0.5);
-        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.clone().normalize());
-        mesh.scale.y = Math.max(0.1, direction.length());
-      };
-      placeArmSegment(cueSupportParts.upperArm, shoulder, elbow);
-      placeArmSegment(cueSupportParts.lowerArm, elbow, handTarget);
-      const wristStart = handTarget.clone().lerp(elbow, 0.16);
-      placeArmSegment(cueSupportParts.wristCuff, wristStart, handTarget);
-      cueSupportParts.supportHand.position.copy(handTarget);
-      cueSupportParts.thumb.position.copy(handTarget).add(new THREE.Vector3(0.2, 1.2, 2.2));
-      cueSupportParts.thumb.rotation.set(0, 0, -0.65);
-    }
-  } else if (isAttacking && hero.heroId === 'kien') {
-    const p = Math.min(1, Math.max(0, (timeSec - root.userData.slashStart) / 0.22));
-    const ease = 1 - Math.pow(1 - p, 2);
-    const dir = combo % 2 === 0 ? 1 : -1;
-    weaponArm.position.set(4, 28, 14);
-    bodyGroup.rotation.y = -hero.aimAngle + dir * (0.32 - ease * 0.64);
-    bodyGroup.rotation.z = -0.1 - Math.sin(ease * Math.PI) * 0.12;
-    bodyGroup.position.y = -Math.sin(ease * Math.PI) * 2.2;
-    leftLeg.rotation.z = 0.22;
-    rightLeg.rotation.z = -0.22;
-    weaponArm.rotation.z = 0.9 - ease * 1.75;
-    weaponArm.rotation.y = dir * (0.5 - ease * 1.15);
-    weaponArm.rotation.x = dir * 0.4;
-    if (heldSword) {
-      heldSword.visible = true;
-      heldSword.rotation.y = 0;
-      heldSword.rotation.z = 0;
-      heldSword.position.set(0, 0, 0);
-    }
-  } else if (isAttacking) {
-    // Tiến trình chém 0 -> 1 trong ~0.22s: vung từ trên cao chéo xuống
-    const p = Math.min(1, Math.max(0, (timeSec - root.userData.slashStart) / 0.22));
-    const ease = 1 - Math.pow(1 - p, 2);
-    const dir = combo % 2 === 0 ? 1 : -1;
-
-    // Cả thân người nghiêng về trước + xoay hông/vai theo đường chém
-    bodyGroup.rotation.y = -hero.aimAngle + dir * (0.42 - ease * 0.88);
-    bodyGroup.rotation.z = -0.14 - Math.sin(ease * Math.PI) * 0.16;
-    bodyGroup.position.y = -Math.sin(ease * Math.PI) * 3.0;
-
-    // Hai chân trụ chùng xuống theo đà chém
-    leftLeg.rotation.z = 0.28;
-    rightLeg.rotation.z = -0.28;
-
-    // Vung vũ khí theo đòn đánh
-    weaponArm.rotation.z = 1.05 - ease * 1.95;
-    weaponArm.rotation.y = dir * (0.85 - ease * 1.75);
-    weaponArm.rotation.x = dir * 0.65;
-    if (heldSword) heldSword.visible = true;
-  } else {
-    bodyGroup.rotation.y = -hero.aimAngle;
-    bodyGroup.rotation.z = 0;
-
-    if (isWalking) {
-      const swing = Math.sin(timeSec * 10) * 0.65;
-      leftLeg.rotation.z = swing;
-      rightLeg.rotation.z = -swing;
-      bodyGroup.position.y = Math.abs(Math.sin(timeSec * 10)) * 3.5;
-      weaponArm.rotation.y = Math.sin(timeSec * 8) * 0.15;
-    } else {
-      leftLeg.rotation.z = 0;
-      rightLeg.rotation.z = 0;
-      bodyGroup.position.y = Math.sin(timeSec * 3.2) * 1.2;
-      weaponArm.rotation.y = 0;
-    }
-    if (hero.heroId === 'bach') {
-      weaponArm.rotation.z = isWalking ? Math.sin(timeSec * 8) * 0.06 : Math.sin(timeSec * 2.4) * 0.02;
-      weaponArm.rotation.y = 0;
-      weaponArm.rotation.x = 0;
-      if (heldVandal) {
-        heldVandal.visible = true;
-        heldVandal.position.set(8.2, -0.4, 0.4);
-        if (heldVandal.userData.muzzleFlash) heldVandal.userData.muzzleFlash.visible = false;
-      }
-    } else if (hero.heroId === 'kien') {
-      const flourishProgress = isKienFlourish ? (idlePhase - 7.2) / 2.2 : 0;
-      weaponArm.rotation.z = isKienFlourish
-        ? -1.15 + Math.sin(flourishProgress * Math.PI * 2) * 0.65
-        : -1.15 + (isWalking ? Math.sin(timeSec * 8) * 0.1 : 0);
-      weaponArm.rotation.y = isKienFlourish
-        ? -0.3 + Math.sin(flourishProgress * Math.PI * 2) * 0.55
-        : -0.3;
-      weaponArm.rotation.x = isKienFlourish ? Math.cos(flourishProgress * Math.PI * 2) * 0.25 : 0;
-      if (heldSword) {
-        heldSword.visible = true;
-        const flourishSwing = isKienFlourish ? Math.sin(flourishProgress * Math.PI * 2) : 0;
-        const drawAmount = isKienFlourish ? Math.sin(flourishProgress * Math.PI) : 0;
-        heldSword.rotation.y = Math.PI + flourishSwing * 0.8;
-        heldSword.rotation.z = 2.14 - drawAmount * 2.2;
-        heldSword.position.set(2.84 * (1 - drawAmount), 2.37 * (1 - drawAmount), 0);
-      }
-    } else if (hero.heroId === 'the_anh') {
-      // Nhồi bóng rổ thật chậm rãi ở trạng thái tĩnh (khi đi cũng nhồi nhịp thong thả)
-      const dribbleSpeed = isWalking ? 1.05 : 0.55;
-      const dPhase = ((timeSec + idleOffset * 0.17) * dribbleSpeed) % 1;
-      const bounceH = Math.abs(Math.sin(dPhase * Math.PI));
-      if (!isWalking) {
-        bodyGroup.position.y = bounceH * 1.1;
-      }
-      weaponArm.rotation.z = -0.05 - (1 - bounceH) * 0.28;
-      weaponArm.rotation.y = 0;
-      weaponArm.rotation.x = 0;
-      if (heldBall) {
-        heldBall.visible = true;
-        heldBall.position.set(14, 6.2 + bounceH * 16.5, 15.8);
-        heldBall.rotation.z = -timeSec * (isWalking ? 2.0 : 0.85);
-        heldBall.rotation.x = timeSec * 0.35;
-      }
-    } else if (hero.heroId === 'minh') {
-      weaponArm.rotation.z = -0.06 + (isWalking ? Math.sin(timeSec * 8) * 0.1 : Math.sin(timeSec * 2.4) * 0.035);
-      weaponArm.rotation.y = isWalking ? Math.sin(timeSec * 7) * 0.12 : 0;
-      weaponArm.rotation.x = 0;
-      if (heldSyringe) {
-        heldSyringe.visible = true;
-        heldSyringe.rotation.z = -0.72;
-      }
-    } else if (hero.heroId === 'minh_anh') {
-      const flourishPhase = (timeSec + idleOffset * 0.19) % 8.5;
-      const isRacketFlourish = !isWalking && flourishPhase > 5.9 && flourishPhase < 7.1;
-      const flourishProgress = isRacketFlourish ? (flourishPhase - 5.9) / 1.2 : 0;
-      weaponArm.rotation.z = isRacketFlourish
-        ? -0.85 + Math.sin(flourishProgress * Math.PI * 2) * 0.42
-        : -0.88 + (isWalking ? Math.sin(timeSec * 8) * 0.09 : 0);
-      weaponArm.rotation.y = isRacketFlourish ? Math.sin(flourishProgress * Math.PI * 2) * 0.34 : 0;
-      weaponArm.rotation.x = 0;
-      if (heldRacket) {
-        heldRacket.visible = true;
-        heldRacket.rotation.z = isRacketFlourish ? Math.sin(flourishProgress * Math.PI * 2) * 0.28 : 0;
-      }
-    } else if (hero.heroId === 'dat_trinh') {
-      weaponArm.rotation.z = -0.92 + (isWalking ? Math.sin(timeSec * 8) * 0.08 : 0);
-      weaponArm.rotation.y = isWalking ? Math.sin(timeSec * 7) * 0.1 : 0;
-      weaponArm.rotation.x = 0;
-      if (cueSupportArm) cueSupportArm.visible = false;
-      if (heldCue) {
-        heldCue.visible = true;
-        heldCue.rotation.z = -0.04;
-        heldCue.position.x = 0;
-      }
-    } else if (hero.heroId === 'dang') {
-      const bob = isWalking ? Math.sin(timeSec * 8) * 0.1 : Math.sin(timeSec * 3.0) * 0.035;
-      weaponArm.position.set(3.2, 31.5, 12.6);
-      weaponArm.rotation.set(0, -0.18 + bob * 0.5, -0.28 + bob);
-      if (offhandArmV2) {
-        offhandArmV2.position.set(3.2, 31.5, -12.6);
-        offhandArmV2.rotation.set(0, 0.18 - bob * 0.5, -0.24 - bob * 0.7);
-      }
-      if (heldBoxingGloveV2) heldBoxingGloveV2.visible = true;
-      if (offhandBoxingGloveV2) offhandBoxingGloveV2.visible = true;
-    } else if (hero.heroId === 'vanh') {
-      const walkBob = isWalking ? Math.sin(timeSec * 9.5) * 0.22 : Math.sin(timeSec * 3.0) * 0.04;
-      weaponArm.position.set(2.4, 32.2, 11.4);
-      weaponArm.rotation.set(0, -0.1 + walkBob * 0.4, -0.22 + walkBob);
-      if (vanhClawGlint) vanhClawGlint.visible = false;
-      if (vanhLeftArm) {
-        vanhLeftArm.rotation.set(0, 0.06, isWalking ? Math.sin(timeSec * 9.5) * 0.08 : 0);
-      }
-      if (vanhCat) {
-        const trot = isWalking ? Math.sin(timeSec * 14) : 0;
-        vanhCat.group.position.set(2.5, isWalking ? Math.abs(trot) * 1.8 : 0, -21.5);
-        vanhCat.group.rotation.z = isWalking ? trot * 0.05 : 0;
-        vanhCat.head.rotation.y = Math.sin(timeSec * 2.4) * 0.16;
-        vanhCat.tail.rotation.x = Math.sin(timeSec * (isWalking ? 11 : 4.5)) * 0.35;
-        vanhCat.tail.rotation.z = 0;
-        const [fl, fr, bl, br] = vanhCat.legs;
-        fl.rotation.z = trot * 0.55;
-        br.rotation.z = trot * 0.55;
-        fr.rotation.z = -trot * 0.55;
-        bl.rotation.z = -trot * 0.55;
-      }
-    } else if (hero.heroId === 'kai') {
-      const sway = isWalking ? Math.sin(timeSec * 9.0) * 0.16 : Math.sin(timeSec * 2.8) * 0.035;
-      weaponArm.position.set(2.4, 32.0, 11.8);
-      weaponArm.rotation.set(0, -0.14 + sway * 0.4, -0.25 + sway);
-      if (kaiLeftArm) {
-        kaiLeftArm.position.set(2.2, 32.0, -11.8);
-        kaiLeftArm.rotation.set(0, 0.12 - sway * 0.35, -0.2 - sway * 0.6);
-      }
-    } else {
-      weaponArm.rotation.z = 0;
-      weaponArm.rotation.x = 0;
-      if (heldFlask) heldFlask.visible = true;
-    }
-  }
+  // Tư thế người, tay chân, vũ khí cầm tay
+  const pose = animateHeroPose(root, hero, timeSec);
+  const facing = pose.face;
 
   chidoriOrbGroup.visible = isChidoriCharge || isChidoriDash;
   if (chidoriOrbGroup.visible) {
@@ -4096,7 +3634,7 @@ export function updateHeroMesh(root, hero, timeSec) {
   shieldBubble.visible = hero.shield > 0;
   susanooGroup.visible = Boolean(hero.susanoo);
   if (susanooGroup.visible) {
-    susanooGroup.rotation.y = -hero.aimAngle;
+    susanooGroup.rotation.y = -facing;
     susanooGroup.position.y = Math.sin(timeSec * 3.5) * 3.0;
     if (hero.susanooShoot) {
       susBowGroup.rotation.z = 1.15;
@@ -4105,18 +3643,15 @@ export function updateHeroMesh(root, hero, timeSec) {
       susBowGroup.rotation.z = 0.15;
       skyArrow.visible = false;
     }
-    if (isAttacking) {
-      const p = Math.min(1, Math.max(0, (timeSec - root.userData.slashStart) / 0.22));
-      const ease = 1 - Math.pow(1 - p, 2);
-      const dir = combo % 2 === 0 ? 1 : -1;
-      susSwordArm.rotation.z = 1.05 - ease * 1.95;
-      susSwordArm.rotation.y = dir * (0.85 - ease * 1.75);
-      susSwordArm.rotation.x = dir * 0.65;
-    } else {
-      susSwordArm.rotation.z = 0.12;
-      susSwordArm.rotation.y = isWalking ? Math.sin(timeSec * 8) * 0.15 : 0;
-      susSwordArm.rotation.x = 0;
-    }
+    // Tay kiếm Susanoo chém theo chủ: vung nhanh, giữ đà rồi thu về êm
+    const sp = slashProgress(pose);
+    const strike = 1 - Math.pow(1 - Math.min(1, sp / 0.4), 3);
+    const back = Math.max(0, (sp - 0.45) / 0.55);
+    const w = 1 - back * back * (3 - 2 * back);
+    const restY = isWalking ? Math.sin(timeSec * 8) * 0.15 : 0;
+    susSwordArm.rotation.z = 0.12 + ((1.05 - strike * 1.95) - 0.12) * w;
+    susSwordArm.rotation.y = restY + (pose.slashDir * (0.85 - strike * 1.75) - restY) * w;
+    susSwordArm.rotation.x = pose.slashDir * 0.65 * w;
   }
   amaterasuRing.visible = Boolean(hero.amaterasu);
   if (amaterasuRing.visible) {
@@ -4125,14 +3660,14 @@ export function updateHeroMesh(root, hero, timeSec) {
 
   shGroup.visible = isShRide;
   if (shGroup.visible) {
-    shGroup.rotation.y = -hero.aimAngle;
+    shGroup.rotation.y = -facing;
     shGroup.position.y = isWalking ? Math.abs(Math.sin(timeSec * 22)) * 0.9 : 0;
   }
 
   if (benchGroup && barbellGroup) {
     benchGroup.visible = isBenchPress;
     if (isBenchPress) {
-      benchGroup.rotation.y = -hero.aimAngle;
+      benchGroup.rotation.y = -facing;
       const rep = 0.5 - 0.5 * Math.cos(timeSec * 12.6);
       barbellGroup.position.y = 30.0 + rep * 14.0;
     }
@@ -4141,7 +3676,9 @@ export function updateHeroMesh(root, hero, timeSec) {
   // Cường hóa cơ thể to gấp 1.5 lần trong 4s sau khi đẩy ngực xong
   const targetScale = isBenchBuff ? 1.5 : 1.0;
   const curScale = bodyGroup.scale.x || 1.0;
-  const nextScale = curScale + (targetScale - curScale) * 0.22;
+  const scaleDt = root.userData.scaleT === undefined ? 1 : Math.max(0, Math.min(0.1, timeSec - root.userData.scaleT));
+  root.userData.scaleT = timeSec;
+  const nextScale = curScale + (targetScale - curScale) * (1 - Math.exp(-scaleDt * 13));
   bodyGroup.scale.setScalar(Math.abs(targetScale - nextScale) < 0.01 ? targetScale : nextScale);
 
   rChargeGroup.visible = isRCharge;

@@ -98,6 +98,25 @@ class TestMinhAnhSkills(unittest.TestCase):
         self._run(eng, 0.5, {"m": {"right": True}})
         self.assertGreater(m["x"], x0 + 5)  # hết chiêu thì đi được
 
+    def test_r_press_again_cancels(self):
+        eng, m, (a,) = self._setup(((400.0, 0.0),))
+        self._cast(eng, m, "R", dist=400.0)
+        self._cast(eng, m, "R", dist=400.0)  # bấm đúp ngay lập tức: không hủy nhầm
+        self.assertGreater(m["maZoneUntil"], 0.0)
+        self._run(eng, 1.0)
+        me = next(h for h in eng.get_snapshot_for_team("blue")["heroes"] if h["id"] == "m")
+        self.assertGreater(me["recastR"], 0.0)
+        cd, mana = m["cdR"], m["mana"]
+        self._cast(eng, m, "R", dist=400.0)
+        self.assertEqual(m["maZoneUntil"], 0.0)
+        self.assertAlmostEqual(m["cdR"], cd, delta=0.05)  # không hoàn và không tính lại hồi chiêu
+        self.assertGreaterEqual(m["mana"], mana)
+        hp, x0 = a["hp"], m["x"]
+        self._run(eng, 1.0, {"m": {"right": True}})
+        self.assertEqual(a["hp"], hp)  # hết sát thương
+        self.assertGreater(m["x"], x0 + 5)  # đi được ngay
+        self.assertFalse(any(fx["type"] == "ma_zone" for fx in eng.effects))
+
 
 if __name__ == "__main__":
     unittest.main()

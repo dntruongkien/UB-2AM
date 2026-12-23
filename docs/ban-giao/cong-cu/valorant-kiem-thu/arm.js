@@ -1,0 +1,26 @@
+const {go,ok,st,tp,phase,match,buy}=require('./vlib.js');
+const W=(p,ms)=>p.waitForTimeout(ms);
+const aim=(p,x,y,z)=>p.evaluate(([x,y,z])=>{const f=__fps,e=f._eye(); f.p.yaw=Math.atan2(-(x-e.x),-(z-e.z)); f.p.pitch=Math.atan2(y-e.y,Math.hypot(x-e.x,z-e.z));},[x,y,z]);
+const shoot=async(p)=>{await p.evaluate(()=>{const f=__fps; f.p.vel.set(0,0,0); f.equipEnd=0; f.nextFire=0; f.spray=0; f.wantShot=true; f.mouseDown=true;}); await W(p,120); await p.evaluate(()=>{__fps.mouseDown=false;}); await W(p,350);};
+const hud=(p)=>p.evaluate(()=>[document.querySelector('.fps-armor').classList.contains('hidden')?null:document.querySelector('.fps-armor-num').textContent,document.querySelector('.fps-hp-num').textContent]);
+const click=(p,id)=>p.evaluate(id=>document.querySelector(`[data-buy="${id}"]`).click(),id);
+const shot=async(p,f)=>{await p.evaluate(()=>{const f=__fps; f.renderer.render=f._rr;}); await W(p,900); await p.screenshot({path:f}); await p.evaluate(()=>{const f=__fps; f.renderer.render=(s,c)=>{s.updateMatrixWorld();c.updateMatrixWorld();};});};
+go(+process.argv[2],['Kien','Dat'],async(A,B)=>{
+  await match(A,B); await phase(A,'buy');
+  const c0=(await st(A)).me.credits; await A.evaluate(()=>__fps._openBuy());
+  await click(A,'light'); await W(A,250); let m=(await st(A)).me; ok('Mua giáp nhẹ',m.armor===25&&c0-m.credits===400,JSON.stringify([m.armor,c0-m.credits]));
+  await click(A,'heavy'); await W(A,250); m=(await st(A)).me; ok('Nâng lên giáp nặng',m.armor===50&&c0-m.credits===1400,JSON.stringify([m.armor,c0-m.credits]));
+  await click(A,'heavy'); await click(A,'light'); await W(A,250); m=(await st(A)).me; ok('Mua lặp không mất tiền',m.armor===50&&c0-m.credits===1400);
+  ok('Thẻ giáp nặng đánh dấu đang mặc',await A.evaluate(()=>document.querySelector('[data-buy="heavy"]').classList.contains('owned')&&!document.querySelector('[data-buy="light"]').classList.contains('owned')),await A.evaluate(()=>document.querySelector('[data-buy="heavy"]').innerText.replace(/\n/g,' | ')));
+  await shot(A,'/tmp/pw/arm_buy.png'); await A.evaluate(()=>__fps._closeBuy());
+  await buy(B,'thunder','heavy'); await phase(A,'live',30000);
+  ok('HUD hiện giáp',JSON.stringify(await hud(A))==='["50","100"]',JSON.stringify(await hud(A)));
+  const Pq=await A.evaluate(()=>{const f=__fps,V=f.p.pos.constructor; const free=(x,z)=>!f.campus.colliders.some(c=>x>c.minX-.6&&x<c.maxX+.6&&z>c.minZ-.6&&z<c.maxZ+.6&&c.minY<1.7&&c.maxY>0.05)&&!f.campus.ramps.some(c=>x>c.minX-1&&x<c.maxX+1&&z>c.minZ-1&&z<c.maxZ+1); for(let x=-40;x<50;x+=3) for(let z=-14;z<20;z+=2){ let ok=1; for(let k=0;k<=11;k++) if(!free(x,z+k)) ok=0; if(ok&&!f._lineBlockedByWall(new V(x,1.5,z),new V(x,1.5,z+10))) return [x,z];} return null;});
+  const [X,Z]=Pq; await tp(A,X,0,Z); await tp(B,X,0,Z+9); await W(A,400); await B.evaluate(()=>__fps._equip('primary',true)); 
+  await aim(B,X,1.15,Z); await shoot(B);
+  const e=await A.evaluate(()=>__fps._ev.filter(e=>e.type==='hit').pop()); m=(await st(A)).me; const so=e?Math.round(e.dmg*.66):0;
+  ok('Trúng đạn: giáp chịu 66%',e&&m.armor===50-so&&m.hp===100-(e.dmg-so),JSON.stringify([e,m.hp,m.armor])); ok('HUD khớp server',JSON.stringify(await hud(A))===JSON.stringify([String(m.armor),String(m.hp)]),JSON.stringify(await hud(A)));
+  await shot(A,'/tmp/pw/arm_hud.png');
+  for(let i=0;i<10&&(await st(A)).me.alive;i++){await aim(B,X,1.15,Z); await shoot(B);} m=(await st(A)).me; ok('Chết thì mất giáp',!m.alive&&m.armor===0,JSON.stringify([m.alive,m.armor,await hud(A)]));
+  await phase(A,'buy'); await W(A,200); const a=(await st(A)).me,b=(await st(B)).me; ok('Hiệp sau: người sống giữ giáp, người chết hết giáp',a.armor===0&&b.armor===50,JSON.stringify([a.armor,b.armor]));
+});

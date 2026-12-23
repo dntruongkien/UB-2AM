@@ -1,0 +1,50 @@
+# ARAM: tướng, cân bằng, animation, map
+
+## Tướng
+| id | Vai trò | Q / E / R |
+|---|---|---|
+| `kien` | Đấu Sĩ | Thuấn Di Thuật / Chidori / Susanoo |
+| `bach` | Xạ thủ | Mắt Hư Không / Gió Lướt / Bão Kunai |
+| `the_anh` | Đỡ Đòn | Đẩy Ngực Tăng Cơ / SH 2022 125i / Ôm Ném |
+| `dung` | Đấu Sĩ | Gậy Công An / Xích Khống Chế / Nhà Tù Không Gian |
+| `minh` | Hỗ trợ | Kim Tiêm Cứu Trợ / Bước Nhảy Cấp Cứu / Khu Vực Cấp Cứu |
+| `minh_anh` | Hỗ trợ | Dung Dịch Trắng / Vợt Khổng Lồ / Mưa Cúp Vàng |
+| `dat_trinh` | Đấu Sĩ | Gậy Xoay Hất Tung / Bi Số 8 / Tam Thức Cơ Thủ |
+| `dang` | Đấu Sĩ | Lên Sàn! / Cú Đấm Dằn Mặt / Không Phục! (nội tại Máu Nóng) |
+| `vanh` | Đấu Sĩ | chưa có |
+| `kai` | Xạ thủ | chưa có |
+
+Số liệu nằm trong `shared/game_config.json`. Hệ số từng chiêu (`damagePerLevel`, `healPerLevel`, `shieldPerLevel`, `stun`, `pulseDamagePerLevel`...) cũng đọc từ đó, không viết cứng trong engine.
+
+## Quyết định đã chốt
+- Cân bằng theo **vai trò**, không theo 1v1 đều nhau. Đấu sĩ/sát thủ áp sát được xạ thủ thì phải thắng; không tướng nào quá mạnh tổng thể.
+- Khi thêm chiêu cho Vanh và Kai phải hạ chỉ số gốc về mức vai trò (cũ: Vanh 680 máu, +84/cấp, 62 sát thương; Kai +68 máu/cấp, +9 sát thương/cấp).
+- Thế Anh miễn mọi khống chế trong 1 giây tụ lực R, vẫn nhận sát thương. Nhà tù của Dũng vẫn bắt được (lựa chọn của Claude).
+- Hồi chiêu vẫn giảm khi đang chết. Chiêu nhiều nhịp bắt đầu hồi từ lúc chết.
+- Minh Anh: bấm R lần nữa để hủy, sau 0,4 giây đầu; không hoàn hồi chiêu (0,4 giây và việc không hoàn là Claude chọn). Khi dùng R thì cưỡi dê và đứng im.
+- Đạt Trịnh: chờ 0,5 giây giữa các thức R.
+- Dũng: vào tù hồi 40% máu tối đa, thêm 15% sát thương trong tù (hai số này là Claude chọn).
+- Đăng: địch bị khiêu khích phải đánh thường Đăng, không dùng được chiêu hay Tốc Biến. Chỉ tướng địch làm tăng Nộ.
+- Kunai R của Bách: đổi `width` trong config là cả vùng trúng lẫn hình cùng đổi.
+
+## Bẫy trong engine
+- Mọi choáng, trói, chậm, mù, đẩy, hất phải hỏi `self._cc_immune(target)`. `tests/test_the_anh.py` cho mọi chiêu đánh vào Thế Anh nên bắt được chỗ quên. Khiêu khích dùng `tauntUntil`.
+- `effects` cần `maxTtl` rõ ràng. `bach_kunai_ready` và cột hồi máu vẫn mắc lỗi vẽ chồng này.
+
+## Animation và hiệu ứng
+- `heroAnim.js`: `HEROES` là dáng đứng/chạy/đánh, `CLIPS` là động tác theo khung, `HOLDS` là trạng thái lặp, `detectActions()` đoán động tác từ chênh lệch giữa các snapshot. Chiêu mới = thêm một clip và một luật ở đó.
+- Đòn trong clip phải chạm ở khoảng 0,1 giây, vì server tính trúng ngay lúc bắt đầu đánh. Nhịp gậy Q/R1 và vợt E phải khớp vệt trong `fx.js` (0,36 / 0,3 giây).
+- `animator.js` dựng mô hình; `heroPolish.js` gộp lưới và viền sáng; `fx.js` là hiệu ứng dùng lại đối tượng. Hiệu ứng riêng: `bachAssets.js`, `minhAnhAssets.js` (tiền tố `ma_`), `dangAssets.js` (tiền tố `dang_`).
+- Hiệu ứng quanh đầu dùng `headY`/`headScale` trong `heroPolish.js`.
+- `createHeroMesh`, `updateHeroMesh` còn được VALORANT và ảnh ở menu dùng: giữ nguyên cách gọi.
+
+## Map
+- `aramKit.js` (khối, vật liệu), `aramWorld.js` (địa hình, cây, nước), `aramUnits.js` (công trình, lính). `renderer.js` chỉ gọi chúng.
+- Mặt cầu phẳng ở y=0, nửa bề rộng 360. Vật cao H che khoảng 0,75 H phía sau với **cả hai** góc nhìn, nên cây cao phải đặt xa mép.
+- Hướng, bước chân, đòn đánh của lính do client tự suy ra; server không gửi.
+- Đã đo: 578 xuống 132 lệnh vẽ, 36 nghìn lên 417 nghìn tam giác. Chưa đo FPS trên card thật.
+
+## Đồ họa (dùng chung với VALORANT)
+- `graphics.js`: ba mức và từng mục, áp ngay. Lưu theo máy trong `localStorage` (`ub2am_gfx`).
+- Trình duyệt không GPU tự chọn mức Thấp; muốn chụp ảnh đủ đẹp thì gọi `setGfx(GFX_PRESETS.high)`.
+- Vật trang trí đặt tên `extra` sẽ bị ẩn ở mức Thấp. Không bao giờ ẩn khói, địch, vật cản hay xe.

@@ -30,7 +30,11 @@ function fmtVnd(n) {
   return `${fmtNum(n)} VNĐ`;
 }
 
-function renderDieSvg(val) {
+// Mỗi viên có id màu riêng: trùng id với viên ở màn đang ẩn (sảnh 7xbet) thì trình duyệt tô thành đen
+let dieSeq = 0;
+
+export function renderDieSvg(val) {
+  const gradId = `dieGrad${++dieSeq}`;
   const pips = PIP_LAYOUTS[val] || PIP_LAYOUTS[1];
   const pipColor = val === 1 ? '#fef08a' : '#ffffff';
   const r = val === 1 ? 11.5 : 8.4;
@@ -40,13 +44,13 @@ function renderDieSvg(val) {
   return `
     <svg viewBox="0 0 100 100" class="tx-die-svg" aria-label="Xúc xắc ${val}">
       <defs>
-        <linearGradient id="dieGrad${val}" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id="${gradId}" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stop-color="#f87171"/>
           <stop offset="45%" stop-color="#dc2626"/>
           <stop offset="100%" stop-color="#7f1d1d"/>
         </linearGradient>
       </defs>
-      <rect x="4" y="4" width="92" height="92" rx="18" fill="url(#dieGrad${val})" stroke="#fca5a5" stroke-width="3"/>
+      <rect x="4" y="4" width="92" height="92" rx="18" fill="url(#${gradId})" stroke="#fca5a5" stroke-width="3"/>
       <rect x="10" y="10" width="80" height="34" rx="12" fill="rgba(255,255,255,0.16)"/>
       ${circles}
     </svg>`;

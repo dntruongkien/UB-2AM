@@ -22,7 +22,7 @@ MAPS = {
     # Phải khớp public/js/mapUongBi.js (CAMPUS_BOUNDS, CAMPUS_SPAWNS, Site A trước Tòa 2, Site B cầu Tòa 3-4)
     "campus": {
         "bounds": (-68.0, 74.0, -54.0, 54.0, 30.0),
-        "spawns": {"atk": (65.0, -4.0, math.pi / 2), "def": (-53.0, 5.0, -math.pi / 2)},
+        "spawns": {"atk": (65.0, -4.0, math.pi / 2), "def": (-57.0, -15.0, math.pi)},
         "sites": {"A": (-7.0, -22.2, 5.5), "B": (-6.0, 29.0, 4.8)},
         "server_physics": False,
     },
@@ -37,6 +37,7 @@ GAMEOVER_TIME = 10.0
 PLANT_TIME = 4.0
 DEFUSE_TIME = 7.0
 DEFUSE_RANGE = 1.8
+ACT_GRACE = 0.35  # vừa chạy vừa giữ F: cho trượt thêm chút rồi mới tính là di chuyển
 PICKUP_RANGE = 1.4
 WIN_ROUNDS = 7
 HALF_ROUNDS = 6
@@ -51,6 +52,13 @@ LOSS_MAX = 2900
 KILL_REWARD = 200
 PLANT_REWARD = 300
 DEFAULT_PISTOL = "ranger"
+
+# Giáp: chịu thay ARMOR_ABSORB phần sát thương cho tới khi vỡ. Phải khớp ARMORS trong public/js/tactical.js
+ARMORS = {
+    "light": {"price": 400, "amount": 25},
+    "heavy": {"price": 1000, "amount": 50},
+}
+ARMOR_ABSORB = 0.66
 
 # dmg: [[đến_mét, đầu, thân, chân], ...] — phải khớp với public/js/tactical.js
 WEAPONS = {
@@ -134,11 +142,11 @@ class FpsMatch:
         p = {
             "id": pid, "name": name, "squad": squad, "hero": hero,
             "x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0, "pitch": 0.0, "crouch": 0.0,
-            "hp": 100, "alive": False, "respawnAt": now,
+            "hp": 100, "armor": 0, "armorMax": 0, "alive": False, "respawnAt": now,
             "weapon": DEFAULT_PISTOL, "primary": None, "secondary": DEFAULT_PISTOL,
-            "utils": {"frag": 0, "smoke": 0, "flash": 0},
+            "utils": {"frag": 0, "smoke": 0, "flash": 0}, "bought": [],
             "credits": START_CREDITS, "kills": 0, "deaths": 0,
-            "lastShot": -10.0, "act": None, "actStart": 0.0, "lastMove": 0.0, "spawnSeq": 0,
+            "lastShot": -10.0, "rl": 0, "act": None, "actStart": 0.0, "lastMove": 0.0, "spawnSeq": 0,
         }
         self.players[pid] = p
         if self.phase == "warmup":
@@ -177,7 +185,7 @@ class FpsMatch:
         # Xếp hàng ngang theo hướng vuông góc với hướng nhìn
         p.update({
             "x": sx + math.cos(yaw) * offset, "y": 0.0, "z": sz - math.sin(yaw) * offset, "yaw": yaw, "pitch": 0.0, "crouch": 0.0,
-            "hp": 100, "alive": True, "act": None, "spawnSeq": p["spawnSeq"] + 1,
+            "hp": 100, "alive": True, "act": None, "bought": [], "spawnSeq": p["spawnSeq"] + 1,
         })
         if not p["secondary"]:
             p["secondary"] = DEFAULT_PISTOL
@@ -203,7 +211,7 @@ class FpsMatch:
             self.score = {1: 0, 2: 0}
             self.loss_streak = {1: 0, 2: 0}
             for p in self.players.values():
-                p.update({"credits": START_CREDITS, "kills": 0, "deaths": 0, "primary": None,
+                p.update({"credits": START_CREDITS, "kills": 0, "deaths": 0, "primary": None, "armor": 0, "armorMax": 0,
                           "secondary": DEFAULT_PISTOL, "utils": {"frag": 0, "smoke": 0, "flash": 0}})
             return self._start_round(now)
         return []
@@ -217,7 +225,7 @@ class FpsMatch:
         self.throwables = []
         self.smokes = []
         for p in self.players.values():
-            p["credits"] = START_CREDITS
+            p.update({"credits": START_CREDITS, "armor": 0, "armorMax": 0})
             self._spawn(p, now)
 
     def _start_round(self, now: float):
@@ -264,7 +272,7 @@ class FpsMatch:
             self.swapped = True
             self.loss_streak = {1: 0, 2: 0}
             for p in self.players.values():
-                p.update({"credits": START_CREDITS, "primary": None, "secondary": DEFAULT_PISTOL,
+                p.update({"credits": START_CREDITS, "primary": None, "secondary": DEFAULT_PISTOL, "armor": 0, "armorMax": 0,
                           "utils": {"frag": 0, "smoke": 0, "flash": 0}})
             events.append({"type": "feed", "text": "Hết hiệp 1 — hai đội đổi phe"})
         return events + self._start_round(now)
@@ -283,6 +291,7 @@ class FpsMatch:
         p["yaw"] = yaw if math.isfinite(yaw) else p["yaw"]
         p["pitch"] = max(-1.6, min(1.6, pitch)) if math.isfinite(pitch) else p["pitch"]
         p["crouch"] = max(0.0, min(1.0, crouch)) if math.isfinite(crouch) else 0.0
+        p["rl"] = 1 if d.get("rl") else 0  # đang nạp đạn (chỉ để hiện động tác)
         w = d.get("weapon")
         if w in (p["primary"], p["secondary"], "knife") or w in UTILS:
             p["weapon"] = w
@@ -315,8 +324,7 @@ class FpsMatch:
                 return None
             if not free and p["credits"] < w["price"]:
                 return "Không đủ tiền."
-            if not free:
-                p["credits"] -= w["price"]
+            self._pay(p, item, w["slot"], 0 if free else w["price"], p[w["slot"]])
             p[w["slot"]] = item
             p["weapon"] = item
             return None
@@ -326,11 +334,50 @@ class FpsMatch:
                 return "Đã mang tối đa."
             if not free and p["credits"] < u["price"]:
                 return "Không đủ tiền."
-            if not free:
-                p["credits"] -= u["price"]
+            self._pay(p, item, item, 0 if free else u["price"], None)
             p["utils"][item] += 1
             return None
+        if item in ARMORS:
+            a = ARMORS[item]
+            if p["armor"] >= a["amount"]:
+                return "Bạn đang có giáp này rồi." if p["armorMax"] == a["amount"] else "Giáp đang mặc tốt hơn."
+            if not free and p["credits"] < a["price"]:
+                return "Không đủ tiền."
+            self._pay(p, item, "armor", 0 if free else a["price"], (p["armor"], p["armorMax"]))
+            p["armor"] = p["armorMax"] = a["amount"]
+            return None
         return "Món đồ không hợp lệ."
+
+    @staticmethod
+    def _pay(p, item, slot, paid, prev):
+        """Trừ tiền và ghi lại món vừa mua cùng món nó thay thế, để hoàn lại được."""
+        p["credits"] -= paid
+        p["bought"].append({"item": item, "slot": slot, "paid": paid, "prev": prev})
+
+    def refund(self, pid: str, item: str):
+        """Hoàn đủ tiền một món mua trong hiệp này và trả lại món đã bị nó thay."""
+        p = self.players.get(pid)
+        if not p:
+            return "Bạn chưa vào trận."
+        if self.phase not in ("warmup", "buy"):
+            return "Chỉ được hoàn đồ trong thời gian mua đầu hiệp."
+        i = next((i for i in reversed(range(len(p["bought"]))) if p["bought"][i]["item"] == item), None)
+        if i is None:
+            return "Chỉ hoàn được đồ mua ở hiệp này."
+        b = p["bought"].pop(i)
+        p["credits"] = min(MAX_CREDITS, p["credits"] + b["paid"])
+        if item in UTILS:
+            p["utils"][item] = max(0, p["utils"][item] - 1)
+            return None
+        later = next((x for x in p["bought"][i:] if x["slot"] == b["slot"]), None)
+        if later:
+            later["prev"] = b["prev"]  # đã mua món khác đè lên: chỉ trả tiền, giữ món đang mang
+        elif b["slot"] == "armor":
+            p["armor"], p["armorMax"] = b["prev"]
+        else:
+            p[b["slot"]] = b["prev"]
+            p["weapon"] = p["primary"] or p["secondary"]
+        return None
 
     # ------------------------------------------------------------------ bắn
     def _eye(self, p):
@@ -352,6 +399,7 @@ class FpsMatch:
         if now - p["lastShot"] < min_gap:
             return []
         p["lastShot"] = now
+        p["act"] = None  # bắn thì ngừng đặt / gỡ bom
         events = []
         ends = d.get("ends") if isinstance(d.get("ends"), list) else []
         clean_ends = []
@@ -397,15 +445,21 @@ class FpsMatch:
             events += self._damage(self.players[tid], agg["dmg"], p, wid, agg["head"], now)
         return events
 
+    def _absorb(self, t, amount):
+        """Trừ sát thương vào giáp trước, phần còn lại vào máu."""
+        soaked = min(t["armor"], round(amount * ARMOR_ABSORB))
+        t["armor"] -= soaked
+        t["hp"] -= amount - soaked
+
     def _damage(self, t, amount, attacker, weapon, head, now):
         if not t["alive"]:
             return []
-        t["hp"] -= amount
+        self._absorb(t, amount)
         events = [{"type": "hit", "target": t["id"], "by": attacker["id"] if attacker else None,
-                   "dmg": amount, "head": head, "hp": max(0, t["hp"])}]
+                   "dmg": amount, "head": head, "hp": max(0, t["hp"]), "armor": t["armor"]}]
         if t["hp"] > 0:
             return events
-        t["hp"] = 0
+        t["hp"] = t["armor"] = t["armorMax"] = 0
         t["alive"] = False
         t["act"] = None
         t["deaths"] += 1
@@ -472,7 +526,7 @@ class FpsMatch:
             act = p["act"]
             if not act:
                 continue
-            if not p["alive"] or p["lastMove"] > p["actStart"] + 0.05:
+            if not p["alive"] or p["lastMove"] > p["actStart"] + ACT_GRACE:
                 p["act"] = None
                 continue
             if act == "plant":
@@ -549,7 +603,9 @@ class FpsMatch:
         t = next((x for x in self.throwables if x["id"] == d.get("id") and x["owner"] == pid), None)
         if not t:
             return []
-        if now - t["born"] < UTILS[t["kind"]]["fuse"] - 0.35:
+        # Khói được bung sớm ngay khi đã nằm yên trên sàn; lựu đạn và chớp phải chờ đủ giờ
+        earliest = 0.25 if t["kind"] == "smoke" else UTILS[t["kind"]]["fuse"] - 0.35
+        if now - t["born"] < earliest:
             return []
         try:
             pos = [float(v) for v in d["pos"]][:3]
@@ -574,13 +630,21 @@ class FpsMatch:
             events += self._explode(pos, self.players.get(t["owner"]), now, visible)
         return events
 
+    def _landing(self, t):
+        """Chỗ rơi ước tính theo hướng ném (không xét nhà cửa), dùng khi máy người ném không báo về."""
+        (x, y, z), (vx, vy, vz) = t["start"], t["vel"]
+        fall = (vy + math.sqrt(vy * vy + 2 * 14 * max(0.0, y))) / 14
+        fly = min(fall, UTILS[t["kind"]]["fuse"])
+        minx, maxx, minz, maxz, _ = self.bounds
+        return [max(minx, min(maxx, x + vx * fly)), max(0.07, y + vy * fly - 7 * fly * fly), max(minz, min(maxz, z + vz * fly))]
+
     def _update_throwables(self, dt: float, now: float):
         events = []
         if not self.server_physics:
             for t in list(self.throwables):
                 if now - t["born"] > UTILS[t["kind"]]["fuse"] + 2.0:
-                    # Người ném mất kết nối: nổ tại chỗ ném, lựu đạn không gây sát thương
-                    events += self._detonate(t, t["start"], now, visible=set())
+                    # Người ném mất kết nối: nổ ở chỗ rơi ước tính, lựu đạn không gây sát thương
+                    events += self._detonate(t, self._landing(t), now, visible=set())
             self.smokes = [s for s in self.smokes if s["until"] > now]
             return events
         R = 0.07
@@ -620,7 +684,7 @@ class FpsMatch:
         for p in list(self.players.values()):
             if not p["alive"]:
                 continue
-            if visible is not None and p is not owner and p["id"] not in visible:
+            if visible is not None and p["id"] not in visible:
                 continue  # bị tường che (theo máy người ném)
             if owner and p is not owner and p["squad"] == owner["squad"]:
                 continue
@@ -663,12 +727,13 @@ class FpsMatch:
             for p in list(self.players.values()):
                 if p["alive"] and _dist2d(p["x"], p["z"], bx, bz) < 14:
                     dmg = round(500 * (1 - _dist2d(p["x"], p["z"], bx, bz) / 14))
-                    p["hp"] -= dmg
+                    self._absorb(p, dmg)
                     if p["hp"] <= 0:
-                        p["hp"] = 0
-                        p["alive"] = False
+                        p.update({"hp": 0, "armor": 0, "armorMax": 0, "alive": False, "act": None, "primary": None, "secondary": DEFAULT_PISTOL,
+                                  "utils": {"frag": 0, "smoke": 0, "flash": 0}})
                         p["deaths"] += 1
-            events.append({"type": "exploded", "pos": [bx, 0.2, bz]})
+                        events.append({"type": "feed", "text": f"{p['name']} chết vì bom nổ"})
+            events.append({"type": "exploded", "pos": [bx, self.bomb.get("y", 0) + 0.2, bz]})
             events += self._end_round("atk", "bomb", now)
         elif self.phase == "end" and now >= self.phase_end:
             events += self._after_end(now)
@@ -688,7 +753,7 @@ class FpsMatch:
                 "id": p["id"], "name": p["name"], "squad": p["squad"], "side": self.side_of(p["squad"]),
                 "x": round(p["x"], 3), "y": round(p["y"], 3), "z": round(p["z"], 3),
                 "yaw": round(p["yaw"], 4), "pitch": round(p["pitch"], 4), "crouch": round(p["crouch"], 2),
-                "hp": p["hp"], "alive": p["alive"], "weapon": p["weapon"], "hero": p.get("hero"),
+                "hp": p["hp"], "alive": p["alive"], "weapon": p["weapon"], "rl": p["rl"], "hero": p.get("hero"),
                 "kills": p["kills"], "deaths": p["deaths"],
                 "bomb": bool(self.bomb and self.bomb.get("carrier") == p["id"]),
                 "act": p["act"], "actT": round(now - p["actStart"], 2) if p["act"] else 0,
@@ -716,6 +781,7 @@ class FpsMatch:
             return None
         return {"id": pid, "squad": p["squad"], "side": self.side_of(p["squad"]), "credits": p["credits"],
                 "primary": p["primary"], "secondary": p["secondary"], "utils": dict(p["utils"]),
-                "spawnSeq": p["spawnSeq"], "alive": p["alive"], "hp": p["hp"],
+                "refund": {b["item"]: b["paid"] for b in p["bought"]} if self.phase in ("warmup", "buy") else {},
+                "spawnSeq": p["spawnSeq"], "alive": p["alive"], "hp": p["hp"], "armor": p["armor"], "armorMax": p["armorMax"],
                 "x": p["x"], "z": p["z"], "yaw": p["yaw"],
                 "respawnIn": round(max(0.0, p["respawnAt"] - self.now), 1) if not p["alive"] else 0}

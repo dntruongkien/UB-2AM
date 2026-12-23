@@ -729,8 +729,8 @@ export class HeroFX {
             this.lastAttack.set(h.id, this.now);
             this._attackFx(h, heroCol);
           }
-          // Đạt Trịnh, Minh Anh có hiệu ứng riêng cho từng chiêu -> bỏ vầng sáng chung khi tung chiêu
-          if (h.anim === 'skill' && p.anim !== 'skill' && h.heroId !== 'dat_trinh' && h.heroId !== 'minh_anh') {
+          // Đạt Trịnh, Minh Anh, Đăng có hiệu ứng riêng cho từng chiêu -> bỏ vầng sáng chung khi tung chiêu
+          if (h.anim === 'skill' && p.anim !== 'skill' && h.heroId !== 'dat_trinh' && h.heroId !== 'minh_anh' && h.heroId !== 'dang') {
             this.ring(h.x, h.y, heroCol, 12, 75, 0.45);
             this.rise(h.x, h.y, 26, heroCol, 16, 170, 6, 0.6);
             this.beam(h.x, h.y, heroCol, 24, 110, 0.35);
@@ -898,7 +898,7 @@ export class HeroFX {
   }
 
   _spawnServerEffect(e) {
-    if (e.type && e.type.startsWith('ma_')) return; // chiêu Minh Anh do minhAnhAssets.js vẽ
+    if (e.type && (e.type.startsWith('ma_') || e.type.startsWith('dang_'))) return; // chiêu Minh Anh, Đăng do minhAnhAssets.js, dangAssets.js vẽ
     let col = 0xffffff;
     if (e.color && e.color[0] === '#') col = parseInt(e.color.slice(1, 7), 16);
     _c2.setHex(col);

@@ -9,6 +9,7 @@ bản băm SHA-256 của token).
 import hashlib
 import hmac
 import json
+import random
 import re
 import secrets
 import sqlite3
@@ -22,7 +23,7 @@ PASSWORD_MIN = 6
 PASSWORD_MAX = 128
 DISPLAY_MAX = 16
 SESSION_DAYS = 30
-INITIAL_WALLET_BALANCE = 200_000
+INITIAL_WALLET_BALANCE = 50_000_000
 MAX_WALLET_BALANCE = 9_000_000_000_000_000
 
 # scrypt: n=2^14, r=8, p=1 (~16MB RAM, ~50ms) - đủ chậm để chống dò mật khẩu
@@ -310,6 +311,8 @@ class AccountStore:
         item = catalog.get(item_id)
         if not item:
             raise AccountError("Vật phẩm không tồn tại trong cửa hàng.")
+        if item.get("caseOnly"):
+            raise AccountError("Skin này chỉ nhận được khi mở hòm súng.")
         price = int(item["price"])
         with self._lock, self._db:
             row = self._user_row(user_id)
@@ -346,6 +349,67 @@ class AccountStore:
                 ),
             )
             return self._profile(self._user_row(user_id))
+
+    def open_shop_case(self, user_id: int, case_id: str, cases: dict, catalog: dict) -> dict:
+        """Mở hòm súng kiểu CS:GO: trừ tiền, quay ngẫu nhiên theo trọng số, hoàn 50% nếu trùng."""
+        case = cases.get(case_id)
+        if not case:
+            raise AccountError("Hòm súng không tồn tại.")
+        drops = case.get("drops") or []
+        if not drops:
+            raise AccountError("Hòm súng hiện chưa có vật phẩm.")
+        price = int(case["price"])
+        weights = [max(1, int(d.get("weight", 1))) for d in drops]
+        picked = random.choices(drops, weights=weights, k=1)[0]
+        won_id = str(picked["itemId"])
+        won_item = catalog.get(won_id)
+        if not won_item:
+            raise AccountError("Vật phẩm trong hòm không hợp lệ.")
+
+        with self._lock, self._db:
+            row = self._user_row(user_id)
+            if row is None:
+                raise AccountError("Tài khoản không tồn tại.")
+            if row["wallet_balance"] < price:
+                raise AccountError("Số dư VNĐ không đủ để mở hòm này.")
+            try:
+                inventory = json.loads(row["inventory"] or "[]")
+                if not isinstance(inventory, list):
+                    inventory = []
+            except ValueError:
+                inventory = []
+            try:
+                equipped = json.loads(row["equipped"] or "{}")
+                if not isinstance(equipped, dict):
+                    equipped = {}
+            except ValueError:
+                equipped = {}
+
+            duplicate = won_id in inventory
+            refund = int(price * float(case.get("duplicateRefundRate", 0.5))) if duplicate else 0
+            new_balance = row["wallet_balance"] - price + refund
+            if not duplicate:
+                inventory.append(won_id)
+                slot = won_item.get("slot")
+                if slot and slot not in equipped:
+                    equipped[slot] = won_id
+
+            self._db.execute(
+                "UPDATE users SET wallet_balance = ?, inventory = ?, equipped = ? WHERE id = ?",
+                (
+                    new_balance,
+                    json.dumps(inventory, ensure_ascii=False, separators=(",", ":")),
+                    json.dumps(equipped, ensure_ascii=False, separators=(",", ":")),
+                    user_id,
+                ),
+            )
+            return {
+                "profile": self._profile(self._user_row(user_id)),
+                "wonItem": won_item,
+                "duplicate": duplicate,
+                "refund": refund,
+                "case": case,
+            }
 
     def equip_shop_item(self, user_id: int, slot: str, item_id: Optional[str], catalog: dict, valid_slots: tuple) -> dict:
         """Trang bị hoặc gỡ vật phẩm đã sở hữu theo từng vị trí (slot)."""

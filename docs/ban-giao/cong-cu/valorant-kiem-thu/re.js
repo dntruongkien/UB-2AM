@@ -1,0 +1,9 @@
+const {go,ok,st,tp,phase,match}=require('./vlib.js'); const W=(p,m)=>p.waitForTimeout(m);
+go(8799,['Kien','Dat'],async(A,B)=>{ await match(A,B); await phase(A,'live');
+ await A.evaluate(()=>__fps.close()); await B.waitForFunction(()=>__fps.mode==='rooms'||__fps.net?.state?.phase==='gameover',null,{timeout:15000}).catch(()=>{}); ok('Đối thủ thoát thì thắng luôn',await B.evaluate(()=>JSON.stringify([__fps.mode,__fps.net?.state?.phase,__fps.net?.state?.score])),'');
+ await B.waitForFunction(()=>__fps.mode==='rooms',null,{timeout:20000}); await B.click('[data-r="leave"]').catch(()=>{}); await B.evaluate(()=>__fps.close()); await W(B,500);
+ for(const p of [A,B]){ await p.evaluate(()=>document.querySelector('.mode-card[data-mode=tactical]').click()); await W(p,600); await p.evaluate(()=>{const f=__fps; f.renderer.render=(s,c)=>{s.updateMatrixWorld();c.updateMatrixWorld();};}); }
+for(const p of [A,B]) console.log(p.n,JSON.stringify(await p.evaluate(()=>[__fps.mode,__fps.myId,__fps.room,__fps.roomsOpen,__fps.root.querySelector('.fps-overlay')?.className,document.querySelector('.fps-rooms')?.className]))); await A.screenshot({path:'re.png'});
+ await match(A,B).catch(async e=>{console.log(e.message); console.log(JSON.stringify(await A.evaluate(()=>[__fps.room,document.querySelector('.fps-rooms-msg')?.textContent])));throw e}); let s=await phase(A,'live'); const atk=s.me.side==='atk'?A:B; const [X,Z]=s0=(await A.evaluate(()=>__fps.net.state.sites.A)); await tp(atk,X,0,Z); await W(A,400); await atk.evaluate(()=>__fps._actionKey(true)); await W(A,4500);
+ ok('Thoát ra vào lại: đặt được bom và thấy bom',(await st(A)).phase==='planted'&&await A.evaluate(()=>__fps.bombMesh.visible&&!!__fps.bombMesh.parent&&(()=>{let o=__fps.bombMesh;while(o.parent)o=o.parent;return o===__fps.scene;})()));
+});

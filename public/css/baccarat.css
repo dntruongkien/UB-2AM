@@ -1,0 +1,167 @@
+/* ===== 7xbet: sảnh chọn trò và bàn Baccarat ===== */
+.xb-top-actions { gap: 8px; }
+.xb-text-btn {
+  padding: 8px 12px; border-radius: 8px; cursor: pointer; font: 700 13px/1 inherit; font-family: inherit;
+  color: #fde68a; background: rgba(12, 7, 4, .75); border: 1px solid rgba(217, 160, 74, .4); white-space: nowrap;
+}
+.xb-text-btn:hover { border-color: #fde68a; }
+
+/* ---------- sảnh ---------- */
+.xb-main { position: relative; z-index: 2; flex: 1; width: min(1120px, 94vw); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; padding: 24px 0 40px; }
+.xb-title { margin: 0; font: 900 52px/1 Georgia, serif; color: #f3cf85; text-shadow: 0 4px 14px rgba(0, 0, 0, .7); }
+.xb-sub { margin: 12px 0 28px; color: #d6c3a0; font-size: 15px; text-align: center; }
+.xb-games { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; }
+.xb-card {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 0 22px; overflow: hidden; cursor: pointer;
+  font-family: inherit; color: #d6c3a0; font-size: 14px; border-radius: 18px;
+  background: linear-gradient(180deg, #24150c, #140b06); border: 1.5px solid rgba(217, 160, 74, .42);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, .5); transition: transform .16s ease, border-color .16s ease;
+}
+.xb-card:hover, .xb-card:focus-visible { transform: translateY(-4px); border-color: #f3cf85; outline: none; }
+.xb-card strong { margin-top: 12px; font-size: 26px; color: #fef3c7; }
+.xb-card em { margin-top: 12px; padding: 9px 26px; border-radius: 999px; font-style: normal; font-weight: 800; color: #1c1006; background: #dfa94f; }
+.xb-art { position: relative; width: 100%; height: 190px; display: flex; align-items: center; justify-content: center; }
+.xb-art-dice { background: radial-gradient(circle at 50% 60%, #5a1a12, #1d0a06 72%); }
+.xb-art-dice i { width: 78px; height: 78px; margin: 0 -2px; filter: drop-shadow(0 10px 12px rgba(0, 0, 0, .55)); }
+.xb-art-dice i:nth-child(1) { transform: rotate(-14deg) translateY(12px); }
+.xb-art-dice i:nth-child(2) { transform: translateY(-18px) rotate(8deg); }
+.xb-art-dice i:nth-child(3) { transform: rotate(16deg) translateY(14px); }
+.xb-art-bac { background: radial-gradient(circle at 50% 60%, #14533f, #071d16 72%); }
+.xb-art-bac img { height: 184px; margin: 0 -26px; align-self: flex-end; z-index: 1; }
+.xb-mini-card { width: 66px; height: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  border-radius: 8px; background: #f7f2e6; color: #15171c; font: 900 34px/1 Georgia, serif; box-shadow: 0 10px 18px rgba(0, 0, 0, .5); }
+.xb-mini-card small { font-size: 28px; }
+.xb-mini-card.red { color: #b3121d; }
+.xb-mini-card:first-child { transform: rotate(-12deg) translate(14px, 14px); }
+.xb-mini-card:last-child { transform: rotate(12deg) translate(-14px, 14px); }
+
+/* ---------- bàn Baccarat ---------- */
+.bac-screen { background: #0e0808; color: #fef3c7; user-select: none; }
+.bac-screen.active { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; }
+.bac-screen .tx-topbar { max-width: none; flex: none; padding: 8px 20px; }
+.bac-stage { position: relative; flex: 1 1 0; min-height: 330px; overflow: hidden; }
+.bac-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+.bac-clock { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+  padding: 6px 16px; border-radius: 999px; background: rgba(10, 6, 5, .8); border: 1px solid rgba(217, 160, 74, .5); font-size: 14px; }
+.bac-clock b { min-width: 26px; text-align: center; font-size: 22px; line-height: 1; color: #fde68a; font-variant-numeric: tabular-nums; }
+.bac-clock b:empty { display: none; }
+.bac-clock.urgent { border-color: #ef4444; }
+.bac-clock.urgent b { color: #f87171; }
+
+.bac-score { position: absolute; bottom: 14px; display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 12px;
+  background: rgba(10, 6, 5, .82); border: 1.5px solid; opacity: 0; transition: opacity .2s ease; }
+.bac-score.on { opacity: 1; }
+.bac-score.player { right: calc(50% + 14px); border-color: #4f7fc0; }
+.bac-score.banker { left: calc(50% + 14px); flex-direction: row-reverse; border-color: #c0524c; }
+.bac-score span { font-weight: 800; font-size: 14px; }
+.bac-score b { font: 900 30px/1 Georgia, serif; min-width: 20px; text-align: center; }
+.bac-score small { display: flex; gap: 4px; }
+.bac-score small i { padding: 3px 5px; border-radius: 4px; background: #f7f2e6; color: #15171c; font: 800 15px/1 Georgia, "Segoe UI Symbol", serif; }
+.bac-score small i.red { color: #b3121d; }
+.bac-score.winner { background: #3b2608; border-color: #f3cf85; }
+
+.bac-bubble { position: absolute; left: 0; top: 0; max-width: 250px; padding: 9px 14px; border-radius: 14px 14px 14px 3px; pointer-events: none;
+  background: #f7f2e6; color: #23140a; font-weight: 700; font-size: 15px; line-height: 1.35; box-shadow: 0 8px 20px rgba(0, 0, 0, .45); }
+
+.bac-result { position: absolute; right: calc(50% + 110px); top: 96px; padding: 10px 22px; border-radius: 14px; text-align: center;
+  white-space: nowrap; font-weight: 800; font-size: 16px; background: rgba(10, 6, 5, .9); border: 1.5px solid #dfa94f; }
+.bac-result b { display: block; margin-top: 2px; font-size: 26px; font-variant-numeric: tabular-nums; }
+.bac-result.win b { color: #86efac; }
+.bac-result.lose b { color: #fca5a5; }
+
+.bac-side { position: absolute; top: 12px; width: 262px; padding: 10px 12px; border-radius: 12px; font-size: 13px;
+  background: rgba(10, 6, 5, .76); border: 1px solid rgba(217, 160, 74, .32); }
+.bac-side.left { left: 14px; }
+.bac-side.right { right: 14px; width: 220px; }
+.bac-side-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; font-weight: 800; }
+.bac-side-head small { color: #cbb68f; font-weight: 600; font-size: 12px; }
+.bac-road { padding: 2px; border-radius: 6px; background: #f1e9d6; }
+.bac-road svg { display: block; width: 100%; }
+.bac-road .grid { stroke: #d9cdb2; stroke-width: .7; }
+.bac-road circle { fill: none; stroke-width: 2.2; }
+.bac-road .player { stroke: #1f5fb0; }
+.bac-road .banker { stroke: #b3202a; }
+.bac-road .tie { stroke: #15803d; stroke-width: 1.8; }
+.bac-road .dot { stroke: none; }
+.bac-road .dot.player { fill: #1f5fb0; }
+.bac-road .dot.banker { fill: #b3202a; }
+.bac-tally { display: flex; justify-content: space-between; margin-top: 8px; font-weight: 700; }
+.bac-tally .player, .bac-bettors .player, .bac-bettors .ppair { color: #93bdf3; }
+.bac-tally .banker, .bac-bettors .banker, .bac-bettors .bpair { color: #f2a09a; }
+.bac-tally .tie, .bac-bettors .tie { color: #8edcaa; }
+.bac-bettors { list-style: none; margin: 0; padding: 0; max-height: 170px; overflow: hidden; }
+.bac-bettors li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid rgba(217, 160, 74, .16); }
+.bac-bettors li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.bac-bettors em { display: flex; flex-direction: column; align-items: flex-end; font-style: normal; font-size: 12px; white-space: nowrap; }
+.bac-bettors i { font-style: normal; }
+.bac-bettors .empty { color: #cbb68f; }
+
+.bac-toast { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); padding: 9px 18px; border-radius: 999px; pointer-events: none;
+  background: #150d08; border: 1px solid #dfa94f; font-weight: 700; font-size: 14px; opacity: 0; transition: opacity .18s ease; }
+.bac-toast.show { opacity: 1; }
+.bac-toast.warn { border-color: #f87171; }
+.bac-toast.win { border-color: #4ade80; }
+
+/* ---------- khu đặt cược ---------- */
+.bac-panel { flex: none; padding: 12px 20px 14px; background: linear-gradient(180deg, #1d110a, #0f0805); border-top: 1.5px solid rgba(217, 160, 74, .45); }
+.bac-zones { display: grid; grid-template-columns: 1fr 1.7fr 1.25fr 1.7fr 1fr; gap: 10px; width: min(1080px, 100%); margin: 0 auto; }
+.bac-zone { position: relative; height: 88px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer;
+  font-family: inherit; color: #fff; border-radius: 12px; border: 1.5px solid var(--edge); background: var(--fill); transition: filter .14s ease; }
+.bac-zone.player { --fill: #173864; --edge: #4f7fc0; }
+.bac-zone.banker { --fill: #64191a; --edge: #c0524c; }
+.bac-zone.tie { --fill: #17462c; --edge: #4c9a6b; }
+.bac-zone.ppair { --fill: #14263f; --edge: #3f628f; }
+.bac-zone.bpair { --fill: #431517; --edge: #8c403c; }
+.bac-zone:hover { filter: brightness(1.18); }
+.bac-zone:focus-visible, .bac-chip:focus-visible, .xb-text-btn:focus-visible { outline: 2px solid #fde68a; outline-offset: 2px; }
+.bac-zone.closed { cursor: default; filter: saturate(.7) brightness(.8); }
+.bac-zone.winner { filter: none; border-color: #fde68a; box-shadow: 0 0 0 2px #fde68a; }
+.bac-zone-name { font-weight: 900; font-size: 21px; line-height: 1.1; }
+.ppair .bac-zone-name, .bpair .bac-zone-name { font-size: 16px; }
+.bac-zone-odds { font-size: 13px; color: rgba(255, 255, 255, .78); }
+.bac-zone-pot { min-height: 15px; font-size: 12px; color: rgba(255, 255, 255, .78); }
+.bac-zone-my { position: absolute; top: -9px; right: 8px; padding: 3px 9px; border-radius: 999px; font-weight: 800; font-size: 13px;
+  color: #1c1006; background: #f3cf85; font-variant-numeric: tabular-nums; }
+.bac-zone-my:empty { display: none; }
+.bac-zone-my.pending { color: #fef3c7; background: #23140a; box-shadow: inset 0 0 0 1.5px #f3cf85; }
+
+.bac-controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px 26px; margin-top: 12px; }
+.bac-chips { display: flex; gap: 7px; }
+.bac-chip { width: 50px; height: 50px; border-radius: 50%; cursor: pointer; font: 900 13px/1 inherit; font-family: inherit; color: #fef3c7;
+  background: #3a2413; border: 4px dashed #c6923c; transition: transform .12s ease; }
+.bac-chip:hover { transform: translateY(-2px); }
+.bac-chip.active { color: #1c1006; background: #f3cf85; border-color: #8a5a1c; transform: translateY(-4px); }
+.bac-chip.all { width: auto; padding: 0 14px; border-radius: 25px; }
+.bac-actions { display: flex; gap: 10px; }
+.bac-actions .tx-action-pill { min-width: 112px; padding: 11px 18px; }
+.bac-actions .tx-action-pill.confirm { min-width: 150px; }
+.bac-actions .tx-action-pill.cancel { background: #3a2413; border-color: #a77a35; box-shadow: none; }
+.bac-actions .tx-action-pill:disabled { opacity: .42; cursor: default; transform: none; filter: none; }
+
+.bac-log { width: 100%; border-collapse: collapse; font-size: 14px; }
+.bac-log th, .bac-log td { padding: 7px 8px; text-align: left; border-bottom: 1px solid rgba(217, 160, 74, .2); }
+.bac-log .win { color: #86efac; }
+.bac-log .lose { color: #fca5a5; }
+
+@media (max-width: 1240px) {
+  .bac-side.left { width: 200px; }
+  .bac-side.right { width: 190px; }
+  .bac-result { right: calc(50% + 84px); padding: 8px 14px; }
+  .bac-result b { font-size: 22px; }
+}
+@media (max-width: 900px) {
+  .bac-side.right { display: none; }
+  .bac-chips { flex-wrap: wrap; justify-content: center; }
+  .bac-zone-name { font-size: 17px; }
+  .ppair .bac-zone-name, .bpair .bac-zone-name { font-size: 13px; }
+}
+@media (max-width: 620px) {
+  .bac-result { right: auto; left: 12px; top: 56px; }
+  .bac-side.left { display: none; }
+  .bac-zones { gap: 6px; }
+  #bac-player-name, #xb-player-name { display: none; }
+  .bac-screen .tx-topbar { padding: 8px 10px; }
+  .bac-zone-pot { display: none; }
+}

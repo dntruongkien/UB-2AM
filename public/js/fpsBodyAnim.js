@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeColored, nadeGeometry } from './viewAnim.js';
+import { ANKLE, CROUCH_DROP, HEAD_Y, U } from './fpsHero.js';
 
 // Hoạt ảnh góc nhìn thứ ba của chế độ VALORANT: người chơi khác (mô hình tướng cầm súng) và hình nộm bãi tập.
 // Nhịp chân, nghiêng người do heroAnim.js lo từ vận tốc thật; file này thêm tay cầm súng, ngồi, nhảy, giật, nạp đạn, đặt bom, gục.
@@ -44,8 +45,10 @@ export class BodyAnimator {
   // model: khung của buildHeroAvatar; build: buildViewModel
   constructor(model, build, flashTex) {
     this.model = model; this.mesh = model.userData.mesh; this.fake = model.userData.fake; this.build = build; this.unit = model.scale.x; this.baseY = model.scale.y;
-    this.gun = new THREE.Mesh(new THREE.BufferGeometry(), gunMat()); this.mesh.userData.bodyGroup.add(this.gun);
+    this.gun = new THREE.Mesh(new THREE.BufferGeometry(), gunMat().clone()); // vật liệu riêng: viền đối thủ đánh dấu stencil theo từng người
+     this.mesh.userData.bodyGroup.add(this.gun);
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex || null, color: 0xffd27a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); this.flash.visible = false; this.gun.add(this.flash);
+    this.slim = model.userData.mesh.userData.slim || null; // nhân vật dáng thon (fpsHero.js): tay có khuỷu, đầu ngẩng cúi được
     this.id = null; this.crouch = 0; this.air = 0; this.kick = 0; this.flashT = 0; this.dead = 0; this.reload = 0; this.rl = 0; this.act = 0; this.swing = 9; this.draw = 1; this.pitch = 0; this.vy = 0; this.y = null; this.fall = V(0, 0, 1);
     this.q = new THREE.Quaternion(); this.q1 = new THREE.Quaternion(); this.q2 = new THREE.Quaternion(); this.aim = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.a = V(0, 0, 0); this.b = V(0, 0, 0); this.c = V(0, 0, 0); this.m = new THREE.Matrix4();
   }
@@ -68,6 +71,7 @@ export class BodyAnimator {
   }
 
   _measure() {
+    if (this.slim) { this.props = HELD.map((k) => this.mesh.userData[k]).filter(Boolean); this.ready = true; return; }
     const ud = this.mesh.userData, st = ud.animState, props = HELD.map((k) => ud[k]).filter(Boolean); this.props = props; props.forEach((p) => { p.visible = false; });
     this.rHand = this._handPoint(ud.weaponArm, st.sLocal, props).clone();
     if (st.off3) {
@@ -91,7 +95,7 @@ export class BodyAnimator {
     const st = ud.animState; if (!this.ready) this._measure(); for (const p of this.props) p.visible = false;
     if (alive) st.combat = Math.max(st.combat, 0.45);
     // các trạng thái chuyển êm
-    const acting = !!s.act, cr = Math.max(s.crouch || 0, acting ? 0.55 : 0);
+    const acting = !!s.act, cr = Math.max(s.crouch || 0, acting ? (this.slim ? 0.9 : 0.55) : 0);
     this.crouch += (cr - this.crouch) * damp(14, dt); this.act += ((acting ? 1 : 0) - this.act) * damp(9, dt); this.pitch += ((s.pitch || 0) - this.pitch) * damp(22, dt);
     this.kick = Math.max(0, this.kick - dt * 8.5); this.draw = Math.min(1, this.draw + dt / 0.35); this.swing += dt; this.flashT -= dt; this.flash.visible = this.flashT > 0 && alive;
     if (s.reload && alive) this.reload = Math.min(0.97, this.reload + dt / (s.reloadTime || 2.3)); else if (this.reload > 0) this.reload = this.reload > 0.6 ? (this.reload + dt / 0.25 >= 1 ? 0 : this.reload + dt / 0.25) : Math.max(0, this.reload - dt / 0.2);
@@ -99,9 +103,9 @@ export class BodyAnimator {
     const lying = this.dead > 0 ? this._fallCurve() : 0, limp = smooth(this.dead / 0.30);
 
     this._legs(st, dt, limp);
-    this._arms(st, acting, now, limp);
+    if (this.slim) this._armsSlim(st, now, limp); else this._arms(st, acting, now, limp);
     // cả người: ngồi hạ thấp, ngã
-    model.scale.set(u, this.baseY * lerp(1, 0.795, this.crouch * (1 - limp)), u);
+    model.scale.set(u, this.slim ? u : this.baseY * lerp(1, 0.795, this.crouch * (1 - limp)), u);
     this.q.setFromAxisAngle(UP, -(this.yaw || 0)); model.position.set(0, 0, 0);
     if (lying > 0) {
       const f = this.fall; if (f.lengthSq() < 0.5) f.set(Math.sin(this.yaw || 0), 0, Math.cos(this.yaw || 0)); // không rõ kẻ bắn: ngã ngửa
@@ -116,20 +120,35 @@ export class BodyAnimator {
   // hạ hông khi ngồi, co chân khi nhảy, khuỵu gối khi gục; bàn chân giữ nguyên chỗ heroAnim đã đặt
   _legs(st, dt, limp) {
     const ud = this.mesh.userData, B = ud.bodyGroup, buckle = this.dead > 0 ? Math.sin(Math.min(1, this.dead / 0.5) * Math.PI) * 0.8 : 0;
-    const low = Math.max(this.crouch * (1 - limp), buckle), air = this.air, lean = this.crouch * 0.20 * (1 - limp) + this.act * 0.30;
-    if (low < 0.004 && air < 0.004 && lean < 0.004) return;
+    const low = Math.max(this.crouch * (1 - limp), buckle), air = this.air, lean = this.crouch * (this.slim ? 0.12 : 0.20) * (1 - limp) + this.act * (this.slim ? 0.08 : 0.30);
+    if (!this.slim && low < 0.004 && air < 0.004 && lean < 0.004) return;
     const legs = [[ud.leftLeg, ud.leftShin, -1], [ud.rightLeg, ud.rightShin, 1]], feet = [];
     for (const [leg, shin] of legs) feet.push(V(0, -st.l2, 0).applyQuaternion(shin.quaternion).add(shin.position).applyQuaternion(leg.quaternion).add(leg.position).applyQuaternion(B.quaternion).add(B.position));
     const hip = this.a.set(0, st.hipY, 0).applyQuaternion(B.quaternion).add(B.position).clone();
-    B.quaternion.multiply(this.q1.setFromAxisAngle(ZAX, -lean)); hip.y -= low * 4.6; B.position.copy(hip).sub(this.a.set(0, st.hipY, 0).applyQuaternion(B.quaternion));
+    B.quaternion.multiply(this.q1.setFromAxisAngle(ZAX, -lean)); 
+    if (this.slim) this._pinHead(st, hip, low, limp); else hip.y -= low * 4.6;
+    B.position.copy(hip).sub(this.a.set(0, st.hipY, 0).applyQuaternion(B.quaternion));
     this.q.copy(B.quaternion).invert();
     legs.forEach(([leg, shin, side], i) => {
-      const L1 = st.l1, L2 = st.l2, d = this.b.copy(feet[i]).sub(B.position).applyQuaternion(this.q).sub(leg.position);
+      const foot = this.slim?.feet[i], ankle = foot ? ANKLE * U : 0, L1 = st.l1, L2 = st.l2 - ankle, up = feet[i].y, d = this.b.copy(feet[i]); d.y += ankle; d.sub(B.position).applyQuaternion(this.q).sub(leg.position);
       if (air > 0.004) d.lerp(this.c.set(side * 3.2 + 1.5, -(L1 + L2) * 0.70, side * 0.8), air);
       const len = Math.min(L1 + L2 - 0.02, Math.max(3, d.length())); d.normalize();
       const a = Math.acos(clamp01((L1 * L1 + len * len - L2 * L2) / (2 * L1 * len))), k = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + L2 * L2 - len * len) / (2 * L1 * L2))));
       leg.quaternion.setFromUnitVectors(DOWN, d).multiply(this.q1.setFromAxisAngle(UP, -st.legYaw * st.move * 0.8)).multiply(this.q2.setFromAxisAngle(ZAX, a)); shin.quaternion.setFromAxisAngle(ZAX, -(Math.PI - k));
+      if (foot) { // bàn chân luôn đặt phẳng trên đất, nhấc lên thì chúi mũi
+        const tip = clamp01(up / (0.28 * U)) * 0.75 * (1 - limp) + air * 0.6;
+        this.q2.copy(B.quaternion).multiply(leg.quaternion).multiply(shin.quaternion).invert();
+        this.aim.setFromAxisAngle(UP, -st.face - st.legYaw * st.move * 0.8).multiply(this.q1.setFromAxisAngle(ZAX, -tip));
+        foot.quaternion.copy(this.q2.multiply(this.aim)); if (limp) foot.quaternion.slerp(this.q1.identity(), limp);
+      }
     });
+  }
+
+  // Dáng thon: người cúi, chạy, ngồi kiểu gì thì đầu vẫn nằm đúng chỗ hộp đầu (giữa người, cao 1,6 m, hạ CROUCH_DROP khi ngồi); hông lùi lại giữ thăng bằng
+  _pinHead(st, hip, low, limp) {
+    const B = this.mesh.userData.bodyGroup, bob = (hip.y - st.hipY) * 0.35, head = this.slim.head, off = this.b.copy(head.position); off.y -= st.hipY; off.applyQuaternion(B.quaternion).add(this.c.set(0, HEAD_Y * U - head.position.y, 0).applyQuaternion(this.q1.copy(B.quaternion).multiply(head.quaternion)));
+    const y = hip.y - low * CROUCH_DROP * U; this.c.set(-off.x, (HEAD_Y - CROUCH_DROP * this.crouch) * U + bob - off.y, -off.z);
+    hip.y = y; hip.lerp(this.c, 1 - limp);
   }
 
   _arms(st, acting, now, limp) {
@@ -165,6 +184,54 @@ export class BodyAnimator {
     if (down > 0.01 && !limp) { // tay phải cũng chúi xuống bấm bom
       const t = this.c.set(15, 14 + Math.sin(now * 13 + 2) * 1.4, 3 + Math.sin(now * 9) * 1.5).sub(st.sBody).normalize(); this.q1.setFromUnitVectors(this.a.copy(this.rHand).sub(st.sLocal).normalize(), t); W.quaternion.slerp(this.q1, down); W.position.copy(st.sBody).sub(this.a.copy(st.sLocal).applyQuaternion(W.quaternion));
     }
+  }
+
+  // Nhân vật dáng thon: súng đặt trước ngực theo hướng ngắm, hai tay gập khuỷu đưa bàn tay tới súng.
+  // Toạ độ trong khung ngắm: x trước, y lên, z phải (mét), gốc ở giữa hai vai.
+  _armsSlim(st, now, limp) {
+    const { head, arms } = this.slim, B = this.mesh.userData.bodyGroup, H = this.hold || HOLDS.long, knife = H === HOLDS.knife, short = H === HOLDS.short;
+    const down = this.act * (1 - limp), r = this.reload > 0 ? smooth(Math.min(this.reload / 0.12, (1 - this.reload) / 0.12)) : 0, k = this.kick * this.kick, lift = (1 - smooth(this.draw)) * -0.7;
+    const look = Math.max(-1.1, Math.min(1.1, this.pitch)) * (1 - limp), pitch = look * (1 - down) - down * 0.6 + lift + k * 0.07 + r * 0.28;
+    const Bi = this.q.copy(B.quaternion).invert();
+    this.aim.copy(Bi).multiply(this.q1.setFromAxisAngle(UP, -st.face)).multiply(this.q2.setFromAxisAngle(ZAX, pitch));
+    // đầu nhìn theo tâm ngắm, má tì vào báng; gục thì đầu ngả
+    head.quaternion.copy(Bi).multiply(this.q1.setFromAxisAngle(UP, -st.face)).multiply(this.q2.setFromAxisAngle(ZAX, look * 0.75 - down * 0.45)).multiply(this.q1.setFromAxisAngle(V(1, 0, 0), knife || limp ? 0 : 0.10));
+    if (limp) head.quaternion.slerp(this.q1.setFromEuler(this.e.set(0.2, 0.5, 0.5)), limp);
+    const at = (out, x, y, z) => out.set(x * U, y * U, z * U).applyQuaternion(this.aim).add(this.sh ||= V(arms[0].home.x, arms[0].home.y, 0));
+    // bàn tay phải và khẩu súng
+    const sw = knife && this.swing < 0.42 ? this.swing / 0.42 : 1, slash = sw < 1 ? Math.sin(Math.min(1, sw * 1.6) * Math.PI) : 0;
+    const R = short ? [0.47, -0.03, 0.045] : knife ? [0.34, -0.12, 0.17] : [0.255, -0.085, 0.13];
+    if (slash) { R[0] = lerp(R[0], 0.50, slash); R[1] = lerp(R[1], 0.02, slash); R[2] = lerp(R[2], sw < 0.3 ? 0.30 : -0.15, slash); }
+    const hand = at(this.a, R[0] - k * 0.05 - r * 0.02, R[1] - r * 0.03, R[2]).clone(), g = this.gun, sc = H.scale / this.unit;
+    g.visible = this.act < 0.6 && !(this.dead > 0.45);
+    g.quaternion.copy(this.aim).multiply(this.q1.setFromAxisAngle(UP, -HALF)); if (r || slash) g.quaternion.multiply(this.q1.setFromEuler(this.e.set(0, slash * 0.8, -r * 0.40 + slash * 0.9)));
+    g.position.copy(hand).sub(this.b.set(0, knife ? 0 : -0.045 * sc, 0).applyQuaternion(g.quaternion));
+    // bàn tay trái
+    const T = V(0, 0, 0), onGun = (y, z) => this.c.set(0, y * sc, z * sc).applyQuaternion(g.quaternion).add(g.position);
+    if (H.two) T.copy(onGun(short ? -0.055 : -0.02, short ? 0.005 : -Math.min(H.two, 0.25))); else at(T, 0.26, -0.20, -0.16);
+    if (r) { // xuống hông lấy băng đạn, đưa lên lắp, lên đạn
+      const p = this.reload, a = smooth((p - 0.12) / 0.10), hipT = smooth((p - 0.24) / 0.14) * (1 - smooth((p - 0.46) / 0.14)), rack = smooth((p - 0.70) / 0.06) * (1 - smooth((p - 0.86) / 0.06));
+      T.lerp(onGun(-0.12, -0.17), a * (1 - smooth((p - 0.86) / 0.08)));
+      T.lerp(this.c.set(0.10 * U, 0.90 * U, -0.22 * U), hipT); T.lerp(onGun(0.07, -0.10 + 0.05 * Math.sin(p * 40)), rack);
+    }
+    if (down > 0.01) { // chúi xuống bấm bom bằng hai tay
+      T.lerp(this.c.set(0.46, 0.93 + Math.sin(now * 13) * 0.03, -0.07 + Math.sin(now * 7) * 0.04).multiplyScalar(U), down);
+      hand.lerp(this.c.set(0.46, 0.92 + Math.sin(now * 13 + 2) * 0.03, 0.08 + Math.sin(now * 9) * 0.04).multiplyScalar(U), down);
+    }
+    if (limp) { hand.lerp(this.c.set(0.10, 0.98, 0.62).multiplyScalar(U), limp); T.lerp(this.c.set(0.16, 1.05, -0.60).multiplyScalar(U), limp); }
+    arms.forEach((A) => this._bend(A, A.side > 0 ? hand : T, H.two && !limp ? 0.05 * (A.side < 0 ? 1 : 0.2) * U : 0));
+  }
+
+  // gập khuỷu cho bàn tay tới đích; khuỷu chĩa xuống và hơi ra ngoài
+  _bend(A, target, push) {
+    const { l1, l2 } = A; A.upper.position.copy(A.home); A.upper.position.x += push; // vai trước đẩy tới khi đỡ súng
+    const d = this.b.copy(target).sub(A.upper.position), len = Math.min(l1 + l2 - 0.05, Math.max(Math.abs(l1 - l2) + 1, d.length())); d.normalize();
+    const pole = this.c.set(-0.35, -1, A.side * 0.55); pole.addScaledVector(d, -pole.dot(d)).normalize();
+    const a = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + len * len - l2 * l2) / (2 * l1 * len))));
+    // trục của tay: -y dọc xương, +x phía gập khuỷu (ngược với hướng khuỷu)
+    const y = V(0, 0, 0).copy(d).multiplyScalar(-Math.cos(a)).addScaledVector(pole, -Math.sin(a)), x = pole.clone().multiplyScalar(-1); x.addScaledVector(y, -x.dot(y)).normalize();
+    const z = V(0, 0, 0).crossVectors(x, y); A.upper.quaternion.setFromRotationMatrix(this.m.makeBasis(x, y, z));
+    const e = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + l2 * l2 - len * len) / (2 * l1 * l2)))); A.fore.quaternion.setFromAxisAngle(ZAX, Math.PI - e);
   }
 
   // tay trái có khuỷu: gập cho vừa khoảng cách rồi xoay cả cánh tay về đích

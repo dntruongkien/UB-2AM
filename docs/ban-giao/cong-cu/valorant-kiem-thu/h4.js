@@ -1,0 +1,8 @@
+const {chromium}=require('playwright'); (async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}); const p=await b.newPage(); p.on('pageerror',e=>console.log('ERR',e.message)); 
+await p.goto('http://127.0.0.1:8801/hero.html'); await p.waitForFunction(()=>window.ready);
+const r=await p.evaluate(async()=>{ const F=await import('/js/fpsHero.js'),A=await import('/js/fpsBodyAnim.js'); const out=[]; let calls=0,tri=0;
+ for(const id of ids){ const m=F.buildHeroAvatar(id,cfg[id],'atk'), an=new A.BodyAnimator(m,T.buildViewModel,null); an.update=(f,t)=>An.updateHeroMesh(m.userData.mesh,f,t); an.weapon('thunder'); const g=new THREE.Group(); g.add(m);
+  const H=m.userData.mesh.userData.slim.head, C=new THREE.Vector3(0,(1.6-1.415)*32,0); const res={};
+  for(const [n,o] of Object.entries({dung:{},chay:{run:1},ngang:{run:1,side:1},ngoi:{crouch:1},ngoichay:{crouch:1,run:.4},dat:{act:'plant'}})){ let t=0,x=0,mx=0,my=0; for(let k=0;k<200;k++){t+=1/60; if(o.run)x+=5*o.run/60; const yaw=0.7,a=yaw+(o.side?1.57:0); const X=-Math.sin(a)*x,Z=-Math.cos(a)*x; g.position.set(X,0,Z); g.rotation.y=yaw; an.place(X,0,Z,{yaw,pitch:0,crouch:o.crouch||0,act:o.act,alive:true},t,1/60); if(k>70){g.updateMatrixWorld(true); const h=H.localToWorld(C.clone()); mx=Math.max(mx,Math.hypot(h.x-X,h.z-Z)); my=Math.max(my,Math.abs(h.y-(1.6-.45*an.crouch)));}} res[n]=[+mx.toFixed(3),+my.toFixed(3)]; }
+  let c=0,tr=0; m.traverse(q=>{if(q.isMesh&&q.geometry.attributes.position){c++; tr+=(q.geometry.index?.count||0)/3;}}); out.push(id+' '+JSON.stringify(res)+' lưới '+c+' tam giác '+tr); }
+ return out;}); console.log(r.join('\n')); await b.close();})();
