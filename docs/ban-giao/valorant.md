@@ -30,9 +30,9 @@ Bảng Esc (`_showOverlay`): lớp `paused` tách bảng tạm dừng (`on-pause
 ## Map THPT Uông Bí
 - Giữ khuôn: chủ dự án đã chỉnh cho giống trường thật. Trong `mapUongBi.js`, `addBox` là khuôn; `deco`/`B.*` chỉ là hình.
 - Tòa 1 = A (cột vàng, thang thoát hiểm), Tòa 2 = B, Tòa 3 = E (sân khấu chính), Tòa 4 = G. Chữ của Tòa 5 chưa rõ.
-- Điểm xuất phát: công (69, -4) giữa đường ngoài cổng, thủ (-60,6, -16) sát tường rào phía Tây. Không lùi thêm được nữa vì vòng 5 m đã chạm mép map.
+- Điểm xuất phát: công (69, -4) giữa đường ngoài cổng, thủ (-60,6, -16) sát tường rào phía Tây. Không lùi thêm được nữa vì vòng 5 m đã chạm mép map. Đo lại 23/12 bằng `sight.py` (chạy `frame.js` trước để xuất dữ liệu map), tính từ mép vòng: sớm nhất 2,3 giây hai bên mới thấy nhau.
 - Điểm xuất phát nằm ở cả `CAMPUS_SPAWNS` (`mapUongBi.js`) và `MAPS` (`fps_match.py`). Bên thủ ở sau Tòa 5.
-- 17 xe đỗ che bên công (`campusCars.js`) **chỉ có trong trận**, không có khi khám phá map, và luôn hiện ở mọi mức đồ họa. Sau khi dời xe hoặc điểm xuất phát, chạy `cong-cu/map-truong/sight.py` (tính từ mép vòng xuất phát, sớm nhất 2,3 giây hai bên mới thấy nhau; `frame.js` xuất dữ liệu map cho nó).
+- 17 xe đỗ che bên công (`campusCars.js`) **chỉ có trong trận**, không có khi khám phá map, và luôn hiện ở mọi mức đồ họa. Sau khi dời xe hoặc điểm xuất phát, chạy `cong-cu/map-truong/sight.py` (hiện sớm nhất 3 giây hai bên mới thấy nhau).
 - Đạn và chớp trúng khối ẩn, không trúng hình. Đừng đặt vật chỉ có hình trong khu chơi, vì người chơi sẽ tưởng nấp được.
 
 ## The Range
