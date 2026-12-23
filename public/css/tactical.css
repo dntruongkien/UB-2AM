@@ -163,6 +163,13 @@
 .fps-actbar span { position: relative; z-index: 1; display: block; text-align: center; font: 800 12px/26px system-ui, sans-serif; color: #fff; letter-spacing: .1em; }
 .fps-credits { left: 20px; bottom: 92px; font: 800 18px system-ui, sans-serif; color: #fbbf24; text-shadow: 0 2px 6px #000; pointer-events: none; }
 .fps-deadmsg { left: 50%; top: 62%; transform: translateX(-50%); font: 700 16px system-ui, sans-serif; color: #e2e8f0; text-shadow: 0 2px 8px #000; pointer-events: none; white-space: nowrap; }
+.fps-actbar.defuse::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: rgba(255,255,255,.75); }
+.fps-spec { left: 50%; bottom: 40px; transform: translateX(-50%); padding: 10px 26px; border-radius: 12px; text-align: center; white-space: nowrap; pointer-events: none;
+  background: rgba(8,12,22,.72); border: 1px solid rgba(148,163,184,.28); color: #e2e8f0; }
+.fps-spec small { display: block; font: 800 11px system-ui, sans-serif; letter-spacing: .14em; color: #7dd3fc; }
+.fps-spec strong { display: block; font: 800 22px/1.35 system-ui, sans-serif; color: #fff; }
+.fps-spec span { font: 600 12px system-ui, sans-serif; color: #cbd5e1; }
+.fps-spectating :is(.fps-ammo, .fps-wname, .fps-reload, .fps-slots, .fps-speed, .fps-armor, .fps-credits) { display: none; }
 .fps-feed-row .me { color: #4ade80; }
 .fps-board { left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; grid-template-columns: 1fr 1fr; gap: 18px; min-width: 560px;
   padding: 16px 20px; border-radius: 14px; background: rgba(8,12,22,.88); border: 1px solid rgba(148,163,184,.25); color: #e2e8f0; font: 600 13px system-ui, sans-serif; }

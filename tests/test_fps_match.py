@@ -155,6 +155,45 @@ class FpsMatchTest(unittest.TestCase):
         t, ev = run(self.m, t, DEFUSE_TIME + 0.2)
         self.assertTrue(any(e["type"] == "round_end" and e["reason"] == "defuse" for e in ev))
 
+    def _planted(self):
+        t, _ = run(self.m, 0, BUY_TIME + 0.1)
+        sx, sz, _ = SITES["A"]
+        self.m.input("a", {"x": sx, "z": sz}, t)
+        self.m.action("a", "plant", True, t + 0.01)
+        t, _ = run(self.m, t, PLANT_TIME + 0.2)
+        self.assertEqual(self.m.phase, "planted")
+        self.m.input("d", {"x": sx + 1, "z": sz}, t)
+        return t
+
+    def test_half_defuse_is_kept(self):
+        t = self._planted()
+        self.m.action("d", "defuse", True, t)
+        t, ev = run(self.m, t, DEFUSE_TIME / 2 + 0.2)
+        self.assertEqual([e["by"] for e in ev if e["type"] == "defuse_half"], ["d"])
+        self.m.action("d", "defuse", False, t)
+        self.assertTrue(self.m.public_state(t)["bomb"]["half"])
+        t, _ = run(self.m, t, 1.0)
+        self.m.action("d", "defuse", True, t)
+        self.assertAlmostEqual(self.m.public_state(t)["players"][1]["actT"], DEFUSE_TIME / 2)
+        t, ev = run(self.m, t, DEFUSE_TIME / 2 - 0.3)
+        self.assertEqual((self.m.phase, ev), ("planted", []))
+        t, ev = run(self.m, t, 0.5)
+        self.assertTrue(any(e["type"] == "round_end" and e["reason"] == "defuse" for e in ev))
+        run(self.m, t, END_TIME + 0.2)
+        self.assertFalse(self.m.bomb["half"], "hiệp mới phải gỡ lại từ đầu")
+
+    def test_defuse_released_before_half_starts_over(self):
+        t = self._planted()
+        self.m.action("d", "defuse", True, t)
+        t, _ = run(self.m, t, DEFUSE_TIME / 2 - 0.2)
+        self.m.action("d", "defuse", False, t)
+        self.assertFalse(self.m.bomb["half"])
+        self.m.action("d", "defuse", True, t)
+        t, _ = run(self.m, t, DEFUSE_TIME - 0.3)
+        self.assertEqual(self.m.phase, "planted")
+        run(self.m, t, 0.5)
+        self.assertNotEqual(self.m.phase, "planted")
+
     def test_moving_cancels_plant_and_bomb_explodes(self):
         t, _ = run(self.m, 0, BUY_TIME + 0.1)
         sx, sz, _ = SITES["B"]
