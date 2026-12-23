@@ -17,5 +17,7 @@ Bấm 7xbet mở sảnh chọn trò, thoát trò nào cũng về sảnh. Thêm t
 - Kết quả được bốc từng giây, không định sẵn. Tỷ lệ cược = xác suất thật trừ phần lời nhà cái (`MARGIN`, 4 đến 12%). Sửa `_chain` hoặc bước mô phỏng thì phải sửa cả hai cho khớp; `tests/test_football.py` giả lập 1.600 trận để bắt lỗi này.
 - Server chỉ gửi ý đồ bóng; `footballPitch.js` (`_direct()`, `_think()`) tự quyết đường chuyền từ vị trí cầu thủ. Đừng gắn lại bóng vào tọa độ server, đó là nguyên nhân giật trước đây.
 - Năm loại kèo: thắng/hòa/thua, chấp, tổng bàn, đội ghi bàn tiếp, tỷ số. Đội hư cấu tên vùng ở Quảng Ninh.
+- Cược xiên: 2 đến 4 cửa khác loại kèo trong cùng trận, không gồm tỷ số chính xác. Các cửa phụ thuộc nhau nên `ticket_probs` cộng xác suất trên từng tỷ số cuối; **đừng nhân tỷ lệ từng cửa**, người chơi sẽ lợi dụng được. Client gửi `fb_slip`, server báo giá mỗi giây. Hòa kèo một cửa thì hoàn tiền cả phiếu.
+- Rút tiền sớm: `fb_cash`, trả 95% giá trị thật của phiếu, khoá cùng lúc với kèo, chỉ rút cả phiếu. Lời 8% của cược xiên và mức 95% là Claude chọn (`MARGIN["parlay"]`, `CASH_MARGIN`).
 - Cược đang treo lưu ở `data/football_open.json` và được hoàn ở lần khởi động server sau.
 - Thời gian cược, kết quả và mức lời là Claude chọn.

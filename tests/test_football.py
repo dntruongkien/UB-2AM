@@ -245,5 +245,125 @@ class BettingTest(unittest.TestCase):
         self.assertEqual(sum(len(r["bets"]) for r in t.pop_results()), 1)
 
 
+def parlay(t, *picks, amount=10_000, odds=None):
+    legs = [{"market": m, "sel": s, "line": t.market[m].get("line")} for m, s in picks]
+    return {"no": t.match.no, "legs": legs, "amount": amount, "odds": odds or t.price_parlay(legs)[0]}
+
+
+class ParlayTest(unittest.TestCase):
+    def test_same_match_legs_are_not_multiplied(self):
+        """Nhà thắng và nhà chấp gần như là một kèo: tỷ lệ xiên phải theo xác suất chung, không phải tích hai tỷ lệ."""
+        t = table()
+        m = t.match
+        m.lines["hcap"] = -0.5
+        legs = [{"market": "1x2", "sel": "home", "line": None, "status": "open"},
+                {"market": "hcap", "sel": "home", "line": -0.5, "status": "open"}]
+        self.assertAlmostEqual(m.ticket_probs(legs)[0], m.ticket_probs(legs[:1])[0], places=9)
+        legs[1]["sel"] = "away"
+        self.assertEqual(m.ticket_probs(legs), (0, 0))
+
+    def test_rejects_bad_slips(self):
+        t = table()
+        good = parlay(t, ("1x2", "home"), ("total", "over"))
+        self.assertIsNone(t.quote(1, good)[1])
+        a, b = good["legs"]
+        for legs in (None, "x", [], [a], [a, a], [a, {**a, "sel": "away"}], [a, 5], [a, {"market": ["total"]}],
+                     [a, {"market": "score", "sel": "1-0"}], [a, {**b, "line": 9.5}], [a, {**b, "sel": []}], [a, b] * 3):
+            self.assertIsNotNone(t.quote(1, {**good, "legs": legs})[1], legs)
+        self.assertIsNotNone(t.quote(1, {**good, "odds": good["odds"] * 1.2})[1])
+
+    def test_tickets_pay_exactly_once(self):
+        seen = set()
+        for seed in range(25):
+            t = table(seed)
+            for user, picks in enumerate(((("1x2", "home"), ("total", "over")), (("1x2", "away"), ("total", "under")),
+                                          (("next", "home"), ("total", "over")), (("next", "away"), ("hcap", "home")))):
+                data = parlay(t, *picks)
+                odds, err = t.quote(user, data)
+                if not err:
+                    t.add_bet("p", user, "A", data, odds)
+            bets = list(t.bets)
+            play(t, 0.0, lambda: t.phase == "ft")
+            self.assertEqual(sum(len(r["bets"]) for r in t.pop_results()), len(bets))
+            h, a = t.match.score
+            first = ("home", "away")[t.match.goals[0]["side"]] if t.match.goals else None
+            for b in bets:
+                res = [fb._outcome(g["market"], g["sel"], g["line"], h, a, first) for g in b["legs"]]
+                want = "lose" if "lose" in res else "push" if "push" in res else "win"
+                self.assertEqual(b["status"], want)
+                self.assertEqual(b["payout"], {"win": round(10_000 * b["odds"]), "push": 10_000, "lose": 0}[want])
+                seen.add(want)
+        self.assertLessEqual({"win", "lose"}, seen)
+
+    def test_combine(self):
+        self.assertEqual(fb._combine(["win", "push", "lose"]), "lose")
+        self.assertEqual(fb._combine(["win", "open"]), "open")
+        self.assertEqual(fb._combine(["win", "push"]), "push")
+        self.assertEqual(fb._combine(["win", "win"]), "win")
+
+    def test_prices_and_cash_values_match_simulated_results(self):
+        """Xiên lãi/lỗ đúng phần lời nhà cái; giá rút sớm giữa trận bằng 95% số tiền trung bình nếu giữ phiếu."""
+        rng = random.Random(11)
+        t = table()
+        model = Model(1.7, 1.0)
+        combos = ((("1x2", "home"), ("total", "over")), (("1x2", "away"), ("total", "under")),
+                  (("next", "home"), ("1x2", "home")), (("next", "away"), ("hcap", "home"), ("total", "over")))
+        staked = got = kept = cashed = 0.0
+        for _ in range(1200):
+            m = Match(1, TEAMS[0], TEAMS[1], rng)
+            m.lam, m.model, m.shooter = [1.7, 1.0], model, "A"
+            t._start_match(m, 0.0)
+            t.results = []
+            for picks in combos:
+                data = parlay(t, *picks)
+                if data["odds"]:
+                    # cược theo 1/odds để cửa tỷ lệ cao không làm nhiễu
+                    t.add_bet("p", 1, "A", {**data, "amount": int(1_000_000 / data["odds"])}, data["odds"])
+            stop, offers = rng.randrange(20, 170), []
+            t.phase = "h1"
+            while m.t < fb.TOTAL_STEPS:
+                if m.t == fb.HALF_STEPS:
+                    m.state = fb.KICKOFF[1]
+                t._step()
+                m.lam = [1.7, 1.0]  # bỏ qua thẻ đỏ để khỏi dựng lại mô hình
+                if m.t == stop:
+                    t._reprice()
+                    offers = [(b, t.cash_value(b)) for b in t.bets if t.cash_value(b)]
+            t._settle(fb.MARKETS)
+            for b in t.bets:
+                staked, got = staked + b["stake"], got + b["payout"]
+            for b, value in offers:
+                kept, cashed = kept + b["payout"], cashed + value
+        self.assertAlmostEqual(got / staked, 1 / 1.08, delta=0.05)
+        self.assertAlmostEqual(cashed / kept, 0.95, delta=0.05)
+
+
+class CashOutTest(unittest.TestCase):
+    def test_cash_out_pays_once(self):
+        t = table()
+        b = bet(t, "1x2", "home", 100_000)
+        ticket = t.add_bet("p", 1, "A", b, b["odds"])
+        value = t.my_bets(1)[0]["cash"]
+        self.assertTrue(0 < value < 100_000)  # đặt rồi rút ngay luôn lỗ
+        ask = {"id": ticket["id"], "value": value}
+        self.assertIsNotNone(t.cash_out(2, ask))  # phiếu của người khác
+        for bad in (None, True, "x", value * 1.2):
+            self.assertIsNotNone(t.cash_out(1, {**ask, "value": bad}))
+        self.assertIsNone(t.cash_out(1, ask))
+        self.assertIsNotNone(t.cash_out(1, ask))
+        self.assertEqual([r["payout"] for r in t.pop_results()], [value])
+        self.assertEqual(t.open_stakes(), {})
+        play(t, 0.0, lambda: t.phase == "ft")
+        self.assertEqual(t.pop_results(), [])
+
+    def test_locked_while_shooting(self):
+        t = table()
+        b = bet(t, "1x2", "home")
+        ticket = t.add_bet("p", 1, "A", b, b["odds"])
+        play(t, 0.0, lambda: t.match.state in fb.SHOOTING)
+        self.assertIsNone(t.my_bets(1)[0]["cash"])
+        self.assertIsNotNone(t.cash_out(1, {"id": ticket["id"], "value": 1}))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,6 +6,7 @@ import { FootballPitch, kitColors } from './footballPitch.js';
 const STORAGE_LOG = 'ub2am_fb_log_v1';
 const MIN_BET = 1000;
 const GRID = [0, 1, 2, 3, 4];
+const PARLAY = ['1x2', 'hcap', 'total', 'next']; // các loại kèo xiên được, mỗi loại một cửa
 const FORM_NAME = { T: 'thắng', H: 'hòa', B: 'thua' };
 
 const fmt = (n) => Math.floor(Number(n) || 0).toLocaleString('en-US');
@@ -35,7 +36,9 @@ export class FootballGame {
     this.pitch = null;
     this.state = null;
     this.balance = Number(getWalletBalance()) || 0;
-    this.pick = null; // cửa đang chọn { no, market, sel, line }
+    this.mode = 'single'; // 'single' | 'parlay'
+    this.picks = []; // các cửa đang chọn { no, market, sel, line }; cược đơn chỉ có tối đa một
+    this.cashing = null; // id phiếu đang chờ rút tiền
     this.stake = 0;
     this.inFlight = false;
     this.cells = new Map(); // nút kèo đang hiện: khoá -> { el, odds }
@@ -54,7 +57,7 @@ export class FootballGame {
   _cacheDom() {
     const $ = (id) => document.getElementById(`fb-${id}`);
     this.el = Object.fromEntries(['canvas', 'home', 'away', 'score', 'clock', 'intro', 'flash', 'toast', 'viewers', 'feed', 'prob', 'stats',
-      'odds', 'mine', 'mine-count', 'slip-name', 'slip-odds', 'stake', 'win', 'btn-bet', 'balance', 'player-name', 'player-avatar',
+      'odds', 'mine', 'mine-count', 'legs', 'slip-name', 'slip-odds', 'stake', 'win', 'btn-bet', 'balance', 'player-name', 'player-avatar',
       'modal', 'modal-title', 'modal-body'].map((k) => [k, $(k)]));
     this.el.screen = document.getElementById('screen-football');
   }
@@ -79,13 +82,23 @@ export class FootballGame {
       const b = e.target.closest('[data-key]');
       if (b) this._choose(b.dataset.key);
     });
+    this.el.screen.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => this._setMode(b.dataset.mode)));
+    this.el.legs.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-drop]');
+      if (b) this._setPicks(this.picks.filter((p) => p.market !== b.dataset.drop));
+    });
+    this.el.mine.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-cash]');
+      if (b) this._cashOut(b.dataset.cash);
+    });
   }
 
   // ================= mở / đóng =================
   open() {
     this.active = true;
     this.state = null;
-    this.pick = null;
+    this.picks = [];
+    this.cashing = null;
     this.inFlight = false;
     const name = (this.getPlayerName() || 'Player').trim();
     this.el['player-name'].textContent = name;
@@ -110,8 +123,10 @@ export class FootballGame {
   onReconnect() {
     if (!this.active) return;
     this.inFlight = false;
+    this.cashing = null;
     this.state = null;
     this.send({ type: 'fb_join' });
+    this._sendSlip();
   }
 
   close() {
@@ -144,13 +159,13 @@ export class FootballGame {
     if (msg.type === 'fb_state') this._apply(msg);
     else if (msg.type === 'fb_bet_ok') {
       this.inFlight = false;
-      this.pick = null;
+      this._setPicks([]);
       this._tone('bet');
       this._toast(`Đã cược ${short(msg.stake)} vào ${msg.label} @${odd(msg.odds)}`, 'win');
-      this._renderOdds();
-      this._renderSlip();
     } else if (msg.type === 'fb_error') {
       this.inFlight = false;
+      this.cashing = null;
+      this._renderCash();
       this._toast(msg.message || 'Có lỗi khi đặt cược.', 'warn');
       this._renderSlip();
     } else if (msg.type === 'fb_result') this._onResult(msg);
@@ -170,8 +185,10 @@ export class FootballGame {
       this.el.screen.style.setProperty('--fb-away-ink', ink(away));
       this._buildOdds();
     }
-    if (this.pick && !this._pickValid()) {
-      this.pick = null;
+    const valid = this.picks.filter((p) => this._pickValid(p));
+    if (valid.length < this.picks.length) {
+      this.picks = valid;
+      this._sendSlip();
       this._toast('Kèo bạn chọn vừa đổi mốc, chọn lại nhé.', 'warn');
     }
     this.pitch?.sync(st, first || document.hidden);
@@ -194,7 +211,10 @@ export class FootballGame {
     try { localStorage.setItem(STORAGE_LOG, JSON.stringify(this.log)); } catch (_) {}
     const text = r.net > 0 ? `Thắng +${fmt(r.net)} VNĐ` : r.net < 0 ? `Thua ${fmt(-r.net)} VNĐ` : 'Hoàn tiền cược';
     this._tone(r.net > 0 ? 'win' : 'lose');
-    if (r.live) this._toast(`${r.bets.length > 1 ? `${r.bets.length} cược` : r.bets[0].label}: ${text}`, r.net > 0 ? 'win' : 'warn');
+    if (r.bets[0].status === 'cash') {
+      this.cashing = null;
+      this._toast(`Đã rút ${fmt(r.payout)} VNĐ`, 'win');
+    } else if (r.live) this._toast(`${r.bets.length > 1 ? `${r.bets.length} cược` : r.bets[0].label}: ${text}`, r.net > 0 ? 'win' : 'warn');
   }
 
   // ================= hiển thị trận đấu =================
@@ -304,8 +324,8 @@ export class FootballGame {
     const mine = new Set(st.myBets.filter((b) => b.status === 'open').map((b) => `${b.market}|${b.sel}`));
     for (const [key, c] of this.cells) {
       const { odds, book } = this._book(key), line = `${st.no}:${book.line ?? ''}`;
-      c.el.disabled = odds == null;
-      c.el.classList.toggle('picked', !!this.pick && `${this.pick.market}|${this.pick.sel}` === key);
+      c.el.disabled = odds == null || (this.mode === 'parlay' && !PARLAY.includes(key.split('|')[0]));
+      c.el.classList.toggle('picked', this.picks.some((p) => `${p.market}|${p.sel}` === key));
       c.el.classList.toggle('mine', mine.has(key));
       if (odds === c.odds && line === c.line) continue;
       // cùng một mốc kèo mà tỷ lệ đổi: nháy xanh khi tăng, đỏ khi giảm
@@ -322,16 +342,35 @@ export class FootballGame {
   }
 
   _renderMine() {
-    const bets = this.state.myBets, key = JSON.stringify(bets.map((b) => [b.id, b.status])) + this.state.no;
+    const bets = this.state.myBets, key = JSON.stringify(bets.map((b) => [b.id, b.status, b.legs?.map((g) => g.status)])) + this.state.no;
     this.el['mine-count'].textContent = bets.length ? bets.length : '';
-    if (key === this.mineKey) return;
+    if (key === this.mineKey) return this._renderCash();
     this.mineKey = key;
-    const tag = { open: 'Đang chờ', win: 'Thắng', lose: 'Thua', push: 'Hoàn tiền' };
+    const tag = { open: 'Đang chờ', win: 'Thắng', lose: 'Thua', push: 'Hoàn tiền', cash: 'Đã rút tiền' };
+    const legs = (b) => (b.legs ? `<ul>${b.legs.map((g) => `<li class="${g.status}"><span>${esc(g.label)}</span><b>${tag[g.status]}</b></li>`).join('')}</ul>` : '');
     this.el.mine.innerHTML = bets.length ? [...bets].reverse().map((b) => `<article class="${b.status}">
-      <header><strong>${esc(b.label)}</strong><b>@${odd(b.odds)}</b></header>
-      <div><span>Cược ${fmt(b.stake)}</span><span>${b.status === 'open' ? `Thắng nhận ${fmt(Math.floor(b.stake * b.odds))}` : b.status === 'win' ? `Nhận ${fmt(b.payout)}` : b.status === 'push' ? `Nhận lại ${fmt(b.payout)}` : 'Mất tiền cược'}</span></div>
-      <footer><span>${b.at ? `Đặt phút ${b.at}, tỷ số ${b.score.join(' - ')}` : 'Đặt trước trận'}</span><em>${tag[b.status]}</em></footer></article>`).join('')
+      <header><strong>${b.legs ? `Xiên ${b.legs.length} cửa` : esc(b.label)}</strong><b>@${odd(b.odds)}</b></header>${legs(b)}
+      <div><span>Cược ${fmt(b.stake)}</span><span>${b.status === 'open' ? `Thắng nhận ${fmt(Math.floor(b.stake * b.odds))}` : b.status === 'win' ? `Nhận ${fmt(b.payout)}` : b.status === 'cash' ? `Rút được ${fmt(b.payout)}` : b.status === 'push' ? `Nhận lại ${fmt(b.payout)}` : 'Mất tiền cược'}</span></div>
+      <footer><span>${b.at ? `Đặt phút ${b.at}, tỷ số ${b.score.join(' - ')}` : 'Đặt trước trận'}</span><em>${tag[b.status]}</em></footer>${b.status === 'open' ? `<button type="button" class="fb-cash" data-cash="${b.id}"></button>` : ''}</article>`).join('')
       : '<p class="empty">Bạn chưa cược trận này. Chọn một cửa ở Bảng kèo để bắt đầu.</p>';
+    this._renderCash();
+  }
+
+  /** Giá rút đổi từng giây: chỉ sửa chữ trên nút, không dựng lại nút kẻo mất cú bấm. */
+  _renderCash() {
+    for (const btn of this.el.mine.querySelectorAll('[data-cash]')) {
+      const value = this.state?.myBets.find((b) => b.id === btn.dataset.cash)?.cash;
+      btn.disabled = !value || !!this.cashing;
+      btn.textContent = this.cashing === btn.dataset.cash ? 'Đang rút...' : value ? `Rút tiền sớm: ${fmt(value)} VNĐ` : 'Chưa rút được lúc này';
+    }
+  }
+
+  _cashOut(id) {
+    const value = this.state?.myBets.find((b) => b.id === id)?.cash;
+    if (!value || this.cashing) return;
+    if (this.send({ type: 'fb_cash', id, value }) === false) this._toast('Mất kết nối tới server, chưa rút được tiền.', 'warn');
+    else this.cashing = id;
+    this._renderCash();
   }
 
   _tab(name) {
@@ -344,20 +383,55 @@ export class FootballGame {
   _choose(key) {
     const { market, sel, book, odds } = this._book(key);
     if (odds == null) return;
-    const same = this.pick && this.pick.market === market && this.pick.sel === sel;
-    this.pick = same ? null : { no: this.state.no, market, sel, line: book.line };
+    const same = this.picks.some((p) => p.market === market && p.sel === sel);
+    const keep = this.mode === 'parlay' ? this.picks.filter((p) => p.market !== market) : [];
     this._tone('chip');
+    this._setPicks(same ? keep : [...keep, { no: this.state.no, market, sel, line: book.line ?? null }]);
+  }
+
+  _setMode(mode) {
+    this.mode = mode;
+    this.el.screen.querySelectorAll('[data-mode]').forEach((b) => { b.classList.toggle('active', b.dataset.mode === mode); b.setAttribute('aria-pressed', String(b.dataset.mode === mode)); });
+    this._tone('chip');
+    this._setPicks(mode === 'parlay' ? this.picks.filter((p) => PARLAY.includes(p.market)) : this.picks.slice(-1));
+  }
+
+  _setPicks(picks) {
+    this.picks = picks;
+    this._sendSlip();
     this._renderOdds();
     this._renderSlip();
   }
 
-  _pickValid() {
-    const p = this.pick, book = this.state.odds?.[p.market];
-    return p.no === this.state.no && this.state.phase !== 'ft' && (!book || (book.line === p.line && book[p.sel] != null));
+  /** Báo server các cửa đang xiên để nhận tỷ lệ chung; các cửa phụ thuộc nhau nên không tự nhân ở đây được. */
+  _sendSlip() {
+    const legs = this._legs();
+    if (legs.length < 2 && !this.slipSent) return;
+    this.slipSent = legs.length >= 2;
+    this.send({ type: 'fb_slip', legs: this.slipSent ? legs : [] });
   }
 
-  _pickName() {
-    const { market, sel, line } = this.pick, [h, a] = this.state.teams, team = { home: h.name, away: a.name }[sel];
+  _legs() {
+    return this.mode === 'parlay' ? this.picks.map(({ market, sel, line }) => ({ market, sel, line })) : [];
+  }
+
+  /** Tỷ lệ của phiếu đang chọn, hoặc lý do chưa cược được. */
+  _slipPrice() {
+    const n = this.picks.length;
+    if (this.mode === 'single') return n ? { odds: this._book(`${this.picks[0].market}|${this.picks[0].sel}`).odds } : { why: 'Chọn một cửa ở bảng kèo để cược' };
+    if (n < 2) return { why: n ? 'Chọn thêm ít nhất một cửa ở loại kèo khác' : 'Chọn từ 2 cửa ở các loại kèo khác nhau' };
+    const slip = this.state?.slip;
+    if (!slip || JSON.stringify(slip.legs) !== JSON.stringify(this._legs())) return { why: 'Đang tính tỷ lệ...' };
+    return { odds: slip.odds, why: slip.why };
+  }
+
+  _pickValid(p) {
+    const book = this.state.odds?.[p.market];
+    return p.no === this.state.no && this.state.phase !== 'ft' && (!book || ((book.line ?? null) === p.line && book[p.sel] != null));
+  }
+
+  _pickName({ market, sel, line }) {
+    const [h, a] = this.state.teams, team = { home: h.name, away: a.name }[sel];
     if (market === '1x2') return sel === 'draw' ? 'Hòa' : `${team} thắng`;
     if (market === 'hcap') return `${team} ${signed(sel === 'home' ? line : -line)}`;
     if (market === 'total') return `${sel === 'over' ? 'Tài' : 'Xỉu'} ${line} bàn`;
@@ -368,22 +442,33 @@ export class FootballGame {
   _renderSlip() {
     const st = this.state;
     this.stake = Math.min(this.stake, this.balance);
-    const odds = this.pick && st ? this._book(`${this.pick.market}|${this.pick.sel}`).odds : null;
+    const { odds, why } = st ? this._slipPrice() : {}, parlay = this.mode === 'parlay';
     const open = !!st && !st.suspended && !st.closed;
     this.el.balance.textContent = `${fmt(this.balance)} VNĐ`;
-    this.el['slip-name'].textContent = this.pick ? this._pickName() : 'Chọn một cửa ở bảng kèo để cược';
+    this.el['slip-name'].textContent = (parlay ? odds && `Xiên ${this.picks.length} cửa` : this.picks[0] && this._pickName(this.picks[0])) || why || '';
+    this._renderLegs(parlay);
     this.el['slip-odds'].textContent = odds ? `@${odd(odds)}` : '';
     this.el.stake.textContent = fmt(this.stake);
     this.el.win.textContent = odds ? fmt(Math.floor(this.stake * odds + 1e-6)) : '0';
     const b = this.el['btn-bet'];
     b.disabled = !odds || !open || this.inFlight || this.stake < MIN_BET;
-    b.textContent = this.pick && !open ? 'TẠM KHOÁ' : 'ĐẶT CƯỢC';
+    b.textContent = this.picks.length && !open ? 'TẠM KHOÁ' : 'ĐẶT CƯỢC';
+  }
+
+  _renderLegs(parlay) {
+    const html = parlay ? this.picks.map((p) => {
+      const name = esc(this._pickName(p));
+      return `<li><span>${name}</span><b>${odd(this._book(`${p.market}|${p.sel}`).odds)}</b><button type="button" data-drop="${p.market}" aria-label="Bỏ ${name}">✕</button></li>`;
+    }).join('') : '';
+    this.el.legs.classList.toggle('hidden', !html);
+    if (html !== this.legsHtml) this.el.legs.innerHTML = this.legsHtml = html;
   }
 
   _bet() {
-    if (!this.pick || this.inFlight) return;
-    const { odds } = this._book(`${this.pick.market}|${this.pick.sel}`);
-    this.inFlight = this.send({ type: 'fb_bet', ...this.pick, odds, amount: this.stake }) !== false;
+    const { odds } = this._slipPrice();
+    if (!odds || this.inFlight) return;
+    const ticket = this.mode === 'parlay' ? { no: this.state.no, legs: this._legs() } : this.picks[0];
+    this.inFlight = this.send({ type: 'fb_bet', ...ticket, odds, amount: this.stake }) !== false;
     if (!this.inFlight) this._toast('Mất kết nối tới server, chưa đặt được cược.', 'warn');
     this._renderSlip();
   }
@@ -411,14 +496,16 @@ export class FootballGame {
         <li><b>Tổng số bàn:</b> Tài 2.5 thắng khi cả trận có từ 3 bàn, Xỉu 2.5 thắng khi có tối đa 2 bàn.</li>
         <li><b>Đội ghi bàn tiếp theo:</b> trả tiền ngay khi có bàn thắng đó.</li>
         <li><b>Tỷ số chính xác:</b> tính theo tỷ số cuối trận. "Tỷ số khác" là khi có đội ghi từ 5 bàn.</li>
-        <li><b>Công bằng:</b> server bốc ngẫu nhiên từng giây, không có tỷ số định sẵn. Phần lời của nhà cái từ 4% đến 12% tùy kèo.</li>
+        <li><b>Cược xiên:</b> ghép 2 đến 4 cửa khác loại kèo của trận này vào một phiếu (trừ tỷ số chính xác). Phải trúng hết mới thắng, trượt một cửa là thua, hòa kèo chấp thì hoàn tiền cả phiếu. Các cửa cùng trận ảnh hưởng nhau nên tỷ lệ chung không bằng tích các tỷ lệ.</li>
+        <li><b>Rút tiền sớm:</b> vào "Cược của tôi" để bán lại phiếu đang chờ, nhận 95% giá trị của phiếu lúc đó. Giá đổi từng giây và tạm khoá cùng lúc với kèo.</li>
+        <li><b>Công bằng:</b> server bốc ngẫu nhiên từng giây, không có tỷ số định sẵn. Phần lời của nhà cái từ 4% đến 12% tùy kèo, cược xiên 8%.</li>
         <li><b>Tiền ảo:</b> số dư VNĐ chỉ để giải trí, không đổi ra tiền thật.</li>
       </ul>`);
   }
 
   _openLog() {
-    const mine = this.log.map((r) => `<tr><td>${esc(r.match)}${r.score ? `<br><small>${r.score}</small>` : ''}</td><td>${esc(r.label)}<br><small>${short(r.stake)} @${odd(r.odds)}</small></td>
-      <td class="${r.status}">${r.status === 'win' ? `+${fmt(r.payout - r.stake)}` : r.status === 'push' ? 'Hoàn tiền' : `-${fmt(r.stake)}`}</td></tr>`).join('');
+    const mine = this.log.map((r) => `<tr><td>${esc(r.match)}${r.score ? `<br><small>${r.score}</small>` : ''}</td><td>${esc(r.label)}<br><small>${short(r.stake)} @${odd(r.odds)}${r.status === 'cash' ? ', rút sớm' : ''}</small></td>
+      <td class="${r.status}">${r.status === 'win' || r.status === 'cash' ? `${r.payout < r.stake ? '-' : '+'}${fmt(Math.abs(r.payout - r.stake))}` : r.status === 'push' ? 'Hoàn tiền' : `-${fmt(r.stake)}`}</td></tr>`).join('');
     const past = (this.state?.history || []).map((m) => `<li>${esc(m.home)} <b>${m.score.join(' - ')}</b> ${esc(m.away)}</li>`).join('');
     this._openModal('Lịch sử', `<h4 class="fb-h">Cược của bạn</h4>${mine ? `<table class="bac-log"><thead><tr><th>Trận</th><th>Cửa</th><th>Lãi / lỗ</th></tr></thead><tbody>${mine}</tbody></table>` : '<p>Bạn chưa có cược nào được chốt.</p>'}
       <h4 class="fb-h">Các trận vừa đá</h4>${past ? `<ul class="fb-past">${past}</ul>` : '<p>Chưa có trận nào kết thúc từ lúc server mở.</p>'}`);

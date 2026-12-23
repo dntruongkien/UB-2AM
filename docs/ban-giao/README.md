@@ -15,7 +15,7 @@ Sau đó (23/12): `test_bach` đã sửa theo chiêu Q mới, 112 test đều đ
 ## Đã có
 - **ARAM:** 10 tướng, 8 tướng đủ Q/E/R. Map, trụ, lính, animation mới. Phòng bằng mã, tự kết nối lại, đầu hàng, thoát trận, đổi phím.
 - **VALORANT:** phòng 2 đội tối đa 10 người, thắng 8 hiệp, mua súng/giáp/lựu đạn, hoàn đồ, map THPT Uông Bí, bãi tập The Range, chế độ khám phá map.
-- **7xbet:** Tài Xỉu, Baccarat (Đăng chia bài), Bet Bóng 3 phút có kèo đổi theo trận.
+- **7xbet:** Tài Xỉu, Baccarat (Đăng chia bài), Bet Bóng 3 phút có kèo đổi theo trận, cược xiên, rút tiền sớm.
 - **Chung:** bắt buộc đăng nhập, ví tiền ảo, shop, hòm súng, kho đồ kiểu VALORANT, ba mức đồ họa.
 
 ## Đang chờ chủ dự án
@@ -28,7 +28,6 @@ Sau đó (23/12): `test_bach` đã sửa theo chiêu Q mới, 112 test đều đ
 ## Chưa làm
 - **Vanh** và **Kai** chưa có chiêu, nên chỉ số gốc đang được nâng để bù.
 - VALORANT: xem đồng đội sau khi chết, tiếng bước chân địch, gỡ bom một nửa.
-- Bet Bóng: cược xiên, rút tiền sớm.
 - Chế độ FC Online.
 - Cập nhật `README.md`, `specs/`.
 
