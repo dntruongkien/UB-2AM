@@ -2772,6 +2772,8 @@ export class TacticalRange {
     if (!this.campus) this.campus = buildUongBiCampus(this.scene, { renderer: this.renderer });
     this.range.group.visible = false;
     this.campus.group.visible = true;
+    this.campus.setParkedCars(this.mode === 'online'); // xe che chỉ có trong trận, ở mọi mức đồ họa
+    this._blockersFor = null; // khối che chớp sáng đổi theo xe
     this._applyGraphics();
     this.solids = this.campus.solids;
     this.campus.applyEnvironment(this.scene);

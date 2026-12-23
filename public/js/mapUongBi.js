@@ -1769,7 +1769,12 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
     growHedge(B, plants, bx, 0.62, bz, 2.1, 0.34, 0.55, bx + 40);
   }
 
+  // Xe đỗ là lớp riêng: có trong trận đấu, cất đi khi khám phá map
+  const lists = [solids, colliders, minimapItems];
+  const before = lists.map((l) => l.length);
   buildParkedCars({ B, M, mats: town, addBox, signMat, minimapItems });
+  const parked = lists.map((l, i) => l.slice(before[i]));
+  let parkedOn = true;
   B.chunk = 'yard';
 
   // Lá khô rơi trên sân quanh gốc cây
@@ -1888,7 +1893,7 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
   }
 
   // Độ thoáng trời: tính từ chính các khối khuôn
-  const shade = frame.children.filter((m) => m.geometry === unitBox).map((m) => ({
+  const shade = frame.children.filter((m) => m.geometry === unitBox && !parked[0].includes(m)).map((m) => ({
     minX: m.position.x - m.scale.x / 2, maxX: m.position.x + m.scale.x / 2,
     minY: m.position.y - m.scale.y / 2, maxY: m.position.y + m.scale.y / 2,
     minZ: m.position.z - m.scale.z / 2, maxZ: m.position.z + m.scale.z / 2,
@@ -1915,6 +1920,17 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
 
   return {
     group, sun, solids, colliders, ramps, minimapItems, dummySpots, triangles,
+    // Bật hoặc cất xe đỗ: cả hình, khối chặn đạn, va chạm và ký hiệu trên bản đồ nhỏ
+    setParkedCars(on) {
+      if (on === parkedOn) return;
+      parkedOn = on;
+      lists.forEach((list, i) => {
+        if (on) list.push(...parked[i]);
+        else for (const it of parked[i]) list.splice(list.indexOf(it), 1);
+      });
+      for (const m of parked[0]) m.visible = on;
+      for (const m of group.children) if (m.name === 'campus:parking') m.visible = on;
+    },
     // Màu trời và sương của map (gọi khi vào map)
     applyEnvironment(s) {
       s.background = new THREE.Color(HORIZON);

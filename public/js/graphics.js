@@ -17,7 +17,7 @@ const ROWS = [
   { key: 'res', name: 'Độ nét hình', note: 'Giảm mục này giúp máy yếu nhiều nhất', opts: [[0.5, '50%'], [0.75, '75%'], [1, '100%'], [2, 'Tối đa']] },
   { key: 'auto', name: 'Tự giảm độ nét khi giật', note: 'Hạ dần nếu dưới 45 FPS, tăng lại khi mượt', opts: ONOFF },
   { key: 'shadow', name: 'Bóng đổ', opts: [[0, 'Tắt'], [1, 'Vừa'], [2, 'Nét']] },
-  { key: 'detail', name: 'Chi tiết cảnh', note: 'Lá cây, cỏ, chất liệu, sương, xe và chim', opts: [[0, 'Ít'], [1, 'Vừa'], [2, 'Đầy đủ']] },
+  { key: 'detail', name: 'Chi tiết cảnh', note: 'Lá cây, cỏ, chất liệu, sương và chim', opts: [[0, 'Ít'], [1, 'Vừa'], [2, 'Đầy đủ']] },
   { key: 'fx', name: 'Hiệu ứng', note: 'Hạt, ánh chớp và làm mờ nền menu', opts: [[0, 'Ít'], [1, 'Vừa'], [2, 'Đầy đủ']] },
   { key: 'aa', name: 'Khử răng cưa', note: 'Đổi xong cần tải lại trang', opts: ONOFF },
   { key: 'cap', name: 'Giới hạn FPS', note: 'Giúp máy bớt nóng và chạy đều hơn', opts: [[30, '30'], [60, '60'], [120, '120'], [0, 'Không']] },

@@ -371,7 +371,6 @@ export function buildTraffic(group, mats, makeBatcher) {
   const items = [];
   const add = (fn, x, dir, speed, phase) => {
     const g = new THREE.Group();
-    g.name = 'extra';
     const b = makeBatcher();
     b.chunk = 'world-traffic';
     fn(b);
@@ -393,7 +392,7 @@ export function buildTraffic(group, mats, makeBatcher) {
     for (const v of items) {
       const s = ((t * v.speed + v.phase) % L) - L / 2;
       v.g.position.z = v.dir * s;
-      v.g.visible = Math.abs(s) < 140 && !v.g.userData.hide;
+      v.g.visible = Math.abs(s) < 140;
     }
   };
 }
