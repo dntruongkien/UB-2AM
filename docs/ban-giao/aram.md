@@ -11,14 +11,16 @@
 | `minh_anh` | Hỗ trợ | Dung Dịch Trắng / Vợt Khổng Lồ / Mưa Cúp Vàng |
 | `dat_trinh` | Đấu Sĩ | Gậy Xoay Hất Tung / Bi Số 8 / Tam Thức Cơ Thủ |
 | `dang` | Đấu Sĩ | Lên Sàn! / Cú Đấm Dằn Mặt / Không Phục! (nội tại Máu Nóng) |
-| `vanh` | Đấu Sĩ | chưa có |
-| `kai` | Xạ thủ | chưa có |
+| `vanh` | Đấu Sĩ | Cào Ba Nhát / Ở Yên Đó Nhé! / Lên Cơn |
+| `kai` | Xạ thủ | Đổ Xúc Xắc / Rút Vốn / Tất Tay |
 
 Số liệu nằm trong `shared/game_config.json`. Hệ số từng chiêu (`damagePerLevel`, `healPerLevel`, `shieldPerLevel`, `stun`, `pulseDamagePerLevel`...) cũng đọc từ đó, không viết cứng trong engine.
 
 ## Quyết định đã chốt
 - Cân bằng theo **vai trò**, không theo 1v1 đều nhau. Đấu sĩ/sát thủ áp sát được xạ thủ thì phải thắng; không tướng nào quá mạnh tổng thể.
-- Khi thêm chiêu cho Vanh và Kai phải hạ chỉ số gốc về mức vai trò (cũ: Vanh 680 máu, +84/cấp, 62 sát thương; Kai +68 máu/cấp, +9 sát thương/cấp).
+- Vanh: chủ dự án yêu cầu E để mèo ở lại rồi lao đi, ấn lại để về với mèo; Q và R do Claude nghĩ. Q cào thì mèo đang đợi cũng cào quanh nó. Hồi chiêu E tính từ lúc quay về, hết 4 giây hoặc chết.
+- Kai: chủ dự án chọn hướng "Nhà cái". R thắng khi Kai hoặc đồng đội hạ mục tiêu; hết giờ hoặc mục tiêu chết vì lý do khác là thua (R hồi thêm 6 giây).
+- Có chiêu rồi nên chỉ số gốc của Vanh và Kai đã hạ. Mức cũ (Vanh 680 máu, 62 sát thương) thì bot đo Vanh chỉ thắng 38% ở 3v3, nên chọn 840 máu +112, 70 sát thương +9,5; Kai 62 sát thương +8, máu +68. Bot đo 5v5: Vanh 48%, Kai 50%.
 - Thế Anh miễn mọi khống chế trong 1 giây tụ lực R, vẫn nhận sát thương. Nhà tù của Dũng vẫn bắt được (lựa chọn của Claude).
 - Hồi chiêu vẫn giảm khi đang chết. Chiêu nhiều nhịp bắt đầu hồi từ lúc chết.
 - Minh Anh: bấm R lần nữa để hủy, sau 0,4 giây đầu; không hoàn hồi chiêu (0,4 giây và việc không hoàn là Claude chọn). Khi dùng R thì cưỡi dê và đứng im.
@@ -34,7 +36,7 @@ Số liệu nằm trong `shared/game_config.json`. Hệ số từng chiêu (`dam
 ## Animation và hiệu ứng
 - `heroAnim.js`: `HEROES` là dáng đứng/chạy/đánh, `CLIPS` là động tác theo khung, `HOLDS` là trạng thái lặp, `detectActions()` đoán động tác từ chênh lệch giữa các snapshot. Chiêu mới = thêm một clip và một luật ở đó.
 - Đòn trong clip phải chạm ở khoảng 0,1 giây, vì server tính trúng ngay lúc bắt đầu đánh. Nhịp gậy Q/R1 và vợt E phải khớp vệt trong `fx.js` (0,36 / 0,3 giây).
-- `animator.js` dựng mô hình; `heroPolish.js` gộp lưới và viền sáng; `fx.js` là hiệu ứng dùng lại đối tượng. Hiệu ứng riêng: `bachAssets.js`, `minhAnhAssets.js` (tiền tố `ma_`), `dangAssets.js` (tiền tố `dang_`).
+- `animator.js` dựng mô hình; `heroPolish.js` gộp lưới và viền sáng; `fx.js` là hiệu ứng dùng lại đối tượng. Hiệu ứng riêng: `bachAssets.js`, `minhAnhAssets.js` (tiền tố `ma_`), `dangAssets.js` (tiền tố `dang_`), `vanhAssets.js` (`vanh_`), `kaiAssets.js` (`kai_`). Nhịp Q của Vanh (0,08 / 0,23 / 0,38 giây) phải khớp clip `vanh_q`.
 - Hiệu ứng quanh đầu dùng `headY`/`headScale` trong `heroPolish.js`.
 - `createHeroMesh`, `updateHeroMesh` còn được VALORANT và ảnh ở menu dùng: giữ nguyên cách gọi.
 
