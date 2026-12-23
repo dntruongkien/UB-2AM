@@ -56,7 +56,8 @@ const CROSSHAIRS = {
 // Bảng súng. dmg: [[đến_mét, đầu, thân, chân], ...]
 // spread (độ): base = phát đầu khi đứng yên; perShot/max = nở tâm khi xả;
 //   recover = số "phát" hồi mỗi giây; run/walk/air = cộng thêm khi di chuyển.
-// recoil (độ): up/upMax = giật dọc; side/sideAfter = lắc ngang sau N viên.
+// recoil (độ): up/upMax = giật dọc; side/sideAfter = lắc ngang sau N viên;
+//   ease = mấy viên đầu giật nhẹ: tăng dần từ một nửa, đủ mức sau N viên.
 // ----------------------------------------------------------------------------
 export const WEAPONS = {
   ranger: {
@@ -64,7 +65,7 @@ export const WEAPONS = {
     reload: 1.75, equip: 0.5, move: 1.0, model: 'pistol', color: 0x3f4654,
     dmg: [[30, 78, 26, 22], [999, 66, 22, 18]],
     spread: { base: 0.4, perShot: 0.55, max: 2.6, recover: 7, run: 3.0, walk: 0.9, air: 8, crouch: 0.85 },
-    recoil: { up: 0.55, upMax: 3, side: 0.3, sideAfter: 3 },
+    recoil: { up: 0.55, upMax: 3, side: 0.3, sideAfter: 3, ease: 4 },
     sound: { f: 2600, d: 0.11, v: 0.55, thump: 0.5 },
   },
   magnum: {
@@ -72,7 +73,7 @@ export const WEAPONS = {
     reload: 2.25, equip: 0.6, move: 1.0, model: 'revolver', color: 0x6b5b3e,
     dmg: [[30, 159, 55, 46], [999, 145, 50, 43]],
     spread: { base: 0.25, perShot: 2.0, max: 4, recover: 3, run: 4.5, walk: 1.6, air: 10, crouch: 0.85 },
-    recoil: { up: 3.2, upMax: 6, side: 0.6, sideAfter: 1 },
+    recoil: { up: 3.2, upMax: 6, side: 0.6, sideAfter: 1, ease: 3 },
     sound: { f: 1500, d: 0.22, v: 0.85, thump: 1 },
   },
   hornet: {
@@ -80,7 +81,7 @@ export const WEAPONS = {
     reload: 2.25, equip: 0.75, move: 0.97, model: 'smg', color: 0x2f3b4a, silenced: true,
     dmg: [[20, 78, 26, 22], [999, 66, 22, 18]],
     spread: { base: 0.4, perShot: 0.17, max: 2.8, recover: 7, run: 1.6, walk: 0.45, air: 6, crouch: 0.85 },
-    recoil: { up: 0.32, upMax: 3.2, side: 0.45, sideAfter: 6 },
+    recoil: { up: 0.32, upMax: 3.2, side: 0.45, sideAfter: 6, ease: 5 },
     sound: { f: 1800, d: 0.07, v: 0.32, thump: 0 },
   },
   breaker: {
@@ -88,7 +89,7 @@ export const WEAPONS = {
     reload: 2.2, equip: 0.9, move: 0.95, model: 'shotgun', color: 0x4a3b2f, pellets: 12,
     dmg: [[10, 34, 17, 14], [15, 24, 12, 10], [999, 12, 6, 5]],
     spread: { base: 3.4, perShot: 0, max: 0, recover: 5, run: 0.6, walk: 0, air: 1.5, crouch: 1 },
-    recoil: { up: 2.2, upMax: 4.5, side: 0.4, sideAfter: 1 },
+    recoil: { up: 2.2, upMax: 4.5, side: 0.4, sideAfter: 1, ease: 3 },
     sound: { f: 1200, d: 0.25, v: 0.95, thump: 1.2 },
   },
   thunder: {
@@ -96,7 +97,7 @@ export const WEAPONS = {
     reload: 2.5, equip: 1.0, move: 0.93, model: 'rifle', color: 0x3a2f45, ads: 1.25,
     dmg: [[999, 160, 40, 34]],
     spread: { base: 0.25, perShot: 0.32, max: 4, recover: 5.5, run: 6, walk: 1.7, air: 10, crouch: 0.85 },
-    recoil: { up: 0.95, upMax: 7, side: 0.85, sideAfter: 6 },
+    recoil: { up: 0.95, upMax: 7, side: 0.85, sideAfter: 6, ease: 5 },
     sound: { f: 1900, d: 0.14, v: 0.7, thump: 0.9 },
   },
   ghost: {
@@ -104,7 +105,7 @@ export const WEAPONS = {
     reload: 2.5, equip: 1.0, move: 0.93, model: 'rifle_silenced', color: 0x2c3e3a, ads: 1.25, silenced: true,
     dmg: [[15, 156, 39, 33], [30, 140, 35, 29], [999, 124, 31, 26]],
     spread: { base: 0.2, perShot: 0.26, max: 3.6, recover: 6, run: 6, walk: 1.7, air: 10, crouch: 0.85 },
-    recoil: { up: 0.8, upMax: 6, side: 0.7, sideAfter: 7 },
+    recoil: { up: 0.8, upMax: 6, side: 0.7, sideAfter: 7, ease: 5 },
     sound: { f: 2200, d: 0.08, v: 0.38, thump: 0 },
   },
   longbow: {
@@ -112,7 +113,7 @@ export const WEAPONS = {
     reload: 3.7, equip: 1.2, move: 0.85, model: 'sniper', color: 0x2e3a2a, scope: 2.5,
     dmg: [[999, 255, 150, 127]],
     spread: { base: 0, unscoped: 5, perShot: 0, max: 0, recover: 2, run: 6, walk: 3, air: 10, crouch: 1 },
-    recoil: { up: 4, upMax: 6, side: 0, sideAfter: 9 },
+    recoil: { up: 4, upMax: 6, side: 0, sideAfter: 9, ease: 2 },
     sound: { f: 900, d: 0.35, v: 1, thump: 1.6 },
   },
   knife: {
@@ -1696,11 +1697,12 @@ export class TacticalRange {
 
   _recoilOffset(w, n) {
     const r = w.recoil;
-    const up = Math.min(r.upMax, n * r.up);
+    const ease = Math.min(1, 0.5 + (0.5 * n) / r.ease);
+    const up = Math.min(r.upMax, n * r.up) * ease;
     let side = 0;
     if (n > r.sideAfter) {
       const k = n - r.sideAfter;
-      side = Math.min(3.5, k * r.side) * Math.sin(k * 0.55 + 0.6);
+      side = Math.min(3.5, k * r.side) * Math.sin(k * 0.55 + 0.6) * ease;
     }
     return { up, side };
   }
