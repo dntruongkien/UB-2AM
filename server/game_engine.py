@@ -1775,6 +1775,8 @@ class GameEngine:
         # Cập nhật hiệu ứng hình ảnh
         self.effects = [e for e in self.effects if e["ttl"] > dt]
         for e in self.effects:
+            # Giữ thời gian sống gốc: thiếu maxTtl thì client tưởng mỗi snapshot là một hiệu ứng mới và vẽ chồng
+            e.setdefault("maxTtl", e["ttl"])
             e["ttl"] -= dt
             if e.get("type") == "healing_aura":
                 owner = self.heroes.get(e.get("ownerId"))

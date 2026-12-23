@@ -43,7 +43,7 @@ Biến môi trường: `PORT`, `SNAPSHOT_HZ` (mặc định 60), `UB2AM_DB` (m�
 - Số liệu súng, giáp và điểm xuất phát nằm ở **cả** `server/fps_match.py` và client (`tactical.js`, `mapUongBi.js`). Sửa một bên phải sửa bên kia.
 - `HITBOX` trong `fpsHero.js` phải giống class `Dummy` trong `tactical.js`.
 - Khống chế mới trong `game_engine.py` phải hỏi `self._cc_immune(target)`; hồi chiêu mới phải nằm trong `_tick_cooldowns`.
-- Phần tử trong `effects` của server phải có `maxTtl`, nếu không client vẽ chồng mỗi snapshot.
+- Phần tử trong `effects` của server cần `maxTtl` không đổi suốt đời hiệu ứng, nếu không client vẽ chồng mỗi snapshot. `_step` tự điền khi thiếu; đừng bỏ dòng đó.
 - Đổi bước mô phỏng bóng đá thì đổi cả bảng xác suất trong `football.py`, nếu không tỷ lệ cược bị lợi dụng.
 - `data/` chứa tài khoản thật của người chơi: không commit, không xóa, không ghi thử vào đó.
 - `README.md` và `specs/` đã lạc hậu; khi mâu thuẫn thì tin code và `docs/ban-giao/`.
