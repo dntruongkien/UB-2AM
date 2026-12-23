@@ -2569,10 +2569,15 @@ export class TacticalRange {
     this._lock();
   }
 
-  /** Gọi khi WebSocket kết nối lại. */
-  onReconnect() {
-    if (this.active && this.room) {
-      // Server đã xoá ta khỏi phòng khi mất kết nối
+  /** Mất kết nối: ngừng gửi vị trí cho tới khi biết server đang để ta đứng ở đâu. */
+  onDisconnect() {
+    if (this.net) { this.net.resync = true; this.net.acting = null; }
+  }
+
+  /** Gọi khi WebSocket kết nối lại. kept = server vẫn giữ chỗ trong phòng. */
+  onReconnect(kept) {
+    if (this.active && this.room && !kept) {
+      // Quá thời gian giữ chỗ (hoặc server khởi động lại): đã bị xoá khỏi phòng
       this._roomToast('Mất kết nối tới server — bạn đã rời phòng.');
       if (this.mode === 'online') this._endRoomMatch();
       this.room = null;
@@ -2658,6 +2663,13 @@ export class TacticalRange {
       this.inv.secondary = me.secondary ? { id: me.secondary, ammo: WEAPONS[me.secondary].mag, reserve: WEAPONS[me.secondary].reserve } : null;
       this.slot = null;
       this._equip(this.inv.primary ? 'primary' : 'secondary', true);
+    }
+    // Vừa vào trận hoặc kết nối lại: đứng đúng chỗ server đang giữ
+    if (net.resync) {
+      net.resync = false;
+      net.buf = [{ t: now, players: st.players }];
+      p.pos.set(me.x, me.y, me.z);
+      p.vel.set(0, 0, 0);
     }
     // Mua súng: đồng bộ súng chính / phụ
     for (const s of ['primary', 'secondary']) {
@@ -2846,7 +2858,7 @@ export class TacticalRange {
     const net = this.net;
     if (!net) return;
     // Gửi vị trí 20 lần/giây
-    if (now - net.lastSend >= 0.05) {
+    if (!net.resync && now - net.lastSend >= 0.05) {
       net.lastSend = now;
       const p = this.p;
       const c = this._cur();
@@ -3001,7 +3013,7 @@ export class TacticalRange {
         p.vel.copy(m.vel); p.onGround = m.onGround !== false; p.stepAcc = m.stepAcc;
         spec.scoped = !!s.sc;
         if (s.weapon !== spec.weapon) {
-          this._holdModel(s.weapon, null, !spec.weapon, WEAPONS[s.weapon]?.equip ?? 0.45);
+          this._holdModel(s.weapon, s.skin || null, !spec.weapon, WEAPONS[s.weapon]?.equip ?? 0.45);
           spec.weapon = s.weapon;
           spec.reloading = false;
         }
@@ -3322,7 +3334,7 @@ export class TacticalRange {
       const col = (sq) => {
         const list = room.members.filter((m) => m.squad === sq);
         return `<div class="fps-team t${sq}"><h4>ĐỘI ${sq} <small>${sq === 1 ? 'Công trước' : 'Thủ trước'} • ${list.length}/5</small></h4>
-          ${list.map((m) => `<div class="fps-mem ${m.id === this.myId ? 'me' : ''}">${m.id === room.host ? '👑 ' : ''}${escHtml(m.name)}${m.id === this.myId ? ' (bạn)' : ''}</div>`).join('') || '<div class="fps-mem empty">Trống</div>'}
+          ${list.map((m) => `<div class="fps-mem ${m.id === this.myId ? 'me' : ''}">${m.id === room.host ? '👑 ' : ''}${escHtml(m.name)}${m.id === this.myId ? ' (bạn)' : ''}${m.online === false ? ' (mất kết nối)' : ''}</div>`).join('') || '<div class="fps-mem empty">Trống</div>'}
           ${me && me.squad !== sq ? `<button type="button" class="btn secondary" data-r="team" data-squad="${sq}">Sang đội ${sq}</button>` : ''}
         </div>`;
       };
@@ -3508,7 +3520,7 @@ export class TacticalRange {
     this.mode = 'online';
     this.matchMap = room.map || 'campus';
     this._ensureCampus();
-    this.net = { myId: this.myId, me: null, state: null, buf: [], avatars: new Map(), spawnSeq: -1, lastSend: 0, stateAt: 0, acting: null };
+    this.net = { myId: this.myId, me: null, state: null, buf: [], avatars: new Map(), spawnSeq: -1, lastSend: 0, stateAt: 0, acting: null, resync: true };
     if (!this.bombMesh) this._buildBombMesh();
     this.el.round.classList.remove('hidden');
     this.el.credits.classList.remove('hidden');

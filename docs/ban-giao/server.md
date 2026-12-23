@@ -4,7 +4,9 @@
 - ARAM mô phỏng 120 tick/giây, gửi 60 snapshot/giây. Mỗi kết nối có hàng đợi gửi riêng. Trên Windows server bật timer 1 ms.
 - VALORANT gửi trạng thái 20 lần/giây. Vòng `fps_loop` ngủ 1/40 giây để chia hết khoảng gửi 0,05 giây; để 1/30 thì chỉ còn 15 lần/giây.
 - `public/js/netcode.js`: nội suy có độ trễ tự chỉnh, dự đoán tướng của mình bằng `seq`/`ack`.
-- Rớt mạng: giữ chỗ 60 giây trong trận, 15 giây ở sảnh, token trong `sessionStorage`. Tự bấm thoát trận (`leave_room`) thì rời hẳn, không giữ chỗ.
+- Rớt mạng: giữ chỗ 60 giây trong trận, 15 giây ở sảnh, token trong `sessionStorage`. Áp dụng cho cả ARAM và VALORANT. Tự bấm thoát trận (`leave_room`, `fps_room_leave`) thì rời hẳn, không giữ chỗ.
+- VALORANT lúc rớt mạng: nhân vật đứng yên và vẫn bị bắn được, bom đang cầm rơi ra. Vào lại (kể cả tải lại trang) thì client bám theo vị trí server đang giữ (`net.resync` trong `tactical.js`).
+- Nối lại khi kết nối cũ chưa đóng (đổi Wi-Fi sang 4G): server gửi `probe`, client còn sống phải trả `alive` trong 1,5 giây (`PROBE_TIMEOUT`). Không trả lời thì kết nối mới thế chỗ; có trả lời (nhân đôi tab) thì tab mới là người chơi khác.
 
 ## Tài khoản
 - `server/accounts.py`: SQLite `data/accounts.db`, mật khẩu băm scrypt, phiên 30 ngày, API `/api/*`, WebSocket nhận `?auth=`.
