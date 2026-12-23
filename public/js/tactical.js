@@ -123,7 +123,7 @@ export const WEAPONS = {
 };
 
 // Thời gian (giây) để tâm hồi hẳn về vị trí cũ sau khi ngừng bắn
-const RECOIL_RESET = { ranger: 0.28, magnum: 0.4, hornet: 0.3, breaker: 0.4, thunder: 0.375, ghost: 0.35, longbow: 0.5 };
+const RECOIL_RESET = { ranger: 0.28, magnum: 0.2, hornet: 0.3, breaker: 0.4, thunder: 0.375, ghost: 0.35, longbow: 0.5 };
 
 const UTILS = {
   frag: { name: 'Lựu đạn', key: '4', max: 1, color: 0x3d4a2c },
