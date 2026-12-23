@@ -143,7 +143,7 @@ class FpsMatch:
             "id": pid, "name": name, "squad": squad, "hero": hero,
             "x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0, "pitch": 0.0, "crouch": 0.0,
             "hp": 100, "armor": 0, "armorMax": 0, "alive": False, "respawnAt": now,
-            "weapon": DEFAULT_PISTOL, "primary": None, "secondary": DEFAULT_PISTOL,
+            "weapon": DEFAULT_PISTOL, "primary": None, "secondary": DEFAULT_PISTOL, "skins": {},
             "utils": {"frag": 0, "smoke": 0, "flash": 0}, "bought": [],
             "credits": START_CREDITS, "kills": 0, "deaths": 0,
             "lastShot": -10.0, "rl": 0, "act": None, "actStart": 0.0, "lastMove": 0.0, "spawnSeq": 0,
@@ -295,6 +295,7 @@ class FpsMatch:
         w = d.get("weapon")
         if w in (p["primary"], p["secondary"], "knife") or w in UTILS:
             p["weapon"] = w
+            p["skins"][w] = d.get("skin")  # app.py đã kiểm quyền sở hữu
         if self.phase == "buy":
             return  # đứng yên ở điểm xuất phát trong lúc mua đồ
         try:
@@ -753,7 +754,7 @@ class FpsMatch:
                 "id": p["id"], "name": p["name"], "squad": p["squad"], "side": self.side_of(p["squad"]),
                 "x": round(p["x"], 3), "y": round(p["y"], 3), "z": round(p["z"], 3),
                 "yaw": round(p["yaw"], 4), "pitch": round(p["pitch"], 4), "crouch": round(p["crouch"], 2),
-                "hp": p["hp"], "alive": p["alive"], "weapon": p["weapon"], "rl": p["rl"], "hero": p.get("hero"),
+                "hp": p["hp"], "alive": p["alive"], "weapon": p["weapon"], "skin": p["skins"].get(p["weapon"]), "rl": p["rl"], "hero": p.get("hero"),
                 "kills": p["kills"], "deaths": p["deaths"],
                 "bomb": bool(self.bomb and self.bomb.get("carrier") == p["id"]),
                 "act": p["act"], "actT": round(now - p["actStart"], 2) if p["act"] else 0,

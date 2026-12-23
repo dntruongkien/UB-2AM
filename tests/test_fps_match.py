@@ -31,6 +31,16 @@ class FpsMatchTest(unittest.TestCase):
         self.assertEqual(self.m.side_of(self.dfn["squad"]), "def")
         self.assertEqual(self.m.bomb["carrier"], "a")
 
+    def test_skin_follows_the_weapon_in_hand(self):
+        self.atk["primary"] = "thunder"
+        skin = lambda: next(p for p in self.m.public_state(0.0)["players"] if p["id"] == "a")["skin"]
+        self.m.input("a", {"weapon": "thunder", "skin": "vandal_gaia"}, 0.0)
+        self.assertEqual(skin(), "vandal_gaia")
+        self.m.input("a", {"weapon": "ranger", "skin": None}, 0.0)
+        self.assertIsNone(skin())
+        self.m.input("a", {"weapon": "ghost", "skin": "phantom_oni"}, 0.0)  # không có Phantom trong tay
+        self.assertIsNone(skin())
+
     def test_buy_spends_credits_and_only_in_buy_phase(self):
         self.assertIsNotNone(self.m.buy("a", "thunder"))  # 800 < 2900
         self.assertIsNone(self.m.buy("a", "magnum"))
