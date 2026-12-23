@@ -35,6 +35,7 @@ const PROJ_THEME = {
   boxing_glove_v2: { color: 0xf472b6, color2: 0xfce7f3, kind: 'spark' }, // Đăng v2: đấm găng boxing hồng
   cat_claw_slash: { color: 0xfb923c, color2: 0xfffbeb, kind: 'spark' }, // Vanh: vết xước mèo cào
   casino_chip: { color: 0xf59e0b, color2: 0xdc2626, kind: 'spark' },    // Kai: xu bet casino
+  kai_dice: { color: 0x7f1d1d, color2: 0xb45309, kind: 'spark' },       // Kai Q: xúc xắc
   handcuffs: { color: 0xe2e8f0, color2: 0x93c5fd, kind: 'spark' },      // Dũng R: còng tay
   eight_ball: { color: 0x4c1d95, color2: 0x1e1b4b, kind: 'spark' },
   void_eye: { color: 0x7e22ce, color2: 0x1e1b4b, kind: 'spark' },      // Bách Q: mắt hư không
@@ -735,9 +736,9 @@ export class HeroFX {
             this.lastAttack.set(h.id, this.now);
             this._attackFx(h, heroCol);
           }
-          // Đạt Trịnh, Minh Anh, Đăng có hiệu ứng riêng cho từng chiêu -> bỏ vầng sáng chung khi tung chiêu
+          // Đạt Trịnh, Minh Anh, Đăng, Vanh, Kai có hiệu ứng riêng cho từng chiêu -> bỏ vầng sáng chung khi tung chiêu
           // Lúc bật Susanoo cũng bỏ, vì chiêu đã có vòng và cột tím riêng
-          if (h.anim === 'skill' && p.anim !== 'skill' && !(h.susanoo && !p.susanoo) && h.heroId !== 'dat_trinh' && h.heroId !== 'minh_anh' && h.heroId !== 'dang') {
+          if (h.anim === 'skill' && p.anim !== 'skill' && !(h.susanoo && !p.susanoo) && h.heroId !== 'dat_trinh' && h.heroId !== 'minh_anh' && h.heroId !== 'dang' && h.heroId !== 'vanh' && h.heroId !== 'kai') {
             this.ring(h.x, h.y, heroCol, 12, 75, 0.45);
             this.rise(h.x, h.y, 26, heroCol, 16, 170, 6, 0.6);
             this.beam(h.x, h.y, heroCol, 24, 110, 0.35);
@@ -907,7 +908,8 @@ export class HeroFX {
   }
 
   _spawnServerEffect(e) {
-    if (e.type && (e.type.startsWith('ma_') || e.type.startsWith('dang_'))) return; // chiêu Minh Anh, Đăng do minhAnhAssets.js, dangAssets.js vẽ
+    // chiêu Minh Anh, Đăng, Vanh, Kai do minhAnhAssets.js, dangAssets.js, vanhAssets.js, kaiAssets.js vẽ
+    if (e.type && /^(ma|dang|vanh|kai)_/.test(e.type)) return;
     let col = 0xffffff;
     if (e.color && e.color[0] === '#') col = parseInt(e.color.slice(1, 7), 16);
     _c2.setHex(col);

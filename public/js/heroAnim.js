@@ -536,6 +536,32 @@ const CLIPS = {
       [0.22, { twist: -0.58, az: 0.9, ay: -0.85, px: 4, lean: 0.1, bx: 6, by: -0.5, oz: 0.4, lx: -7, rx: 10 }, 'io'],
     ],
   },
+  // Q: ba nhát, chạm ở 0,08 / 0,23 / 0,38 giây (windup + interval trong game_config.json)
+  vanh_q: {
+    dur: 0.66, keys: [
+      [0.05, { twist: -0.6, az: 1.3, ay: -0.8, lean: 0.05, by: -1, oz: 0.3, lx: 3, rx: -4 }, 'out'],
+      [0.13, { twist: 0.75, az: -0.2, ay: 0.7, px: 5, lean: 0.36, bx: 6, by: -4, oz: -0.5, lx: 10, rx: -9 }, 'out'],
+      [0.19, { twist: 0.75, az: -0.2, ay: 0.7, px: 5, lean: 0.36, bx: 6, by: -4, oz: -0.5, lx: 10, rx: -9 }, 'io'],
+      [0.28, { twist: -0.6, az: 0.95, ay: -0.8, px: 5, lean: 0.16, bx: 7, by: -1, oz: 0.4, lx: 9, rx: -8 }, 'out'],
+      [0.34, { twist: -0.6, az: 0.95, ay: -0.8, px: 5, lean: 0.16, bx: 7, by: -1, oz: 0.4, lx: 9, rx: -8 }, 'io'],
+      [0.43, { twist: 0.85, az: -0.35, ay: 0.8, px: 7, lean: 0.46, bx: 9, by: -5, oz: -0.6, lx: 12, rx: -11 }, 'out'],
+      [0.52, { twist: 0.85, az: -0.35, ay: 0.8, px: 7, lean: 0.46, bx: 9, by: -5, oz: -0.6, lx: 12, rx: -11 }, 'io'],
+    ],
+  },
+  vanh_e: {
+    dur: 0.42, keys: [
+      [0.05, { lean: 0.75, by: -5, bx: 5, az: 0.6, ay: -0.5, px: 5, oz: -1.0, lx: 13, rx: -13, ry: 5, twist: -0.3 }, 'out'],
+      [0.17, { lean: 0.62, by: -5, bx: 7, az: -0.2, ay: 0.7, px: 5, oz: -0.9, lx: 13, rx: -12, twist: 0.6 }, 'out'],
+      [0.26, { lean: 0.45, by: -4, bx: 5, az: -0.3, ay: 0.75, oz: -0.6, lx: 10, rx: -9, twist: 0.6 }, 'io'],
+    ],
+  },
+  vanh_r: {
+    dur: 0.7, keys: [
+      [0.08, { az: 0.1, ay: 0.9, oz: 0.2, oy: -0.6, lean: 0.42, by: -5.5, lx: 4, rx: -4, fw: 2 }, 'out'],
+      [0.22, { az: 0.9, ay: -1.0, oz: 0.9, oy: 1.0, lean: -0.26, by: 1.6, lx: 4, rx: -5, fw: 4 }, 'out3'],
+      [0.44, { az: 0.95, ay: -1.05, oz: 0.95, oy: 1.05, lean: -0.24, by: 1, lx: 4, rx: -5, fw: 4 }, 'io'],
+    ],
+  },
   // ===== Kai: búng xu casino =====
   kai_a: { // vẩy xu từ trong ra
     dur: 0.42, keys: [
@@ -549,6 +575,26 @@ const CLIPS = {
       [0.035, { twist: -0.4, az: 1.5, ay: -0.3, lean: -0.08, by: 0.5, oz: 0.2, lx: 2, rx: -3 }, 'out'],
       [0.09, { twist: 0.4, az: 0.6, ay: 0.1, px: 6, lean: 0.18, bx: 4, by: -1, oz: -0.7, lx: 6, rx: -5 }, 'out'],
       [0.18, { twist: 0.45, az: 0.1, ay: 0.3, px: 4, lean: 0.18, bx: 4, by: -1.4, oz: -0.7, lx: 6, rx: -5 }, 'out'],
+    ],
+  },
+  kai_q: {
+    dur: 0.55, keys: [
+      [0.05, { twist: -0.5, az: 1.6, ay: -0.4, lean: -0.12, by: 1, oz: 0.3, lx: 2, rx: -4 }, 'out'],
+      [0.12, { twist: 0.5, az: 0.35, ay: 0.15, px: 7, lean: 0.3, bx: 5, by: -2.5, oz: -0.7, lx: 8, rx: -7 }, 'out'],
+      [0.28, { twist: 0.55, az: 0.0, ay: 0.3, px: 5, lean: 0.3, bx: 5, by: -2.8, oz: -0.7, lx: 8, rx: -7 }, 'io'],
+    ],
+  },
+  kai_e: {
+    dur: 0.42, keys: [
+      [0.05, { lean: 0.55, by: -4, bx: 4, az: -0.4, ay: 0.5, oz: -1.0, oy: 0.2, lx: 12, rx: -12, ry: 4, twist: 0.15 }, 'out'],
+      [0.2, { lean: 0.5, by: -4, bx: 4, az: -0.4, ay: 0.5, oz: -1.0, oy: 0.2, lx: 12, rx: -12, ry: 3, twist: 0.15 }, 'io'],
+    ],
+  },
+  kai_r: {
+    dur: 0.8, keys: [
+      [0.08, { twist: -0.45, az: 1.5, ay: -0.2, lean: -0.1, by: 1, oz: 0.2, lx: 3, rx: -4 }, 'out'],
+      [0.18, { twist: 0.35, az: 0.25, ay: 0.0, px: 8, lean: 0.34, bx: 4, by: -3.5, oz: 0.25, lx: 8, rx: -6, fw: 1 }, 'out3'],
+      [0.5, { twist: 0.38, az: 0.28, ay: 0.0, px: 8, lean: 0.34, bx: 4, by: -3.5, oz: 0.25, lx: 8, rx: -6, fw: 1 }, 'io'],
     ],
   },
   generic_a: {
@@ -799,12 +845,20 @@ function detectActions(h, st, now) {
     case 'dat_trinh':
       if (!h.cueAim) play(st, h.recastE > 0 && !(p.recastE > 0) ? 'dat_trinh_e' : 'dat_trinh_e2', now);
       break;
+    case 'vanh':
+      if (rise('frenzy')) play(st, 'vanh_r', now);
+      else play(st, Boolean(h.cat) !== Boolean(p.cat) ? 'vanh_e' : 'vanh_q', now); // E lao đi và lao về dùng chung động tác
+      break;
+    case 'kai':
+      play(st, rise('triple') ? 'kai_e' : (cdUp('cdR') ? 'kai_r' : 'kai_q'), now);
+      break;
     default:
   }
 }
 
 const PREV_KEYS = ['anim', 'baton', 'shSpin', 'cueSpin', 'cueGiant', 'cueThrust', 'racketSmash', 'susanooShoot', 'rCharge', 'benchPress',
-  'chainCharge', 'chidoriDash', 'windState', 'kunai', 'susanoo', 'recastQ', 'dodgeQ', 'recastE', 'cdR', 'dangPunch', 'dangDash'];
+  'chainCharge', 'chidoriDash', 'windState', 'kunai', 'susanoo', 'recastQ', 'dodgeQ', 'recastE', 'cdR', 'dangPunch', 'dangDash',
+  'cat', 'frenzy', 'triple'];
 
 // Trộn khung chìa khoá của clip vào tư thế đích (đang chứa dáng nền)
 const keyA = new Float64Array(N);
@@ -1064,7 +1118,7 @@ export function animateHeroPose(root, hero, timeSec) {
     }
   } else if (st.act) {
     applyClip(st, st.act, now - st.actT);
-    if (st.act === 'the_anh_spin' || st.act === 'bach_dash' || st.act === 'kien_dash_end') legLock = 1 - smooth01((now - st.actT) / CLIPS[st.act].dur * 1.6 - 0.6);
+    if (st.act === 'the_anh_spin' || st.act === 'bach_dash' || st.act === 'kien_dash_end' || st.act === 'vanh_e' || st.act === 'kai_e') legLock = 1 - smooth01((now - st.actT) / CLIPS[st.act].dur * 1.6 - 0.6);
   }
   T[I.by] -= 5 * Math.sin(st.land * st.land * Math.PI) * (st.hold ? 0 : 1);
   T[I.lean] += 0.16 * Math.sin(st.land * st.land * Math.PI) * (st.hold ? 0 : 1);
@@ -1343,8 +1397,8 @@ function animateProps(root, hero, st, now, dt) {
     }
   }
 
-  if (vanhClawGlint) vanhClawGlint.visible = (st.act === 'vanh_a' || st.act === 'vanh_b') && actT < 0.24;
-  if (vanhCat) animateCat(st, hero, now, dt, actT, vanhCat, bodyGroup);
+  if (vanhClawGlint) vanhClawGlint.visible = ((st.act === 'vanh_a' || st.act === 'vanh_b' || st.act === 'vanh_e') && actT < 0.24) || (st.act === 'vanh_q' && actT < 0.5);
+  if (vanhCat) animateCat(st, hero, now, dt, actT, vanhCat, bodyGroup, root);
 }
 const CUE_NORMAL = [1, 1];
 const CUE_SPIN = [3.7, 2.2];
@@ -1384,17 +1438,27 @@ function animateBall(st, hero, now, dt, actT, ball, arm) {
 }
 
 // Mèo của Vanh đi trên MẶT ĐẤT (không nghiêng theo người), lon ton theo nhịp chạy, chồm vồ khi chủ cào
-function animateCat(st, hero, now, dt, actT, cat, bodyGroup) {
-  const mv = st.move;
+// E: mèo ngồi lại đúng chỗ hero.cat (toạ độ thế giới), hết chiêu thì chạy về bên chủ
+function animateCat(st, hero, now, dt, actT, cat, bodyGroup, root) {
+  const away = Boolean(hero.cat);
+  if (away) { st.catAway = 1; st.catWx = hero.cat[0]; st.catWz = hero.cat[1]; st.catYaw ??= st.face; }
+  else if (st.catAway > 0) st.catAway = Math.max(0, st.catAway - dt / 0.3);
+  if (!st.catAway) st.catYaw = undefined;
+  const mv = away ? 0 : Math.max(st.move, st.catAway || 0);
   const trotPh = st.phase * TAU * 1.5;
   st.catPh = ((st.catPh || 0) + dt * (4 + mv * 13)) % TAU;
   const trot = Math.sin(st.catPh) * mv;
-  const pounce = st.act === 'vanh_a' || st.act === 'vanh_b' ? Math.sin(clamp01(actT / 0.34) * Math.PI) : 0;
+  // nhào theo từng nhát cào của chủ (Q: ba lần)
+  const pounce = st.act === 'vanh_a' || st.act === 'vanh_b' ? Math.sin(clamp01(actT / 0.34) * Math.PI)
+    : (st.act === 'vanh_q' && actT < 0.5 ? Math.abs(Math.sin((actT / 0.15) * Math.PI)) * 0.7 : 0);
   st.catLag = (st.catLag || 0) + (mv - (st.catLag || 0)) * damp(5, dt);
   v1.set(2.5 - st.catLag * 4 + pounce * 15, Math.abs(trot) * 1.6 + pounce * 6, -21.5 + pounce * 3);
   // khung mặt đất -> hệ bodyGroup (qBody/pBody đã gồm cả xoay hướng mặt nên lấy từ bodyGroup)
   q1.setFromAxisAngle(Y_AXIS, -st.face);
   v1.applyQuaternion(q1);
+  if (st.catAway) v1.lerp(v2.set(st.catWx - root.position.x, Math.abs(trot) * 1.6 + pounce * 6, st.catWz - root.position.z), smooth01(st.catAway));
+  if (away) q1.setFromAxisAngle(Y_AXIS, -st.catYaw);
+  cat.leash.visible = !st.catAway;
   q2.copy(bodyGroup.quaternion).invert();
   const sc = bodyGroup.scale.x || 1;
   cat.group.position.copy(v1).sub(bodyGroup.position).applyQuaternion(q2).divideScalar(sc);

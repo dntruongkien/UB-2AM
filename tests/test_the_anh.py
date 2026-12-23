@@ -52,7 +52,7 @@ class TestTheAnhBearhug(unittest.TestCase):
             for key in tpl.get("skills", {}):
                 for charging in (True, False):
                     with self.subTest(hero=hid, skill=key, charging=charging), \
-                            mock.patch("random.random", return_value=0.0):
+                            mock.patch("random.random", return_value=0.0), mock.patch("random.randint", return_value=6):
                         eng, t, e = self._setup(hid)
                         if hid == "the_anh" and key == "R":
                             continue  # kiểm tra riêng ở test_two_the_anh_charging_together
@@ -74,7 +74,7 @@ class TestTheAnhBearhug(unittest.TestCase):
                         if hit:
                             controlled.add(hid + key)
         # Bình thường (không tụ lực) thì các chiêu này vẫn khống chế được: phép thử có trúng thật
-        for name in ("dat_trinhQ", "minh_anhQ", "minh_anhE", "minh_anhR", "bachQ", "the_anhQ", "the_anhE", "dungE", "minhQ", "kienR", "dangQ", "dangR"):
+        for name in ("dat_trinhQ", "minh_anhQ", "minh_anhE", "minh_anhR", "bachQ", "the_anhQ", "the_anhE", "dungE", "minhQ", "kienR", "dangQ", "dangR", "kaiQ"):
             self.assertIn(name, controlled)
 
     def test_charge_completes_and_throws_after_knockup(self):
