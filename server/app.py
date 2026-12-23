@@ -23,6 +23,7 @@ from server.taixiu import TaiXiuTable
 from server.baccarat import BaccaratTable
 from server.football import FootballTable
 from server.fps_rooms import FpsRooms
+from server.trade import INVITE_SECONDS, Side, TradeDesk, TradeError
 
 PUBLIC_DIR = ROOT / "public"
 SHARED_DIR = ROOT / "shared"
@@ -101,6 +102,7 @@ fb_table = None  # trận Bet Bóng 7xbet dùng chung
 fb_viewers = set()  # player_id đang xem trận
 fb_slips = {}  # player_id -> các cửa đang chọn trên phiếu xiên, để server báo giá theo từng giây
 fps_rooms = None  # các phòng đấu Valorant (UB Tactical), tạo khi server khởi động
+trade_desk = TradeDesk()  # lời mời và bàn trao đổi đồ ở sảnh
 SERVER_START_BONUS = 1_000_000
 LOGIN_FAIL_WINDOW = 300.0
 
@@ -304,8 +306,15 @@ async def ws_handler(request: web.Request):
                     conn.probe_id = None
             elif mtype == "auth":
                 # Đăng nhập / đăng xuất ngay trên kết nối hiện tại
+                before = (player_accounts.get(player_id) or {}).get("id")
                 profile = await _attach_account(player_id, str(data.get("token", "")))
+                if (profile or {}).get("id") != before:
+                    _trade_leave(player_id)  # đăng xuất hoặc đổi tài khoản
                 await send_json(conn, {"type": "account", "account": _public_account(profile)})
+            elif isinstance(mtype, str) and mtype.startswith("trade_"):
+                await _handle_trade(player_id, conn, mtype, data)
+            elif mtype == "lobby_boards":
+                await _send_lobby_boards(player_id, conn)
             elif mtype in ("tx_join", "tx_leave", "tx_bet"):
                 await _handle_taixiu(player_id, conn, mtype, data)
             elif mtype in ("bac_join", "bac_leave", "bac_bet"):
@@ -425,6 +434,7 @@ async def ws_handler(request: web.Request):
             bac_viewers.discard(player_id)
             fb_viewers.discard(player_id)
             fb_slips.pop(player_id, None)
+            _trade_leave(player_id, "Người kia đã mất kết nối.")
             room = room_manager.get_room_by_player(player_id)
             fps_room = fps_rooms.room_of(player_id) if fps_rooms else None
             if room or fps_room:
@@ -442,6 +452,211 @@ async def ws_handler(request: web.Request):
                 _forget_player(player_id)
 
     return ws
+
+
+# ---------------- Bảng online và bảng đại gia (màn PLAY, 7xbet) ----------------
+LOBBY_RICH_TTL = 5.0  # đọc lại bảng đại gia từ DB nhiều nhất 5 giây một lần, dù có bao nhiêu người xem
+_lobby_rich = (float("-inf"), [])
+
+
+def _activity(player_id: str) -> str:
+    """Người chơi đang làm gì, để hiện ở bảng online."""
+    room = room_manager.get_room_by_player(player_id)
+    if room:
+        return "aram_room" if room.state == "lobby" else "aram"
+    fps_room = fps_rooms.room_of(player_id) if fps_rooms else None
+    if fps_room:
+        return "valorant" if fps_room.state == "playing" else "valorant_room"
+    if player_id in tx_viewers or player_id in bac_viewers or player_id in fb_viewers:
+        return "xbet"
+    return "trade" if trade_desk.trade_of(player_id) else "home"
+
+
+def _online_players() -> list:
+    """Mỗi tài khoản một dòng; mở nhiều tab thì lấy tab đang chơi."""
+    people = {}
+    for pid in list(clients):
+        acc = player_accounts.get(pid)
+        if not acc or not acc.get("displayName"):
+            continue
+        activity = _activity(pid)
+        if acc["id"] in people and activity == "home":
+            continue
+        people[acc["id"]] = {"id": acc["id"], "name": acc["displayName"],
+                             "equipped": acc.get("equipped") or {}, "activity": activity}
+    return sorted(people.values(), key=lambda p: p["name"].lower())
+
+
+async def _send_lobby_boards(player_id: str, conn):
+    global _lobby_rich
+    if not _player_name(player_id):
+        return
+    if time.monotonic() - _lobby_rich[0] > LOBBY_RICH_TTL:
+        rich = await asyncio.to_thread(accounts.top_wallet_leaderboard, 10)
+        _lobby_rich = (time.monotonic(), rich)
+    conn.send({
+        "type": "lobby_boards", "online": _online_players(),
+        "rich": [{k: r[k] for k in ("rank", "id", "name", "balance")} for r in _lobby_rich[1]],
+    })
+
+
+# ---------------- Trao đổi ở sảnh ----------------
+def _trade_busy(player_id: str) -> bool:
+    """Đang chọn tướng, trong trận ARAM hoặc trong phòng VALORANT thì không mời trao đổi."""
+    room = room_manager.get_room_by_player(player_id)
+    if room and room.state != "lobby":
+        return True
+    return bool(fps_rooms and fps_rooms.room_of(player_id))
+
+
+def _trade_send(player_id: str, payload: dict):
+    conn = clients.get(player_id)
+    if conn:
+        conn.send(payload)
+
+
+def _trade_push(trade):
+    """Gửi trạng thái bàn cho hai người, mỗi người nhìn từ phía mình."""
+    for pid, me in trade.sides.items():
+        them = trade.other(pid)
+        acc = player_accounts.get(them.player_id) or {}
+        view = lambda s: {"name": s.name, "items": s.items, "locked": s.locked,
+                          "confirmed": s.confirmed}
+        _trade_send(pid, {
+            "type": "trade_state", "rev": trade.rev, "me": {**view(me), "seq": me.seq},
+            "them": {**view(them), "equipped": acc.get("equipped") or {}},
+            "themOwned": acc.get("inventory") or [],
+        })
+
+
+def _trade_leave(player_id: str, reason: str = "Người kia đã hủy trao đổi."):
+    """Bỏ lời mời đang gửi/nhận và rời bàn. Đồ chưa hề rời tài khoản nên không cần hoàn."""
+    target = trade_desk.cancel_invite(player_id)
+    if target:
+        _trade_send(target, {"type": "trade_invite_gone", "from": player_id})
+    for sender, (to, _) in list(trade_desk.invites.items()):
+        if to == player_id:
+            trade_desk.cancel_invite(sender)
+            _trade_send(sender, {"type": "trade_invite_result", "message": "Người được mời đã rời đi."})
+    trade = trade_desk.leave(player_id)
+    if trade:
+        _trade_send(player_id, {"type": "trade_closed", "message": ""})
+        _trade_send(trade.other(player_id).player_id, {"type": "trade_closed", "message": reason})
+
+
+async def _trade_execute(trade):
+    a, b = trade.sides.values()
+    try:
+        prof_a, prof_b = await asyncio.to_thread(
+            accounts.execute_trade, a.user_id, a.items, b.user_id, b.items
+        )
+    except Exception as exc:
+        trade_desk.failed(trade)
+        message = str(exc) if isinstance(exc, AccountError) else "Lỗi server, chưa đổi gì cả."
+        if not isinstance(exc, AccountError):
+            print(f"[trade] lỗi: {exc}", flush=True)
+        for pid in trade.sides:
+            _trade_send(pid, {"type": "trade_error", "message": message})
+        # Một người rớt mạng đúng lúc đang ghi: bàn không còn đủ hai người
+        gone = [pid for pid in trade.sides if pid not in clients]
+        if gone:
+            _trade_leave(gone[0], "Người kia đã mất kết nối.")
+        else:
+            _trade_push(trade)
+        return
+    trade_desk.close(trade)
+    _push_account(a.user_id, prof_a)
+    _push_account(b.user_id, prof_b)
+    for me, them in ((a, b), (b, a)):
+        _trade_send(me.player_id, {
+            "type": "trade_done", "with": them.name,
+            "gotItems": them.items, "gaveItems": me.items,
+        })
+        room = room_manager.get_room_by_player(me.player_id)
+        if room:
+            await broadcast_room(room)  # khung, bảng tên đang đeo có thể vừa đổi chủ
+
+
+async def _handle_trade(player_id: str, conn, mtype: str, data: dict):
+    acc = player_accounts.get(player_id)
+    name = _player_name(player_id)
+    if not name:
+        conn.send({"type": "trade_error", "message": NEED_LOGIN})
+        return
+    now = time.monotonic()
+    try:
+        if mtype == "trade_list":
+            seen, players = {acc["id"]}, []
+            for pid in list(clients):
+                other = player_accounts.get(pid)
+                if not other or not other.get("displayName") or other["id"] in seen:
+                    continue
+                seen.add(other["id"])
+                state = "busy" if _trade_busy(pid) else "trading" if trade_desk.trade_of(pid) else "free"
+                players.append({"id": pid, "name": other["displayName"], "username": other["username"],
+                                "equipped": other.get("equipped") or {}, "state": state})
+            players.sort(key=lambda p: (p["state"] != "free", p["name"].lower()))
+            conn.send({"type": "trade_players", "players": players})
+        elif mtype == "trade_invite":
+            target = str(data.get("to", ""))
+            other = player_accounts.get(target)
+            if target not in clients or not _player_name(target):
+                raise TradeError("Người này không còn online.")
+            if other["id"] == acc["id"]:
+                raise TradeError("Không thể trao đổi với chính mình.")
+            if _trade_busy(player_id):
+                raise TradeError("Hãy rời trận trước khi trao đổi.")
+            if _trade_busy(target):
+                raise TradeError("Người này đang trong trận.")
+            replaced = trade_desk.invite(player_id, target, now)
+            if replaced:
+                _trade_send(replaced, {"type": "trade_invite_gone", "from": player_id})
+            _trade_send(target, {"type": "trade_invited", "from": player_id, "name": name,
+                                 "username": acc["username"], "seconds": INVITE_SECONDS})
+            conn.send({"type": "trade_invite_sent", "to": target, "seconds": INVITE_SECONDS})
+        elif mtype == "trade_accept":
+            sender = str(data.get("from", ""))
+            other = player_accounts.get(sender)
+            if sender not in clients or not _player_name(sender):
+                raise TradeError("Người mời không còn online.")
+            if _trade_busy(player_id) or _trade_busy(sender):
+                raise TradeError("Một trong hai người đang trong trận.")
+            trade = trade_desk.accept(Side(sender, other["id"], _player_name(sender)),
+                                      Side(player_id, acc["id"], name), now)
+            # Người nhận lời có thể đang mời người khác: rút lời mời đó
+            old = trade_desk.cancel_invite(player_id)
+            if old:
+                _trade_send(old, {"type": "trade_invite_gone", "from": player_id})
+            _trade_push(trade)
+        elif mtype == "trade_decline":
+            sender = str(data.get("from", ""))
+            if trade_desk.decline(sender, player_id, now):
+                _trade_send(sender, {"type": "trade_invite_result", "message": f"{name} đã từ chối trao đổi."})
+        elif mtype == "trade_offer":
+            trade = trade_desk.trade_of(player_id)
+            partner = player_accounts.get(trade.other(player_id).player_id) if trade else None
+            if trade and type(data.get("n")) is int:
+                trade.sides[player_id].seq = data["n"]
+            _trade_push(trade_desk.set_offer(player_id, data.get("items"),
+                                             acc, partner or {"inventory": []}, SHOP_BY_ID))
+        elif mtype == "trade_lock":
+            _trade_push(trade_desk.lock(player_id, data.get("rev")))
+        elif mtype == "trade_unlock":
+            _trade_push(trade_desk.unlock(player_id))
+        elif mtype == "trade_confirm":
+            trade = trade_desk.trade_of(player_id)
+            ready = trade_desk.confirm(player_id, data.get("rev"))
+            _trade_push(trade)
+            if ready:
+                # Tác vụ riêng: người bấm có rớt mạng ngay lúc này thì vẫn ghi cho xong
+                trade.task = asyncio.create_task(_trade_execute(trade))
+        elif mtype == "trade_cancel":
+            _trade_leave(player_id)
+    except TradeError as exc:
+        conn.send({"type": "trade_error", "message": str(exc)})
+        trade = trade_desk.trade_of(player_id)
+        if trade:
+            _trade_push(trade)  # đưa giao diện về đúng trạng thái trên server
 
 
 # ---------------- 7xbet Tài Xỉu ----------------

@@ -28,6 +28,8 @@
   <link rel="stylesheet" href="/css/inventory.css" />
   <link rel="stylesheet" href="/css/baccarat.css" />
   <link rel="stylesheet" href="/css/football.css" />
+  <link rel="stylesheet" href="/css/trade.css" />
+  <link rel="stylesheet" href="/css/lobbyBoards.css" />
   <script type="importmap">
     {
       "imports": {
@@ -168,6 +170,20 @@
           <span class="cta-arrow" aria-hidden="true">›</span>
         </button>
 
+        <button id="btn-menu-trade" type="button" class="menu-cta trade-cta">
+          <span class="cta-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="26" height="26">
+              <path d="M4 8h15M15 4l4 4-4 4"/>
+              <path d="M20 16H5M9 12l-4 4 4 4"/>
+            </svg>
+          </span>
+          <span class="cta-text">
+            <strong>TRADE</strong>
+            <small>Trao đổi vật phẩm với người khác</small>
+          </span>
+          <span class="cta-arrow" aria-hidden="true">›</span>
+        </button>
+
         <button id="btn-menu-settings" type="button" class="menu-cta settings-cta" data-open-settings>
           <span class="cta-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="26" height="26">
@@ -186,6 +202,7 @@
 
     <!-- View 2: HUD Chọn chế độ chơi (ARAM / FC Online / Đang cập nhật) -->
     <div id="home-view-modes" class="play-stage">
+      <aside class="lobby-boards" aria-label="Người online và bảng đại gia"></aside>
       <div class="card modes-hub-card">
         <div class="play-hub-header">
           <button id="btn-modes-back" type="button" class="btn-back-menu">
@@ -810,6 +827,8 @@
     <main class="xb-main">
       <h1 class="xb-title">7xbet</h1>
       <p class="xb-sub">Chọn bàn để vào chơi. Tất cả đều dùng chung số dư VNĐ ảo của bạn.</p>
+      <div class="xb-body">
+      <aside class="lobby-boards" aria-label="Người online và bảng đại gia"></aside>
       <div class="xb-games">
         <button type="button" class="xb-card" data-xbet="taixiu">
           <span id="xb-art-taixiu" class="xb-art xb-art-dice" aria-hidden="true"></span>
@@ -835,6 +854,7 @@
           <span>Trận đấu ảo, tỷ lệ cược nhảy từng giây</span>
           <em>Vào sân</em>
         </button>
+      </div>
       </div>
     </main>
   </section>
