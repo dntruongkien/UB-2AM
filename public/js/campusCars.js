@@ -33,9 +33,7 @@ const TYPES = {
 
 // dir: hướng mũi xe, 1 = +Z, -1 = -Z
 const PARKED = [
-  // Hàng xe đưa đón ngay trước mặt chỗ xuất phát bên công (ngoài cổng)
-  { type: 'van', x: 61.7, z: -7.95, dir: 1, color: 0xe9ebee, text: 'XE ĐƯA ĐÓN HỌC SINH' },
-  { type: 'van', x: 61.7, z: -0.05, dir: 1, color: 0xc9ced4 },
+  // Ngoài cổng, hai bên chỗ xuất phát bên công (chủ dự án bảo bỏ 2 xe van trắng ngay trước cổng)
   { type: 'suv', x: 62.65, z: 13.6, dir: 1, color: 0x7a1f24 },
   { type: 'sedan', x: 62.6, z: -20.6, dir: 1, color: 0x2b4f7a },
   // Trong cổng: các xe so le, che đường ngắm từ sân nhưng vẫn chừa lối chạy
