@@ -57,7 +57,7 @@ const CROSSHAIRS = {
 // spread (độ): base = phát đầu khi đứng yên; perShot/max = nở tâm khi xả;
 //   recover = số "phát" hồi mỗi giây; run/walk/air = cộng thêm khi di chuyển.
 // recoil (độ): up/upMax = giật dọc; side/sideAfter = lắc ngang sau N viên;
-//   ease = mấy viên đầu giật nhẹ: tăng dần từ một nửa, đủ mức sau N viên.
+//   ease = mấy viên đầu giật nhẹ: tăng dần từ 20%, đủ mức sau N viên.
 // ----------------------------------------------------------------------------
 export const WEAPONS = {
   ranger: {
@@ -1697,7 +1697,7 @@ export class TacticalRange {
 
   _recoilOffset(w, n) {
     const r = w.recoil;
-    const ease = Math.min(1, 0.5 + (0.5 * n) / r.ease);
+    const ease = Math.min(1, 0.2 + (0.8 * n) / r.ease);
     const up = Math.min(r.upMax, n * r.up) * ease;
     let side = 0;
     if (n > r.sideAfter) {
