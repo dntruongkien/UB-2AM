@@ -795,7 +795,7 @@ class Avatar {
     this.group.add(this.model);
     this.anim = new BodyAnimator(this.model, buildViewModel, this.flashTex); // hoạt ảnh cầm súng, xem fpsBodyAnim.js
     this.anim.update = (fake, t) => updateHeroMesh(this.model.userData.mesh, fake, t);
-    this.anim.weapon(this.weaponId || 'ranger');
+    this.anim.weapon(this.weaponId || 'ranger', this.skinId);
     this._buildOutline();
   }
   // Viền đỏ quanh đối thủ (cả súng), đồng đội thì không có
@@ -824,7 +824,8 @@ class Avatar {
     this.backpack.visible = !!info.bomb;
     this.alive = info.alive;
     this.weaponId = info.weapon;
-    this.anim?.weapon(info.weapon);
+    this.skinId = info.skin || null;
+    this.anim?.weapon(info.weapon, this.skinId);
   }
   // s: ảnh chụp trạng thái người chơi (pitch, act, rl, hp...)
   place(x, y, z, yaw, crouch, timeSec = 0, dt = 0.016, s = {}) {
@@ -2719,7 +2720,7 @@ export class TacticalRange {
         if (a && w) {
           a.anim?.shot(w.silenced, w.melee);
           const from = a.anim && !w.melee ? a.anim.muzzleWorld(new THREE.Vector3()) : a.group.position.clone().add(new THREE.Vector3(0, 1.3, 0));
-          for (const end of e.ends || []) this._tracerFrom(from, new THREE.Vector3(end[0], end[1], end[2]));
+          for (const end of e.ends || []) this._tracerFrom(from, new THREE.Vector3(end[0], end[1], end[2]), a.anim?.skin ? a.anim.fx : undefined);
           const d = from.distanceTo(this.camera.position);
           this.audio.shot({ ...w.sound, v: w.sound.v * Math.max(0.12, 1 - d / 45) });
         }
@@ -2787,10 +2788,10 @@ export class TacticalRange {
     b.classList.add('show');
   }
 
-  _tracerFrom(start, end) {
+  _tracerFrom(start, end, color = 0xffe2a8) {
     const now = performance.now() / 1000;
     const geo = new THREE.BufferGeometry().setFromPoints([start, end]);
-    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0.6 }));
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.6 }));
     this.scene.add(line);
     this.effects.push({ until: now + 0.08, born: now, update: (t) => { line.material.opacity = 0.6 * (1 - t / 0.08); }, dispose: () => { this.scene.remove(line); geo.dispose(); } });
   }
@@ -2804,7 +2805,7 @@ export class TacticalRange {
       const p = this.p;
       const c = this._cur();
       this.send({ type: 'fps_input', x: +p.pos.x.toFixed(3), y: +p.pos.y.toFixed(3), z: +p.pos.z.toFixed(3),
-        yaw: +p.yaw.toFixed(4), pitch: +p.pitch.toFixed(4), crouch: +p.crouch.toFixed(2), weapon: c.w ? c.state.id : this.slot, rl: this.reloadEnd ? 1 : 0 });
+        yaw: +p.yaw.toFixed(4), pitch: +p.pitch.toFixed(4), crouch: +p.crouch.toFixed(2), weapon: c.w ? c.state.id : this.slot, skin: c.w ? this._skinFor(c.state.id) : null, rl: this.reloadEnd ? 1 : 0 });
     }
     // Người chơi khác: nội suy lùi 100ms
     const rt = now - 0.1;

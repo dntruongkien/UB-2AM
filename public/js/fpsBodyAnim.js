@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeColored, nadeGeometry } from './viewAnim.js';
+import { mergeColored, nadeGeometry, skinGripShift } from './viewAnim.js';
 import { ANKLE, CROUCH_DROP, HEAD_Y, U } from './fpsHero.js';
 
 // Hoạt ảnh góc nhìn thứ ba của chế độ VALORANT: người chơi khác (mô hình tướng cầm súng) và hình nộm bãi tập.
@@ -27,16 +27,17 @@ const holdOf = (id) => (id === 'knife' || UTIL_TINT[id] ? HOLDS.knife : id === '
 
 // Súng nhìn từ xa: gộp cả khẩu thành một lưới, mỗi người chỉ tốn thêm một lượt vẽ
 const GUN_GEO = new Map();
-function gunGeometry(id, build) {
-  if (GUN_GEO.has(id)) return GUN_GEO.get(id);
-  let geo, muzzle = 0;
+function gunGeometry(id, skin, build) {
+  const key = `${id}:${skin || ''}`;
+  if (GUN_GEO.has(key)) return GUN_GEO.get(key);
+  let geo, muzzle = 0, fx;
   if (UTIL_TINT[id]) geo = nadeGeometry(id, UTIL_TINT[id]);
   else {
-    const vm = build(id), list = []; vm.group.updateMatrixWorld(true); muzzle = -vm.muzzle.position.z;
+    const vm = build(id, skin), list = [], shift = skinGripShift(vm.model, skin); vm.group.updateMatrixWorld(true); muzzle = -vm.muzzle.position.z - shift[2]; fx = vm.fxColor;
     vm.group.traverse((o) => { if (o.isMesh && !(o.material.transparent && o.material.opacity < 0.5)) list.push([o.geometry.clone(), o.material.color.clone().lerp(new THREE.Color(0x6b7687), 0.18), o.matrixWorld]); });
-    geo = mergeColored(list);
+    geo = mergeColored(list).translate(...shift);
   }
-  const r = { geo, muzzle }; GUN_GEO.set(id, r); return r;
+  const r = { geo, muzzle, fx }; GUN_GEO.set(key, r); return r;
 }
 let GUN_MAT = null;
 const gunMat = () => (GUN_MAT ||= new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.55, metalness: 0.15, flatShading: true }));
@@ -53,8 +54,8 @@ export class BodyAnimator {
     this.q = new THREE.Quaternion(); this.q1 = new THREE.Quaternion(); this.q2 = new THREE.Quaternion(); this.aim = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.a = V(0, 0, 0); this.b = V(0, 0, 0); this.c = V(0, 0, 0); this.m = new THREE.Matrix4();
   }
 
-  weapon(id) {
-    if (id === this.id) return; this.id = id; const g = gunGeometry(id, this.build);
+  weapon(id, skin = null) {
+    if (id === this.id && skin === this.skin) return; this.id = id; this.skin = skin; const g = gunGeometry(id, skin, this.build); this.fx = g.fx;
     this.gun.geometry = g.geo; this.muzzle = g.muzzle; this.hold = holdOf(id); this.gun.scale.setScalar(this.hold.scale / this.unit); this.flash.position.set(0, 0.034, -g.muzzle - 0.05); this.draw = 0;
   }
 

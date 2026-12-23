@@ -39,6 +39,7 @@ Phím: WASD, C/Ctrl ngồi, R nạp đạn, B mua, 1/2/3 súng chính/phụ/dao,
 - Mỗi hòm có 6 skin (`server/shop.py`): 4 skin thường và 2 skin hiếm, tổng 10% ra hiếm. Vandal: Gaia's Vengeance, Kuronami. Phantom: BlastX, Oni. Trùng thì hoàn 50%.
 - Mô hình 3D riêng: `gaiaVandal.js`, `kuronamiVandal.js`, `blastXPhantom.js`, `oniPhantom.js`, dùng chung `gunKit.js`.
 - Thêm skin: khai trong `server/shop.py`, nối vào `buildViewModel` trong `tactical.js`, bọc băng đạn bằng `k.part('mag')`, thêm dòng trong `SKINS` của `viewAnim.js`.
+- Người khác thấy skin của mình: client gửi `skin` trong `fps_input`, `_owned_skin` (`server/app.py`) kiểm quyền sở hữu, `public_state` trả lại. Skin có mô hình riêng phải khai `grip` trong `SKINS`, nếu không người khác thấy tay cầm lệch súng.
 - Quy trình dựng từ ảnh nằm trong skill "dung-skin-sung-3d" trên tài khoản Claude của chủ dự án. Skill trỏ tới thư mục của project cũ; ở project mới dùng `docs/ban-giao/cong-cu/skin-sung/`.
 - Vũ khí của Bách trong ARAM cũng tên `vandal_kuronami` nhưng là mô hình khác, trong `animator.js`.
 
