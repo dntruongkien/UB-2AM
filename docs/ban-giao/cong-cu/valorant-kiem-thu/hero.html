@@ -1,0 +1,9 @@
+<!doctype html><body style="margin:0;background:#8fa3b5"><script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const q=new URLSearchParams(location.search);
+const T=await import('/js/tactical.js');
+window.T=T;window.An=await import('/js/animator.js');window.THREE=THREE;
+const cfg=(await (await fetch('/shared/game_config.json')).json()).heroes; window.cfg=cfg; window.ids=Object.keys(cfg);
+window.ready=1;
+</script></body>

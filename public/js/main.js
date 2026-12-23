@@ -3,11 +3,16 @@ import { createHeroMesh, updateHeroMesh } from './animator.js';
 import { polishHeroMesh, updateHeroPolish } from './heroPolish.js';
 import { InputHandler } from './input.js';
 import { GameRenderer } from './renderer.js';
+import { gfx, adoptAccountLevel, initGraphicsUI, FramePacer } from './graphics.js';
 import { SoundFX } from './audio.js';
 import { NetClient } from './netcode.js';
-import { TaiXiuGame } from './taixiu.js';
+import { TaiXiuGame, renderDieSvg } from './taixiu.js';
+import { BaccaratGame } from './baccarat.js';
+import { FootballGame } from './football.js';
+import { renderDealerPortrait } from './baccaratTable.js';
 import { TacticalRange } from './tactical.js';
 import { initShopUI, openShopView, refreshShopUI, applyCosmeticsToLobby, getCosmeticClasses } from './shop.js';
+import { initInventoryUI, openInventoryView, refreshInventoryUI, getMatchSkins, rollShuffledSkins } from './inventory.js';
 import {
   initAccountUI, openAccountModal, getAuthToken, getAccount, onAccountChange, setAccountFromServer, saveAccountSetting,
 } from './account.js';
@@ -17,7 +22,10 @@ const screens = {
   lobby: document.getElementById('screen-lobby'),
   select: document.getElementById('screen-select'),
   game: document.getElementById('screen-game'),
+  xbet: document.getElementById('screen-xbet'),
   taixiu: document.getElementById('screen-taixiu'),
+  baccarat: document.getElementById('screen-baccarat'),
+  football: document.getElementById('screen-football'),
   fps: document.getElementById('screen-fps'),
 };
 
@@ -36,6 +44,8 @@ let net = null;
 let wsToken = null;
 let reconnectDelay = 500;
 let taiXiuGame = null;
+let baccaratGame = null;
+let footballGame = null;
 let tacticalGame = null;
 window.addEventListener('beforeunload', (event) => {
   if (currentRoom?.state !== 'playing') return;
@@ -64,10 +74,10 @@ const RESERVED_CODES = new Set([
   'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight',
 ]);
 const BIND_LABELS = {
-  skillQ: 'Chi?u Q',
-  skillE: 'Chi?u E',
-  skillR: 'Chi?u R',
-  flash: 'T?c bi?n',
+  skillQ: 'Chiêu Q',
+  skillE: 'Chiêu E',
+  skillR: 'Chiêu R',
+  flash: 'Tốc biến',
 };
 let keybinds = { ...DEFAULT_KEYBINDS };
 let recordingBind = null;
@@ -127,15 +137,15 @@ function applyKeybinds(binds) {
   const uQ = document.getElementById('up-Q');
   const uE = document.getElementById('up-E');
   const uR = document.getElementById('up-R');
-  if (uQ) uQ.title = `N?ng chi?u Q (Ctrl+${lblQ} / 1)`;
-  if (uE) uE.title = `N?ng chi?u E (Ctrl+${lblE} / 2)`;
-  if (uR) uR.title = `N?ng chi?u R (Ctrl+${lblR} / 3)`;
+  if (uQ) uQ.title = `Nâng chiêu Q (Ctrl+${lblQ} / 1)`;
+  if (uE) uE.title = `Nâng chiêu E (Ctrl+${lblE} / 2)`;
+  if (uR) uR.title = `Nâng chiêu R (Ctrl+${lblR} / 3)`;
   const fSlot = document.querySelector('.skill-slot.flash');
-  if (fSlot) fSlot.title = `T?c bi?n (${lblF})`;
+  if (fSlot) fSlot.title = `Tốc biến (${lblF})`;
   document.querySelectorAll('.keybind-btn').forEach((btn) => {
     const id = btn.dataset.bind;
     if (recordingBind === id) {
-      btn.textContent = 'Nh?n ph?m...';
+      btn.textContent = 'Nhấn phím...';
       btn.classList.add('recording');
     } else {
       btn.textContent = formatKeyCode(keybinds[id]);
@@ -162,7 +172,7 @@ function openSettingsModal() {
   if (!modal) return;
   recordingBind = null;
   applyKeybinds(keybinds);
-  setSettingsHint('B?m v?o ? ph?m r?i nh?n ph?m m?i tr?n b?n ph?m. Nh?n <b>Esc</b> ?? h?y.');
+  setSettingsHint('Bấm vào ô phím rồi nhấn phím mới trên bàn phím. Nhấn <b>Esc</b> để hủy.');
   modal.classList.remove('hidden');
   input.setPaused(true);
 }
@@ -176,24 +186,12 @@ function closeSettingsModal() {
   input.setPaused(false);
 }
 
-function applyQuality(level) {
-  const q = (level === 'low' || level === 'medium' || level === 'high') ? level : 'high';
-  try { localStorage.setItem('ub2am_quality', q); } catch (_) {}
-  saveAccountSetting('quality', q);
-  document.querySelectorAll('.quality-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.quality === q);
-  });
-  if (renderer) renderer.setQuality(q);
-}
-
 async function init() {
   const res = await fetch('/shared/game_config.json');
   config = await res.json();
   renderer = new GameRenderer(canvas, config);
   net = new NetClient(config);
-  let savedQuality = 'high';
-  try { savedQuality = localStorage.getItem('ub2am_quality') || 'high'; } catch (_) {}
-  applyQuality(savedQuality);
+  initGraphicsUI((level) => saveAccountSetting('quality', level));
   applyKeybinds(loadKeybinds());
   input.onZoom = (d) => renderer.adjustZoom(d);
   input.onUpgradeSkill = (key) => send({ type: 'upgrade_skill', key });
@@ -265,6 +263,8 @@ function connectWS() {
       try { sessionStorage.setItem('ub2am_token', wsToken); } catch (_) {}
       setAccountFromServer(msg.account);
       taiXiuGame?.onReconnect();
+      baccaratGame?.onReconnect();
+      footballGame?.onReconnect();
       tacticalGame?.onReconnect();
       if (net) net.reset();
       currSnap = null;
@@ -290,6 +290,10 @@ function connectWS() {
       tacticalGame?.onServerMessage(msg);
     } else if (typeof msg.type === 'string' && msg.type.startsWith('tx_')) {
       taiXiuGame?.onServerMessage(msg);
+    } else if (typeof msg.type === 'string' && msg.type.startsWith('bac_')) {
+      baccaratGame?.onServerMessage(msg);
+    } else if (typeof msg.type === 'string' && msg.type.startsWith('fb_')) {
+      footballGame?.onServerMessage(msg);
     } else if (msg.type === 'state') {
       currSnap = msg.state;
       if (net) net.onState(msg, myId);
@@ -303,6 +307,21 @@ function send(payload) {
     return true;
   }
   return false;
+}
+
+// ---- Sảnh 7xbet: chọn Tài Xỉu, Baccarat hoặc Bet Bóng ----
+function openXbetHub() {
+  const name = getAccount()?.displayName || 'Player';
+  document.getElementById('xb-player-name').textContent = name;
+  document.getElementById('xb-player-avatar').textContent = name.charAt(0).toUpperCase();
+  const dice = document.getElementById('xb-art-taixiu');
+  if (!dice.firstChild) dice.innerHTML = [5, 6, 3].map((n) => `<i>${renderDieSvg(n)}</i>`).join('');
+  const dealer = document.getElementById('xb-art-baccarat');
+  if (!dealer.firstChild && config?.heroes?.dang) {
+    const portrait = renderDealerPortrait(config.heroes.dang);
+    dealer.innerHTML = `<i class="xb-mini-card red">9<small>♥</small></i>${portrait ? `<img src="${portrait}" alt="">` : ''}<i class="xb-mini-card">K<small>♠</small></i>`;
+  }
+  showScreen('xbet');
 }
 
 // ---- Thoát trận ----
@@ -361,15 +380,20 @@ function applyAccountToUI(acc) {
     nameInput.readOnly = true;
     nameInput.title = 'Đổi tên trong game ở mục Tài khoản';
   }
-  if (acc && !accountWasLoggedIn && acc.settings?.quality) applyQuality(acc.settings.quality);
+  if (acc && !accountWasLoggedIn && acc.settings?.quality) adoptAccountLevel(acc.settings.quality);
   const walletValue = document.getElementById('home-wallet-balance');
   const balance = acc ? Math.max(0, Math.floor(Number(acc.walletBalance) || 0)) : null;
   if (walletValue) walletValue.textContent = balance === null ? '— VNĐ' : `${balance.toLocaleString('en-US')} VNĐ`;
   if (taiXiuGame) taiXiuGame.setAccountBalance(balance ?? 0);
+  if (baccaratGame) baccaratGame.setAccountBalance(balance ?? 0);
+  if (footballGame) footballGame.setAccountBalance(balance ?? 0);
+  const hubBalance = document.getElementById('xb-balance');
+  if (hubBalance) hubBalance.textContent = `${(balance ?? 0).toLocaleString('en-US')} VNĐ`;
   accountWasLoggedIn = !!acc;
   syncPlayerBadge();
   applyCosmeticsToLobby(acc);
   refreshShopUI(acc);
+  refreshInventoryUI(acc);
 }
 
 let aramRoomListTimer = null;
@@ -403,10 +427,12 @@ function setHomeView(view) {
   const mainEl = document.getElementById('home-view-main');
   const modesEl = document.getElementById('home-view-modes');
   const shopEl = document.getElementById('home-view-shop');
+  const invEl = document.getElementById('home-view-inventory');
   const playEl = document.getElementById('home-view-play');
   if (mainEl) mainEl.classList.toggle('active', view === 'main');
   if (modesEl) modesEl.classList.toggle('active', view === 'modes');
   if (shopEl) shopEl.classList.toggle('active', view === 'shop');
+  if (invEl) invEl.classList.toggle('active', view === 'inventory');
   if (playEl) playEl.classList.toggle('active', view === 'play');
   clearInterval(aramRoomListTimer);
   aramRoomListTimer = null;
@@ -420,8 +446,7 @@ function setHomeView(view) {
 }
 
 function syncPlayerBadge() {
-  const nameInput = document.getElementById('player-name');
-  const val = (nameInput?.value || 'Kien').trim() || 'Kien';
+  const val = (getAccount()?.displayName || document.getElementById('player-name')?.value || 'Kien').trim() || 'Kien';
   const initial = val.charAt(0).toUpperCase();
   const topBadge = document.getElementById('home-player-badge');
   const topAvatar = document.getElementById('topbar-avatar');
@@ -452,14 +477,24 @@ function bindUI() {
     modesNotice.classList.add('pop');
   };
 
-  taiXiuGame = new TaiXiuGame({
-    onClose: () => {
-      showScreen('home');
-      setHomeView('modes');
-    },
-    getPlayerName: () => document.getElementById('player-name')?.value || 'Kien',
+  const xbetHandlers = {
+    onClose: openXbetHub,
+    getPlayerName: () => getAccount()?.displayName || 'Player',
     getWalletBalance: () => getAccount()?.walletBalance ?? 0,
     send,
+  };
+  taiXiuGame = new TaiXiuGame(xbetHandlers);
+  baccaratGame = new BaccaratGame({ ...xbetHandlers, getHeroCfg: (id) => config?.heroes?.[id] });
+  footballGame = new FootballGame(xbetHandlers);
+  document.getElementById('xb-btn-exit').addEventListener('click', () => {
+    showScreen('home');
+    setHomeView('modes');
+  });
+  document.querySelector('.xb-games').addEventListener('click', (e) => {
+    const game = e.target.closest('[data-xbet]')?.dataset.xbet;
+    if (!game) return;
+    showScreen(game);
+    ({ taixiu: taiXiuGame, baccarat: baccaratGame, football: footballGame })[game].open();
   });
 
   const selectGameMode = (mode) => {
@@ -471,14 +506,16 @@ function bindUI() {
       showModeNotice('⚽ Chế độ FC Online đang được chuẩn bị và sẽ sớm ra mắt!');
     } else if (mode === '7xbet') {
       if (modesNotice) modesNotice.textContent = '';
-      showScreen('taixiu');
-      taiXiuGame.open();
+      openXbetHub();
     } else if (mode === 'tactical') {
       if (modesNotice) modesNotice.textContent = '';
       if (!tacticalGame) {
         tacticalGame = new TacticalRange({
           root: document.getElementById('screen-fps'),
           send,
+          getHeroPortrait,
+          getEquippedSkins: getMatchSkins,
+          openSettings: openSettingsModal,
           onExit: () => {
             showScreen('home');
             setHomeView('modes');
@@ -486,15 +523,23 @@ function bindUI() {
         });
       }
       showScreen('fps');
+      rollShuffledSkins();
       tacticalGame.open();
     }
   };
 
-  const enterShop = () => {
+  const enterShop = (initialCategory = null) => {
     document.getElementById('home-error').textContent = '';
     if (modesNotice) modesNotice.textContent = '';
     setHomeView('shop');
-    openShopView();
+    openShopView(initialCategory);
+  };
+
+  const enterInventory = () => {
+    document.getElementById('home-error').textContent = '';
+    if (modesNotice) modesNotice.textContent = '';
+    setHomeView('inventory');
+    openInventoryView();
   };
 
   if (menuPlayBtn) {
@@ -505,10 +550,14 @@ function bindUI() {
     };
   }
   if (menuShopBtn) {
-    menuShopBtn.onclick = enterShop;
+    menuShopBtn.onclick = () => enterShop();
+  }
+  const menuInvBtn = document.getElementById('btn-menu-inventory');
+  if (menuInvBtn) {
+    menuInvBtn.onclick = enterInventory;
   }
   if (walletPillBtn) {
-    walletPillBtn.onclick = enterShop;
+    walletPillBtn.onclick = () => enterShop();
   }
   if (modesBackBtn) {
     modesBackBtn.onclick = () => {
@@ -521,6 +570,11 @@ function bindUI() {
       setHomeView('main');
     };
   }
+  initInventoryUI({
+    onBack: () => setHomeView('main'),
+    onPlay: () => setHomeView('modes'),
+    onShop: (category) => enterShop(category),
+  });
   if (playBackBtn) {
     playBackBtn.onclick = () => {
       document.getElementById('home-error').textContent = '';
@@ -556,12 +610,12 @@ function bindUI() {
 
   document.getElementById('btn-create-room').onclick = () => {
     document.getElementById('home-error').textContent = '';
-    const name = document.getElementById('player-name').value;
+    const name = getAccount()?.displayName || '';
     send({ type: 'create_room', name });
   };
   document.getElementById('btn-join-room').onclick = () => {
     document.getElementById('home-error').textContent = '';
-    const name = document.getElementById('player-name').value;
+    const name = getAccount()?.displayName || '';
     const code = document.getElementById('room-code-input').value;
     send({ type: 'join_room', code, name });
   };
@@ -578,7 +632,7 @@ function bindUI() {
       const code = btn.dataset.code || '';
       if (!code) return;
       document.getElementById('home-error').textContent = '';
-      const name = document.getElementById('player-name').value;
+      const name = getAccount()?.displayName || '';
       send({ type: 'join_room', code, name });
     });
   }
@@ -602,11 +656,6 @@ function bindUI() {
       }, 900);
     };
   }
-  document.querySelectorAll('.quality-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      applyQuality(btn.dataset.quality);
-    });
-  });
   document.getElementById('btn-join-blue').onclick = () => send({ type: 'switch_team', team: 'blue' });
   document.getElementById('btn-join-red').onclick = () => send({ type: 'switch_team', team: 'red' });
   document.getElementById('btn-goto-select').onclick = () => send({ type: 'goto_select' });
@@ -695,7 +744,7 @@ function bindUI() {
     }
   });
 
-  // ---- HUD C?i ??t (?? h?a & Ph?m t?t k? n?ng) ----
+  // ---- HUD Cài đặt (Đồ họa & Phím tắt kỹ năng) ----
   const settingsModal = document.getElementById('settings-modal');
   document.querySelectorAll('[data-open-settings]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
@@ -711,7 +760,7 @@ function bindUI() {
   document.getElementById('btn-reset-keybinds')?.addEventListener('click', () => {
     recordingBind = null;
     applyKeybinds(DEFAULT_KEYBINDS);
-    setSettingsHint('?? kh?i ph?c ph?m m?c ??nh: <b>Q / E / R / Space</b>.', 'ok');
+    setSettingsHint('Đã khôi phục phím mặc định: <b>Q / E / R / Space</b>.', 'ok');
   });
   document.querySelectorAll('.keybind-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -719,9 +768,9 @@ function bindUI() {
       recordingBind = recordingBind === target ? null : target;
       applyKeybinds(keybinds);
       if (recordingBind) {
-        setSettingsHint(`?ang ch? ph?m m?i cho <b>${BIND_LABELS[recordingBind]}</b>... Nh?n <b>Esc</b> ?? h?y.`);
+        setSettingsHint(`Đang chờ phím mới cho <b>${BIND_LABELS[recordingBind]}</b>... Nhấn <b>Esc</b> để hủy.`);
       } else {
-        setSettingsHint('B?m v?o ? ph?m r?i nh?n ph?m m?i tr?n b?n ph?m. Nh?n <b>Esc</b> ?? h?y.');
+        setSettingsHint('Bấm vào ô phím rồi nhấn phím mới trên bàn phím. Nhấn <b>Esc</b> để hủy.');
       }
     });
   });
@@ -733,21 +782,21 @@ function bindUI() {
       if (e.key === 'Escape') {
         recordingBind = null;
         applyKeybinds(keybinds);
-        setSettingsHint('?? h?y ??i ph?m.');
+        setSettingsHint('Đã hủy đổi phím.');
         return;
       }
       const code = e.code;
       if (RESERVED_CODES.has(code)) {
-        setSettingsHint('Kh?ng th? d?ng ph?m <b>WASD</b>, <b>Tab</b> ho?c ph?m ch?c n?ng (Ctrl/Shift/Alt).', 'warn');
+        setSettingsHint('Không thể dùng phím <b>WASD</b>, <b>Tab</b> hoặc phím chức năng (Ctrl/Shift/Alt).', 'warn');
         return;
       }
       const next = { ...keybinds };
       const dupKey = Object.keys(next).find((k) => k !== recordingBind && next[k] === code);
       if (dupKey) {
         next[dupKey] = next[recordingBind];
-        setSettingsHint(`?? ??i <b>${BIND_LABELS[recordingBind]}</b> sang <b>${formatKeyCode(code)}</b> (ho?n ??i v?i ${BIND_LABELS[dupKey]}).`, 'ok');
+        setSettingsHint(`Đã đổi <b>${BIND_LABELS[recordingBind]}</b> sang <b>${formatKeyCode(code)}</b> (hoán đổi với ${BIND_LABELS[dupKey]}).`, 'ok');
       } else {
-        setSettingsHint(`?? ??i <b>${BIND_LABELS[recordingBind]}</b> sang ph?m <b>${formatKeyCode(code)}</b>.`, 'ok');
+        setSettingsHint(`Đã đổi <b>${BIND_LABELS[recordingBind]}</b> sang phím <b>${formatKeyCode(code)}</b>.`, 'ok');
       }
       next[recordingBind] = code;
       recordingBind = null;
@@ -976,6 +1025,19 @@ function renderRosterDetail(heroId) {
     `;
   }).join('');
 
+  const passiveHtml = hero.passive ? `
+      <div class="roster-skill-card">
+        <div class="roster-skill-key" title="Nội tại" style="border-color:${escapeHtml(accent)};color:${escapeHtml(accent)}">NT</div>
+        <div class="roster-skill-body">
+          <div class="roster-skill-head">
+            <span class="roster-skill-name">${escapeHtml(hero.passive.name)}</span>
+            <div class="roster-skill-costs"><span class="roster-cost-pill">Nội tại</span></div>
+          </div>
+          <p class="roster-skill-desc">${escapeHtml(hero.passive.desc || '')}</p>
+        </div>
+      </div>
+    ` : '';
+
   detailEl.innerHTML = `
     <div class="roster-detail-top">
       <div class="roster-preview-box">
@@ -1015,7 +1077,7 @@ function renderRosterDetail(heroId) {
     <div>
       <h5 class="roster-section-title">Bộ kỹ năng (Q / E / R)</h5>
       <div class="roster-skills-list">
-        ${skillsHtml}
+        ${passiveHtml}${skillsHtml}
       </div>
     </div>
   `;
@@ -1297,6 +1359,17 @@ function renderSelectSkillSummary(hero) {
     `;
   }).join('');
 
+  const passiveItem = hero.passive ? `
+      <div class="summary-skill-item">
+        <div class="summary-skill-top">
+          <span class="summary-skill-key" title="Nội tại">NT</span>
+          <span class="summary-skill-name">${escapeHtml(hero.passive.name)}</span>
+          <span class="summary-skill-meta">Nội tại</span>
+        </div>
+        <div class="summary-skill-desc">${escapeHtml(hero.passive.short || hero.passive.desc || '')}</div>
+      </div>
+    ` : '';
+
   box.innerHTML = `
     <div class="select-panel-title">Tóm tắt bộ kỹ năng</div>
     <div class="summary-hero-head">
@@ -1320,7 +1393,7 @@ function renderSelectSkillSummary(hero) {
       <div class="summary-stat"><span>Tầm</span><strong>${hero.attackRange ?? '-'}</strong></div>
       <div class="summary-stat"><span>Tốc</span><strong>${hero.speed ?? '-'}</strong></div>
     </div>
-    <div class="summary-skills-list">${skillItems}</div>
+    <div class="summary-skills-list">${passiveItem}${skillItems}</div>
   `;
 }
 
@@ -1355,8 +1428,10 @@ let fpsPrevFrame = 0;
 let fpsWorstMs = 0;
 let lastHudSnap = null;
 let lastHudScoreboard = false;
+const pacer = new FramePacer(() => renderer?.setAutoScale(pacer.scale));
 function renderLoop(now) {
   requestAnimationFrame(renderLoop);
+  if (!pacer.ready(now)) return;
   fpsFrames++;
   if (fpsPrevFrame) fpsWorstMs = Math.max(fpsWorstMs, now - fpsPrevFrame);
   fpsPrevFrame = now;
@@ -1435,6 +1510,7 @@ function updateHUD(snap) {
     const manaPct = me.maxMana > 0 ? Math.max(0, Math.min(100, (me.mana / me.maxMana) * 100)) : 0;
     document.getElementById('hud-mana-fill').style.width = `${manaPct}%`;
     document.getElementById('hud-mana-text').textContent = `${Math.ceil(me.mana)}/${Math.ceil(me.maxMana)}`;
+    updateRageBar(me);
 
     const curBaseExp = config.expTable[me.level - 1] || 0;
     const nextExp = config.expTable[me.level] || curBaseExp + 1;
@@ -1474,7 +1550,8 @@ function updateHUD(snap) {
 
     setCd('cd-Q', me.cdQ);
     setCd('cd-E', me.cdE);
-    setCd('cd-R', me.cdR);
+    setCd('cd-R', me.cdR || me.lockR || 0); // lockR: chờ giữa các thức R của Đạt Trịnh
+    if (me.goatRide && me.recastR > 0) document.getElementById('cd-R').textContent = 'HỦY'; // Minh Anh: ấn R lần nữa
     setCd('cd-Flash', me.cdFlash);
 
     setRecastRing('Q', me.recastQ, me.recastQMax);
@@ -1579,6 +1656,26 @@ init();
 
 // Bách Q: bị mù -> phủ tím toàn màn hình, mờ dần ở 0.35s cuối
 let blindOverlayEl = null;
+// Thanh Nộ dưới thanh năng lượng (chỉ hiện với tướng có Nộ: Đăng)
+let rageBarEl = null;
+function updateRageBar(me) {
+  const has = typeof me.rage === 'number';
+  if (!has && !rageBarEl) return;
+  if (!rageBarEl) {
+    rageBarEl = document.createElement('div');
+    rageBarEl.className = 'bar rage-bar';
+    rageBarEl.title = 'Nộ: đầy thanh thì Sung Máu';
+    rageBarEl.innerHTML = '<div class="fill"></div><span></span>';
+    document.querySelector('#hud-bottom .mana-bar').after(rageBarEl);
+  }
+  rageBarEl.classList.toggle('hidden', !has);
+  if (!has) return;
+  const blood = me.blood > 0;
+  rageBarEl.classList.toggle('blood', blood);
+  rageBarEl.firstElementChild.style.width = `${Math.min(100, me.rage)}%`;
+  rageBarEl.lastElementChild.textContent = blood ? `SUNG MÁU ${me.blood.toFixed(1)}s` : `Nộ ${Math.floor(me.rage)}/100`;
+}
+
 function updateBlindOverlay(remain) {
   if (!blindOverlayEl) {
     if (remain <= 0) return;

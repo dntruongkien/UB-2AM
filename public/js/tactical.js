@@ -9,7 +9,16 @@ import {
   CAMPUS_SPAWNS,
   CAMPUS_BOUNDS,
 } from './mapUongBi.js';
-import { createHeroMesh, updateHeroMesh } from './animator.js';
+import { buildTheRange } from './mapTheRange.js';
+import { gfx, onGfxChange, pixelRatio, setLiteMaterials, thinLeaves, setSunShadow, FramePacer, LEAF_KEEP } from './graphics.js';
+import { updateHeroMesh } from './animator.js';
+import { buildHeroAvatar, Outline, HITBOX, HERO_H, CROUCH_DROP } from './fpsHero.js';
+import { buildOniPhantom } from './oniPhantom.js';
+import { buildBlastXPhantom } from './blastXPhantom.js';
+import { buildGaiaVandal } from './gaiaVandal.js';
+import { buildKuronamiVandal } from './kuronamiVandal.js';
+import { buildKnife, buildNade, nadeGeometry, ViewAnimator } from './viewAnim.js';
+import { BodyAnimator, DummyAnimator, limb } from './fpsBodyAnim.js';
 
 let HERO_CFG_PROMISE = null;
 function loadHeroConfig() {
@@ -18,45 +27,6 @@ function loadHeroConfig() {
       .then((r) => r.json()).then((c) => c.heroes || {}).catch(() => ({}));
   }
   return HERO_CFG_PROMISE;
-}
-
-// Dựng ngoại hình tướng ARAM ở tỉ lệ người thật (mét). Không có chiêu Q/E/R.
-// Mọi nhân vật trong trận đều cao bằng nhau và có cùng hộp trúng đạn (công bằng khi bắn).
-const HERO_H = 1.8;
-// Hộp trúng đạn chuẩn theo tỉ lệ mô hình chibi (chân 0–16, thân 16–34, đầu cầu tâm 44 bán kính 10.5 trên ~58 đơn vị)
-const HERO_HITBOX = {
-  leg: { x: 0, y: 0.25, z: 0, w: 0.5, h: 0.5, d: 0.32 },
-  body: { x: 0, y: 0.77, z: 0, w: 0.8, h: 0.54, d: 0.66 },
-  head: { x: 0, y: 1.42, z: 0, w: 0.68, h: 0.76, d: 0.68 },
-  height: HERO_H,
-};
-
-function buildHeroAvatar(heroId, cfg, side) {
-  const fake = { id: `fps_${heroId}`, heroId, team: side === 'atk' ? 'red' : 'blue', x: 0, y: 0, aimAngle: -Math.PI / 2, anim: 'idle' };
-  const mesh = createHeroMesh(fake, cfg, false);
-  // Bỏ vòng đội dưới chân (của chế độ MOBA)
-  const ring = mesh.children.find((c) => c.isMesh && c.geometry?.type === 'RingGeometry');
-  if (ring) ring.visible = false;
-  updateHeroMesh(mesh, fake, 0);
-  mesh.updateMatrixWorld(true);
-  // Đo chiều cao phần thân đang hiện (bỏ qua các vật ẩn như hiệu ứng chiêu, và vật bay cao)
-  let top = 0;
-  mesh.traverse((o) => {
-    if (!o.isMesh || o === ring) return;
-    for (let q = o; q; q = q.parent) if (!q.visible) return;
-    const bb = new THREE.Box3().setFromObject(o);
-    const cy = (bb.min.y + bb.max.y) / 2;
-    if (cy > 70 || Math.hypot((bb.min.x + bb.max.x) / 2, (bb.min.z + bb.max.z) / 2) > 25) return;
-    top = Math.max(top, bb.max.y);
-  });
-  const h = top > 30 ? top : 58;
-  const wrapper = new THREE.Group();
-  wrapper.add(mesh);
-  wrapper.scale.setScalar(HERO_H / h);
-  wrapper.userData.fake = fake;
-  wrapper.userData.mesh = mesh;
-  wrapper.userData.hit = HERO_HITBOX;
-  return wrapper;
 }
 
 const DEG = Math.PI / 180;
@@ -213,11 +183,13 @@ class FpsAudio {
     if (s.thump) this._tone(t, 150, 45, 0.12, 0.5 * s.thump);
   }
   click() { if (this.ensure()) this._tone(this.ctx.currentTime, 2400, 1800, 0.03, 0.15, 'square'); }
-  reload() {
+  // tiếng cơ khí, ViewAnimator gọi đúng lúc tay chạm súng
+  gunPart(kind) {
     if (!this.ensure()) return;
     const t = this.ctx.currentTime;
-    this._tone(t, 900, 600, 0.05, 0.12, 'square');
-    this._tone(t + 0.35, 1300, 900, 0.05, 0.12, 'square');
+    const [f, d, v, tone] = { magOut: [1700, 0.05, 0.22, 420], magIn: [1100, 0.07, 0.34, 260], boltBack: [2600, 0.06, 0.24, 700], boltFwd: [2000, 0.05, 0.32, 480], boltUp: [3000, 0.03, 0.14, 900], slap: [1500, 0.05, 0.24, 340], cylOpen: [2800, 0.05, 0.16, 800], cylClose: [1800, 0.05, 0.30, 520], dump: [4200, 0.16, 0.14, 1900], pin: [3800, 0.04, 0.16, 1500] }[kind] || [1500, 0.04, 0.2, 500];
+    this._noise(t, f, d, v, 'bandpass');
+    this._tone(t, tone, tone * 0.6, 0.035, v * 0.3, 'triangle');
   }
   hit(head) {
     if (!this.ensure()) return;
@@ -312,29 +284,48 @@ function cyl(r, len, mat, x = 0, y = 0, z = 0) {
   return m;
 }
 
-// Mô hình súng cầm tay chuẩn Valorant (viewmodel), trục -Z là nòng. Trả về { group, muzzle }.
-function buildViewModel(id) {
+// Bảng màu & hiệu ứng cho 12 skin súng Valorant (quay từ Hòm Vandal / Hòm Phantom trong SHOP)
+const WEAPON_SKIN_THEMES = {
+  vandal_matte:      { body: 0x14171c, upper: 0x262c36, hand: 0x1b2028, accent: 0x64748b, grip: 0x0b0d11, glow: 0x94a3b8, fx: 0xffe2a8, dot: 0xff4655 },
+  vandal_sand:       { body: 0x8f744f, upper: 0xb5986e, hand: 0x6e583b, accent: 0xd6b37c, grip: 0x2b241c, glow: 0xd6b37c, fx: 0xffe2a8, dot: 0xf59e0b },
+  vandal_cobalt:     { body: 0x1d3557, upper: 0x2c4f7c, hand: 0x16263d, accent: 0x60a5fa, grip: 0x0f172a, glow: 0x60a5fa, fx: 0x93c5fd, dot: 0x38bdf8 },
+  vandal_crimson:    { body: 0x1c191d, upper: 0x7f1d1d, hand: 0x292026, accent: 0xef4444, grip: 0x111114, glow: 0xf87171, fx: 0xfca5a5, dot: 0xef4444 },
+  vandal_kuronami:   { body: 0x1e293b, upper: 0x334155, hand: 0x1b2434, accent: 0xcbd5e1, grip: 0x111827, glow: 0x9dbcff, fx: 0x9dbcff, dot: 0x9dbcff },
+  vandal_gaia:       { body: 0xd6cfc2, upper: 0xe7e1d6, hand: 0xc8bfb0, accent: 0xb8ad9b, grip: 0xa89f91, glow: 0xf43f5e, fx: 0xf43f5e, dot: 0xf43f5e },
+  phantom_urban:     { body: 0x374151, upper: 0x4b5563, hand: 0x29303b, accent: 0x9ca3af, grip: 0x181c22, glow: 0x9ca3af, fx: 0xffe2a8, dot: 0x38bdf8 },
+  phantom_forest:    { body: 0x1e3a28, upper: 0x2d5239, hand: 0x162b1e, accent: 0x4ade80, grip: 0x111a14, glow: 0x4ade80, fx: 0xbbf7d0, dot: 0x4ade80 },
+  phantom_hazard:    { body: 0x1e2024, upper: 0xca8a04, hand: 0x2a2d33, accent: 0xfacc15, grip: 0x111215, glow: 0xfacc15, fx: 0xfde047, dot: 0xfacc15 },
+  phantom_arctic:    { body: 0xdbe2ea, upper: 0xf1f5f9, hand: 0x94a3b8, accent: 0x64748b, grip: 0x334155, glow: 0xe2e8f0, fx: 0xe0f2fe, dot: 0x38bdf8 },
+  phantom_oni:       { body: 0x991b1b, upper: 0x3d3d42, hand: 0x7f1d1d, accent: 0xeab308, grip: 0x18181b, glow: 0xffb52e, fx: 0xff6a3a, dot: 0xffb52e },
+  phantom_blastx:    { body: 0x3a9422, upper: 0xdedfe3, hand: 0x62248c, accent: 0xdd7a30, grip: 0x3a9422, glow: 0x7ddc4a, fx: 0xffa552, dot: 0xff7a2a },
+};
+
+// Mô hình súng cầm tay chuẩn Valorant (viewmodel), trục -Z là nòng. Trả về { group, muzzle, fxColor }.
+// arms: false -> chỉ có súng, không có tay cầm (dùng để trưng bày trong Kho đồ).
+// Hai bàn tay do ViewAnimator (viewAnim.js) gắn vào. parts: các phần chuyển động (mag, slide, bolt, cyl).
+export function buildViewModel(id, skinId = null) {
   const w = WEAPONS[id] || null;
   const util = UTILS[id] || null;
+  const sk = skinId ? WEAPON_SKIN_THEMES[skinId] || null : null;
   const g = new THREE.Group();
 
-  // Bảng vật liệu chuẩn Valorant Standard
-  const polymer = new THREE.MeshStandardMaterial({ color: 0x1b1f26, roughness: 0.68, metalness: 0.28 });
-  const gunmetal = new THREE.MeshStandardMaterial({ color: 0x2f3642, roughness: 0.42, metalness: 0.68 });
-  const slate = new THREE.MeshStandardMaterial({ color: 0x454f5e, roughness: 0.36, metalness: 0.72 });
-  const brushed = new THREE.MeshStandardMaterial({ color: 0x6b7687, roughness: 0.28, metalness: 0.85 });
+  // Bảng vật liệu chuẩn Valorant Standard (tự đổi theo skin nếu có trang bị)
+  const polymer = new THREE.MeshStandardMaterial({ color: sk ? sk.body : 0x1b1f26, roughness: sk ? 0.5 : 0.68, metalness: sk ? 0.42 : 0.28 });
+  const gunmetal = new THREE.MeshStandardMaterial({ color: sk ? sk.hand : 0x2f3642, roughness: 0.42, metalness: 0.68 });
+  const slate = new THREE.MeshStandardMaterial({ color: sk ? sk.upper : 0x454f5e, roughness: 0.36, metalness: 0.72 });
+  const brushed = new THREE.MeshStandardMaterial({ color: sk ? sk.accent : 0x6b7687, roughness: 0.26, metalness: 0.88 });
   const silver = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.2, metalness: 0.92 });
-  const gripMat = new THREE.MeshStandardMaterial({ color: 0x13161b, roughness: 0.85, metalness: 0.12 });
+  const gripMat = new THREE.MeshStandardMaterial({ color: sk ? sk.grip : 0x13161b, roughness: 0.85, metalness: 0.12 });
   const woodGrip = new THREE.MeshStandardMaterial({ color: 0x3b2d24, roughness: 0.72, metalness: 0.1 });
   const olive = new THREE.MeshStandardMaterial({ color: 0x36403a, roughness: 0.52, metalness: 0.38 });
+  const skinGlow = sk ? new THREE.MeshStandardMaterial({ color: sk.glow, emissive: sk.glow, emissiveIntensity: 1.45, roughness: 0.18, metalness: 0.2 }) : null;
+  const skinDot = sk ? new THREE.MeshBasicMaterial({ color: sk.dot }) : null;
   const accentCyan = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
   const accentGreen = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
   const accentOrange = new THREE.MeshBasicMaterial({ color: 0xf97316 });
   const accentRed = new THREE.MeshBasicMaterial({ color: 0xff4655 });
   const lensBlue = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.12, metalness: 0.9, emissive: 0x0369a1, emissiveIntensity: 0.55 });
   const opticGlass = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.18, side: THREE.DoubleSide });
-  const sleeve = new THREE.MeshStandardMaterial({ color: 0x232a36, roughness: 0.88 });
-  const glove = new THREE.MeshStandardMaterial({ color: 0x14171d, roughness: 0.78 });
 
   const add = (m) => { g.add(m); return m; };
   const addRot = (m, rx = 0, ry = 0, rz = 0) => { m.rotation.set(rx, ry, rz); g.add(m); return m; };
@@ -356,65 +347,61 @@ function buildViewModel(id) {
     add(box(0.026, 0.024, 0.002, opticGlass, 0, y + 0.024, z - 0.008));
     add(box(0.0035, 0.0035, 0.003, dotMat, 0, y + 0.024, z - 0.007));
   };
-  const addSupportHand = (zPos, yPos = -0.025) => {
-    const leftArm = box(0.078, 0.078, 0.34, sleeve, -0.15, yPos - 0.07, zPos + 0.16);
-    leftArm.rotation.set(0.18, -0.58, 0.14);
-    add(leftArm);
-    add(box(0.068, 0.064, 0.078, glove, -0.02, yPos, zPos));
-  };
+  let rig = null;
+  let parts = {};
+  const part = (name, ...ms) => { if (!parts[name]) g.add(parts[name] = new THREE.Group()); parts[name].add(...ms); };
+  let sup = null; // chỗ tay trái đỡ ốp tay: [y, z]
+  const addSupportHand = (zPos, yPos = -0.025) => { sup = [yPos, zPos]; };
 
   let muzzleZ = -0.3;
   let muzzleY = 0.035;
-
-  // Tay phải cầm cò + tay áo chiến thuật
-  const rightArm = box(0.085, 0.085, 0.38, sleeve, 0.04, -0.115, 0.19);
-  rightArm.rotation.set(0.14, 0.08, 0);
-  add(rightArm);
-  add(box(0.072, 0.074, 0.082, glove, 0.005, -0.068, 0.02));
 
   const model = w?.model || 'grenade';
 
   if (model === 'pistol') {
     // === VALORANT CLASSIC ===
     // Khối trượt (slide) góc cạnh xám đá + rãnh kéo trượt phía sau
-    add(box(0.036, 0.034, 0.215, slate, 0, 0.038, -0.078));
-    add(box(0.030, 0.008, 0.205, brushed, 0, 0.056, -0.078));
+    part('slide', box(0.036, 0.034, 0.215, slate, 0, 0.038, -0.078), box(0.030, 0.008, 0.205, brushed, 0, 0.056, -0.078));
     for (let i = 0; i < 4; i++) {
-      add(box(0.039, 0.022, 0.005, polymer, 0, 0.038, -0.002 - i * 0.011));
+      part('slide', box(0.039, 0.022, 0.005, polymer, 0, 0.038, -0.002 - i * 0.011));
     }
     // Khung dưới polymer đen + ray Picatinny dưới nòng
     add(box(0.033, 0.022, 0.205, polymer, 0, 0.014, -0.074));
     add(box(0.024, 0.010, 0.078, gunmetal, 0, 0.001, -0.135));
     // Nòng bạc nhô nhẹ + lỗ thoát vỏ đạn
     add(cyl(0.0095, 0.035, silver, 0, 0.038, -0.182));
-    add(box(0.006, 0.016, 0.034, silver, 0.017, 0.043, -0.075));
+    part('slide', box(0.006, 0.016, 0.034, silver, 0.017, 0.043, -0.075));
     // Vòng bảo vệ cò + cò súng
     add(box(0.014, 0.006, 0.056, polymer, 0, -0.024, -0.062));
     add(box(0.014, 0.032, 0.007, polymer, 0, -0.008, -0.088));
     addRot(box(0.006, 0.020, 0.008, silver, 0, -0.008, -0.052), 0.35);
     // Báng cầm dốc + đế băng đạn
     addRot(box(0.032, 0.115, 0.050, gripMat, 0, -0.042, 0.002), -0.26);
-    addRot(box(0.036, 0.014, 0.054, gunmetal, 0, -0.098, 0.018), -0.26);
+    part('mag', addRot(box(0.036, 0.014, 0.054, gunmetal, 0, -0.098, 0.018), -0.26), addRot(box(0.024, 0.098, 0.036, slate, 0, -0.044, 0.003), -0.26));
     // Điểm ruồi tritium phát sáng 3 chấm (Classic)
-    add(box(0.006, 0.011, 0.008, polymer, -0.011, 0.063, 0.022));
-    add(box(0.006, 0.011, 0.008, polymer, 0.011, 0.063, 0.022));
-    add(box(0.004, 0.004, 0.004, accentGreen, -0.011, 0.064, 0.026));
-    add(box(0.004, 0.004, 0.004, accentGreen, 0.011, 0.064, 0.026));
-    add(box(0.006, 0.012, 0.010, polymer, 0, 0.063, -0.175));
-    add(box(0.004, 0.004, 0.004, accentCyan, 0, 0.065, -0.171));
+    part('slide',
+      box(0.006, 0.011, 0.008, polymer, -0.011, 0.063, 0.022),
+      box(0.006, 0.011, 0.008, polymer, 0.011, 0.063, 0.022),
+      box(0.004, 0.004, 0.004, accentGreen, -0.011, 0.064, 0.026),
+      box(0.004, 0.004, 0.004, accentGreen, 0.011, 0.064, 0.026),
+      box(0.006, 0.012, 0.010, polymer, 0, 0.063, -0.175),
+      box(0.004, 0.004, 0.004, accentCyan, 0, 0.065, -0.171));
     muzzleZ = -0.205;
     muzzleY = 0.038;
 
   } else if (model === 'revolver') {
     // === VALORANT SHERIFF ===
     // Khung ổ quay xám thép nặng + búa đập sau
-    add(box(0.038, 0.068, 0.115, gunmetal, 0, 0.022, -0.052));
+    add(box(0.036, 0.014, 0.115, gunmetal, 0, 0.057, -0.052));
+    add(box(0.036, 0.016, 0.115, gunmetal, 0, -0.006, -0.052));
+    add(box(0.036, 0.064, 0.036, gunmetal, 0, 0.024, -0.012));
+    add(box(0.034, 0.060, 0.010, gunmetal, 0, 0.026, -0.105));
     addRot(box(0.012, 0.024, 0.018, brushed, 0, 0.056, 0.014), -0.55);
     // Ổ đạn xoay 6 viên có rãnh khía dọc đặc trưng Sheriff
-    add(cyl(0.027, 0.066, slate, 0, 0.024, -0.068));
+    part('cyl', cyl(0.027, 0.066, slate, 0, 0.024, -0.066));
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      add(cyl(0.007, 0.068, polymer, Math.cos(a) * 0.023, 0.024 + Math.sin(a) * 0.023, -0.068));
+      part('cyl', cyl(0.007, 0.068, polymer, Math.cos(a) * 0.023, 0.024 + Math.sin(a) * 0.023, -0.066));
     }
     // Nòng dày góc cạnh có rãnh tản nhiệt trên & thanh đỡ dưới (underlug)
     add(box(0.030, 0.044, 0.195, slate, 0, 0.036, -0.198));
@@ -448,8 +435,7 @@ function buildViewModel(id) {
     add(cyl(0.0225, 0.012, brushed, 0, 0.030, -0.312));
     add(cyl(0.022, 0.008, gunmetal, 0, 0.030, -0.482));
     // Băng đạn thẳng hơi nghiêng về trước
-    addRot(box(0.028, 0.175, 0.042, polymer, 0, -0.085, -0.155), -0.14);
-    addRot(box(0.031, 0.018, 0.046, slate, 0, -0.168, -0.167), -0.14);
+    part('mag', addRot(box(0.028, 0.175, 0.042, polymer, 0, -0.085, -0.155), -0.14), addRot(box(0.031, 0.018, 0.046, slate, 0, -0.168, -0.167), -0.14));
     // Tay cầm trước nhỏ + báng gập khung thép
     addRot(box(0.028, 0.055, 0.028, gripMat, 0, -0.024, -0.265), 0.25);
     add(box(0.014, 0.012, 0.15, gunmetal, -0.016, 0.040, 0.11));
@@ -475,9 +461,8 @@ function buildViewModel(id) {
     add(cyl(0.019, 0.16, slate, 0, 0.038, -0.49));
     add(box(0.044, 0.044, 0.055, polymer, 0, 0.038, -0.575));
     // Băng đạn trống tròn cực lớn (dấu ấn nhận diện số 1 của Judge)
-    add(cyl(0.068, 0.072, polymer, 0, -0.062, -0.185));
-    add(cyl(0.056, 0.076, gunmetal, 0, -0.062, -0.185));
-    add(cyl(0.024, 0.080, brushed, 0, -0.062, -0.185));
+    part('mag', cyl(0.068, 0.072, polymer, 0, -0.062, -0.185), cyl(0.056, 0.076, gunmetal, 0, -0.062, -0.185), cyl(0.024, 0.080, brushed, 0, -0.062, -0.185), box(0.030, 0.030, 0.050, polymer, 0, 0.004, -0.185));
+    part('slide', box(0.022, 0.010, 0.016, brushed, 0.036, 0.046, -0.105)); // cần lên đạn
     // Báng đặc lớn + tay cầm cò
     add(box(0.048, 0.088, 0.19, polymer, 0, 0.005, 0.135));
     add(box(0.052, 0.095, 0.024, gripMat, 0, 0.002, 0.228));
@@ -491,13 +476,33 @@ function buildViewModel(id) {
     muzzleZ = -0.605;
     muzzleY = 0.038;
 
+  } else if (skinId === 'vandal_kuronami') {
+    // === KURONAMI VANDAL === mô hình riêng, thay hẳn thân Vandal gốc
+    const kuronami = buildKuronamiVandal();
+    kuronami.group.position.z = -0.07;
+    add(kuronami.group);
+    parts = kuronami.group.userData.parts;
+    addSupportHand(-0.39, -0.03);
+    muzzleZ = kuronami.muzzle.position.z - 0.07;
+    muzzleY = kuronami.muzzle.position.y;
+
+  } else if (skinId === 'vandal_gaia') {
+    // === GAIA'S VENGEANCE VANDAL === mô hình riêng, thay hẳn thân Vandal gốc
+    const gaia = buildGaiaVandal();
+    gaia.group.position.z = -0.04;
+    add(gaia.group);
+    parts = gaia.group.userData.parts;
+    addSupportHand(-0.31, -0.03);
+    muzzleZ = gaia.muzzle.position.z - 0.04;
+    muzzleY = gaia.muzzle.position.y;
+
   } else if (model === 'rifle') {
     // === VALORANT VANDAL ===
     // Thân súng phong cách AK tương lai: khung dưới đen lì + nắp hộp khóa nòng xám thép
     add(box(0.050, 0.066, 0.30, polymer, 0, 0.022, -0.095));
     add(box(0.044, 0.028, 0.24, slate, 0, 0.056, -0.075));
     // Cần lên đạn bên phải + khe thoát vỏ đạn
-    add(box(0.022, 0.010, 0.016, brushed, 0.034, 0.046, -0.105));
+    part('slide', box(0.022, 0.010, 0.016, brushed, 0.034, 0.046, -0.105));
     // Ốp tay trước góc cạnh có rãnh tản nhiệt
     add(box(0.046, 0.052, 0.19, gunmetal, 0, 0.022, -0.325));
     for (let i = 0; i < 4; i++) {
@@ -508,8 +513,7 @@ function buildViewModel(id) {
     add(cyl(0.0115, 0.24, brushed, 0, 0.030, -0.505));
     addRot(box(0.024, 0.026, 0.052, polymer, 0, 0.031, -0.635), 0.15);
     // Băng đạn cong hình quả chuối (2 đoạn gấp góc đặc trưng AK/Vandal)
-    addRot(box(0.032, 0.105, 0.054, polymer, 0, -0.058, -0.185), 0.20);
-    addRot(box(0.031, 0.095, 0.052, gunmetal, 0, -0.140, -0.215), 0.48);
+    part('mag', addRot(box(0.032, 0.105, 0.054, polymer, 0, -0.058, -0.185), 0.20), addRot(box(0.031, 0.095, 0.052, gunmetal, 0, -0.140, -0.215), 0.48));
     // Báng súng hình thang kiểu AK hiện đại + đệm vai cao su
     add(box(0.042, 0.068, 0.18, polymer, 0, 0.012, 0.135));
     addRot(box(0.038, 0.024, 0.17, gunmetal, 0, -0.026, 0.135), 0.14);
@@ -517,12 +521,34 @@ function buildViewModel(id) {
     addRot(box(0.034, 0.098, 0.046, gripMat, 0, -0.052, 0.002), -0.30);
     // Ray trên + ống ngắm Holo hở chuẩn Vandal ADS
     addRail(-0.36, 0.02, 0.071, 0.022);
-    addHoloSight(0.073, -0.085, accentRed);
+    addHoloSight(0.073, -0.085, skinDot || accentRed);
     // Đầu ruồi tam giác phía trước
     add(box(0.010, 0.030, 0.022, polymer, 0, 0.056, -0.545));
+
+
     addSupportHand(-0.31, -0.025);
     muzzleZ = -0.665;
     muzzleY = 0.031;
+
+  } else if (skinId === 'phantom_oni') {
+    // === ONI PHANTOM === mô hình riêng, thay hẳn thân Phantom gốc
+    const oni = buildOniPhantom();
+    oni.group.position.z = -0.04; // đẩy ra trước để báng không che ô số đạn
+    add(oni.group);
+    parts = oni.group.userData.parts;
+    addSupportHand(-0.33, -0.032);
+    muzzleZ = oni.muzzle.position.z - 0.04;
+    muzzleY = oni.muzzle.position.y;
+
+  } else if (skinId === 'phantom_blastx') {
+    // === BLASTX PHANTOM === mô hình riêng, thay hẳn thân Phantom gốc
+    const blastX = buildBlastXPhantom();
+    blastX.group.position.z = -0.02;
+    add(blastX.group);
+    parts = blastX.group.userData.parts;
+    addSupportHand(-0.33, -0.03);
+    muzzleZ = blastX.muzzle.position.z - 0.02;
+    muzzleY = blastX.muzzle.position.y;
 
   } else if (model === 'rifle_silenced') {
     // === VALORANT PHANTOM ===
@@ -539,9 +565,9 @@ function buildViewModel(id) {
     add(cyl(0.023, 0.014, slate, 0, 0.032, -0.452));
     add(cyl(0.022, 0.010, brushed, 0, 0.032, -0.682));
     // Băng đạn STANAG thẳng 30 viên có gân chống trượt
-    addRot(box(0.030, 0.145, 0.054, polymer, 0, -0.078, -0.185), 0.12);
+    part('mag', addRot(box(0.030, 0.145, 0.054, polymer, 0, -0.078, -0.185), 0.12));
     for (let i = 0; i < 3; i++) {
-      addRot(box(0.033, 0.008, 0.050, slate, 0, -0.055 - i * 0.028, -0.188 - i * 0.004), 0.12);
+      part('mag', addRot(box(0.033, 0.008, 0.050, slate, 0, -0.055 - i * 0.028, -0.188 - i * 0.004), 0.12));
     }
     // Tay cầm nghiêng dưới ốp nòng + báng trượt M4 gọn
     addRot(box(0.026, 0.032, 0.078, gripMat, 0, -0.012, -0.335), 0.32);
@@ -550,7 +576,8 @@ function buildViewModel(id) {
     addRot(box(0.034, 0.096, 0.045, gripMat, 0, -0.050, 0.002), -0.28);
     // Ray dài liền mạch + ống ngắm Holo thấp chấm xanh ngọc
     addRail(-0.42, 0.03, 0.060, 0.022);
-    addHoloSight(0.062, -0.095, accentCyan);
+    addHoloSight(0.062, -0.095, skinDot || accentCyan);
+
     addSupportHand(-0.335, -0.022);
     muzzleZ = -0.695;
     muzzleY = 0.032;
@@ -570,9 +597,8 @@ function buildViewModel(id) {
     add(box(0.050, 0.020, 0.024, gripMat, 0, 0.034, -0.885));
     add(box(0.050, 0.020, 0.024, gripMat, 0, 0.034, -0.925));
     // Khóa nòng (bolt handle) nhô bên phải + băng đạn hộp thẳng 5 viên
-    add(box(0.032, 0.010, 0.012, silver, 0.038, 0.042, -0.065));
-    add(box(0.016, 0.016, 0.016, polymer, 0.054, 0.036, -0.065));
-    add(box(0.034, 0.095, 0.072, gunmetal, 0, -0.060, -0.21));
+    part('bolt', box(0.032, 0.010, 0.012, silver, 0.038, 0.042, -0.065), box(0.016, 0.016, 0.016, polymer, 0.054, 0.036, -0.065), cyl(0.010, 0.10, silver, 0.020, 0.040, -0.115));
+    part('mag', box(0.034, 0.095, 0.072, gunmetal, 0, -0.060, -0.21));
     // Ống ngắm Sniper kích thước lớn gắn trên 2 ngàm kẹp
     addRail(-0.36, 0.02, 0.062, 0.024);
     add(box(0.028, 0.028, 0.018, slate, 0, 0.078, -0.10));
@@ -593,40 +619,18 @@ function buildViewModel(id) {
     muzzleY = 0.034;
 
   } else if (model === 'knife') {
-    // === VALORANT TACTICAL KNIFE ===
-    // Cán dao chiến thuật đen nhám + vòng xỏ ngón tay ở chuôi dao
-    add(box(0.024, 0.032, 0.105, gripMat, 0, -0.002, -0.005));
-    for (let i = 0; i < 3; i++) {
-      add(box(0.026, 0.034, 0.008, polymer, 0, -0.002, 0.02 - i * 0.024));
-    }
-    const pommelRing = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.0045, 8, 16), gunmetal);
-    pommelRing.rotation.y = Math.PI / 2;
-    pommelRing.position.set(0, -0.002, 0.062);
-    add(pommelRing);
-    // Chắn tay bảo vệ + lưỡi dao phủ đen mờ có mép mài bạc sắc lẹm + răng cưa sống lưng
-    add(box(0.034, 0.046, 0.014, slate, 0, 0.002, -0.062));
-    add(box(0.007, 0.036, 0.195, gunmetal, 0, 0.008, -0.165));
-    // Mép lưỡi cắt màu bạc sáng dọc cạnh dưới & mũi vát tanto
-    add(box(0.004, 0.010, 0.192, silver, 0, -0.011, -0.165));
-    addRot(box(0.006, 0.032, 0.058, gunmetal, 0, 0.004, -0.278), 0.36);
-    addRot(box(0.004, 0.010, 0.055, silver, 0, -0.006, -0.282), 0.36);
-    // Rãnh thoát máu (fuller) + răng cưa trên sống dao
-    add(box(0.009, 0.007, 0.11, polymer, 0, 0.012, -0.155));
-    for (let i = 0; i < 4; i++) {
-      add(box(0.006, 0.007, 0.008, brushed, 0, 0.028, -0.088 - i * 0.016));
-    }
+    // === VALORANT TACTICAL KNIFE === dao và bàn tay dựng riêng trong viewAnim.js để có hoạt ảnh
+    const knife = buildKnife();
+    add(knife.group);
+    rig = knife.rig;
     muzzleZ = -0.31;
     muzzleY = 0.006;
 
   } else {
     // Lựu đạn / Khói / Chớp sáng
-    const utilMat = new THREE.MeshStandardMaterial({ color: util?.color ?? 0x4b5563, roughness: 0.45, metalness: 0.4 });
-    add(cyl(0.032, 0.095, utilMat, 0, 0.0, -0.06));
-    add(cyl(0.034, 0.016, gunmetal, 0, 0.0, -0.018));
-    add(box(0.022, 0.032, 0.022, brushed, 0, 0.042, -0.06));
-    const pin = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0025, 6, 12), silver);
-    pin.position.set(0.016, 0.044, -0.06);
-    add(pin);
+    const nade = buildNade(id, util?.color ?? 0x4b5563);
+    add(nade.group);
+    parts = nade.parts;
     muzzleZ = -0.06;
     muzzleY = 0.0;
   }
@@ -634,7 +638,7 @@ function buildViewModel(id) {
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, muzzleY, muzzleZ);
   g.add(muzzle);
-  return { group: g, muzzle };
+  return { group: g, muzzle, fxColor: sk ? sk.fx : 0xffd27a, rig, parts, sup, model };
 }
 
 // ----------------------------------------------------------------------------
@@ -670,14 +674,16 @@ class Dummy {
       this.group.add(mesh);
       this.parts.push(mesh);
     };
-    add(box(0.2, 0.82, 0.22, this.mats.leg, -0.13, 0.41, 0), 'leg');
-    add(box(0.2, 0.82, 0.22, this.mats.leg, 0.13, 0.41, 0), 'leg');
-    add(box(0.56, 0.62, 0.3, this.mats.body, 0, 1.13, 0), 'body');
-    add(box(0.14, 0.58, 0.16, this.mats.body, -0.36, 1.12, 0), 'body');
-    add(box(0.14, 0.58, 0.16, this.mats.body, 0.36, 1.12, 0), 'body');
+    const legs = [-0.13, 0.13].map((lx) => limb(box(0.2, 0.82, 0.22, this.mats.leg, lx, 0.41, 0), 0.82));
+    const torso = limb(box(0.56, 0.62, 0.3, this.mats.body, 0, 1.13, 0), 0.82);
+    const armsLR = [-0.36, 0.36].map((ax) => limb(box(0.14, 0.58, 0.16, this.mats.body, ax, 1.12, 0), 1.39));
+    for (const m of legs) add(m, 'leg');
+    for (const m of [torso, ...armsLR]) add(m, 'body');
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), this.mats.head);
     head.position.set(0, 1.6, 0);
     add(head, 'head');
+    this.anim = new DummyAnimator(this.group, { legs, arms: armsLR, torso, head });
+    this.anim.home = this.home.y;
     // Thanh máu
     this.bar = new THREE.Group();
     this.bar.position.set(0, 2.0, 0);
@@ -694,6 +700,7 @@ class Dummy {
     const dealt = Math.min(this.hp, amount);
     this.hp -= amount;
     this.hitFlash = now + 0.08;
+    this.anim.hit();
     if (this.hp <= 0) {
       this.hp = 0;
       this.alive = false;
@@ -705,13 +712,9 @@ class Dummy {
   update(dt, now, camera) {
     const g = this.group;
     if (!this.alive) {
-      const t = now - this.deadAt;
-      g.rotation.x = -Math.min(1, t / 0.35) * (Math.PI / 2);
-      g.position.y = -Math.min(1, t / 0.35) * 0.2;
-      if (t > 2.5) {
+      if (now - this.deadAt > 2.5) {
         this.alive = true;
         this.hp = this.maxHp;
-        g.rotation.x = 0;
         g.position.copy(this.home);
       }
     } else if (this.moving && now >= this.flashedUntil) {
@@ -725,6 +728,7 @@ class Dummy {
     }
     const red = now < this.hitFlash;
     const blind = now < this.flashedUntil;
+    this.anim.update(dt, now, this.alive ? -1 : now - this.deadAt, blind);
     for (const k of ['body', 'head', 'leg']) {
       this.mats[k].emissive.setHex(red ? 0x991111 : blind ? 0x666666 : 0x000000);
     }
@@ -732,7 +736,7 @@ class Dummy {
     this.fg.position.x = -0.39 * (1 - this.fg.scale.x);
     this.fg.material.color.setHex(this.hp > 100 ? 0x22c55e : this.hp > 50 ? 0xeab308 : 0xef4444);
     this.bar.visible = this.alive;
-    this.bar.quaternion.copy(camera.quaternion);
+    this.bar.quaternion.copy(g.quaternion).invert().multiply(camera.quaternion);
   }
 }
 
@@ -740,7 +744,14 @@ class Dummy {
 // Chế độ chính
 // ----------------------------------------------------------------------------
 // Giá mua trong trận Đặt bom (phải khớp server/fps_match.py)
-const PRICES = { ranger: 0, magnum: 800, hornet: 1600, breaker: 1800, thunder: 2900, ghost: 2900, longbow: 4700, frag: 300, smoke: 200, flash: 250 };
+const PRICES = { ranger: 0, magnum: 800, hornet: 1600, breaker: 1800, thunder: 2900, ghost: 2900, longbow: 4700, frag: 300, smoke: 200, flash: 250, light: 400, heavy: 1000 };
+// Giáp chịu thay 66% sát thương cho tới khi vỡ (phải khớp ARMORS, ARMOR_ABSORB trong server/fps_match.py)
+const ARMORS = {
+  light: { name: 'Giáp nhẹ', amount: 25 },
+  heavy: { name: 'Giáp nặng', amount: 50 },
+};
+const ARMOR_ABSORB = 0.66;
+const SHIELD_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5.2 3.4 9.2 8 11 4.6-1.8 8-5.8 8-11V5z"/></svg>';
 const SIDE_NAME = { atk: 'CÔNG', def: 'THỦ' };
 const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -748,37 +759,24 @@ const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;
 // Người chơi khác trong trận online
 // ----------------------------------------------------------------------------
 class Avatar {
-  constructor(scene, info) {
+  constructor(scene, info, flashTex) {
     this.id = info.id;
+    this.flashTex = flashTex;
     this.scene = scene;
     this.group = new THREE.Group();
     this.body = new THREE.Group();
     this.group.add(this.body);
-    this.mats = {
-      body: new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.6 }),
-      head: new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.6 }),
-      leg: new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.8 }),
-      gun: new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.5, metalness: 0.5 }),
-    };
-    this.parts = [];
-    const add = (mesh, zone) => {
-      mesh.userData = { player: this.id, zone };
-      this.body.add(mesh);
-      this.parts.push(mesh);
-      return mesh;
-    };
-    add(box(0.2, 0.82, 0.22, this.mats.leg, -0.13, 0.41, 0), 'leg');
-    add(box(0.2, 0.82, 0.22, this.mats.leg, 0.13, 0.41, 0), 'leg');
-    add(box(0.56, 0.62, 0.3, this.mats.body, 0, 1.13, 0), 'body');
-    add(box(0.14, 0.58, 0.16, this.mats.body, -0.36, 1.12, 0), 'body');
-    const arm = add(box(0.14, 0.5, 0.16, this.mats.body, 0.33, 1.2, -0.18), 'body');
-    arm.rotation.x = -1.2;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), this.mats.head);
-    head.position.set(0, 1.6, 0);
-    add(head, 'head');
-    this.gun = box(0.07, 0.09, 0.6, this.mats.gun, 0.28, 1.28, -0.42);
-    this.body.add(this.gun);
-    this.backpack = box(0.36, 0.3, 0.16, new THREE.MeshStandardMaterial({ color: 0xb91c1c, emissive: 0x330000 }), 0, 1.15, 0.24);
+    // Hộp trúng đạn: đúng các khối của bot trong The Range, mọi nhân vật như nhau (ẩn, chỉ để tính trúng)
+    this.hitMat = new THREE.MeshBasicMaterial({ color: 0xff00ff, wireframe: true });
+    this.parts = HITBOX.map((h) => {
+      const m = new THREE.Mesh(h.radius ? new THREE.SphereGeometry(h.radius, 16, 12) : new THREE.BoxGeometry(...h.size), this.hitMat);
+      m.position.set(...h.at);
+      m.userData = { player: this.id, zone: h.zone };
+      m.visible = !!window.__fpsShowHitbox; // window.__fpsShowHitbox = true để xem hộp khi thử
+      this.body.add(m);
+      return m;
+    });
+    this.backpack = box(0.36, 0.3, 0.16, new THREE.MeshStandardMaterial({ color: 0xb91c1c, emissive: 0x330000 }), 0, 1.13, 0.22);
     this.body.add(this.backpack);
     this.alive = true;
     this.squad = info.squad;
@@ -786,8 +784,6 @@ class Avatar {
     this.name = null;
     this.heroId = null;
     this.model = null;
-    this.lastPos = null;
-    this.moveAmt = 0;
     scene.add(this.group);
   }
   setHero(heroId, cfg, side) {
@@ -797,88 +793,78 @@ class Avatar {
     if (this.model) this.group.remove(this.model);
     this.model = buildHeroAvatar(heroId, cfg, side);
     this.group.add(this.model);
-    this._fitHitbox(this.model.userData.hit);
-    this.gun.visible = false;
+    this.anim = new BodyAnimator(this.model, buildViewModel, this.flashTex); // hoạt ảnh cầm súng, xem fpsBodyAnim.js
+    this.anim.update = (fake, t) => updateHeroMesh(this.model.userData.mesh, fake, t);
+    this.anim.weapon(this.weaponId || 'ranger');
+    this._buildOutline();
   }
-  // Thay hộp trúng đạn mặc định bằng hộp đo từ mô hình nhân vật (ẩn, chỉ dùng để tính trúng)
-  _fitHitbox(hit) {
-    if (!hit) return;
-    for (const part of this.parts) { this.body.remove(part); part.geometry.dispose(); }
-    this.parts = [];
-    const mat = new THREE.MeshBasicMaterial({ color: 0xff00ff, wireframe: true });
-    for (const zone of ['leg', 'body', 'head']) {
-      const z = hit[zone];
-      const m = new THREE.Mesh(new THREE.BoxGeometry(z.w, z.h, z.d), mat);
-      m.position.set(z.x, z.y, z.z);
-      m.userData = { player: this.id, zone };
-      m.visible = !!window.__fpsShowHitbox; // window.__fpsShowHitbox = true để xem hộp khi thử
-      this.body.add(m);
-      this.parts.push(m);
-    }
-    if (this.tag) this.tag.position.y = hit.height + 0.35;
-    this.backpack.position.y = hit.body.y;
-    this.backpack.position.z = hit.body.z + hit.body.d / 2 + 0.06;
-    this.hitHeight = hit.height;
+  // Viền đỏ quanh đối thủ (cả súng), đồng đội thì không có
+  _buildOutline() {
+    this.outline?.dispose();
+    this.outline = new Outline();
+    const list = [];
+    this.model.traverseVisible((o) => { if (o.isMesh && o.geometry.attributes.normal && !o.userData.detail) list.push(o); });
+    for (const m of new Set([...list, this.anim.gun])) this.outline.add(m);
+    this.outline.sync(false);
   }
   setInfo(info, mySquad) {
     this.squad = info.squad;
-    if (info.side !== this.side) {
-      this.side = info.side;
-      this.mats.body.color.setHex(info.side === 'atk' ? 0xea580c : 0x0ea5e9);
-    }
-    const friend = info.squad === mySquad;
+    this.side = info.side;
+    const friend = this.friend = info.squad === mySquad;
     const key = `${info.name}|${friend}`;
     if (key !== this.name) {
       this.name = key;
       if (this.tag) { this.group.remove(this.tag); this.tag.material.map.dispose(); }
       this.tag = textSprite(info.name, friend ? '#4ade80' : '#f87171');
       this.tag.scale.set(1.6, 0.6, 1);
-      this.tag.position.set(0, (this.hitHeight || 1.8) + 0.35, 0);
+      this.tag.position.set(0, HERO_H + 0.32, 0);
       this.tag.material.depthTest = !friend; // đồng đội: thấy tên xuyên tường
       this.group.add(this.tag);
     }
     this.backpack.visible = !!info.bomb;
-    this.gun.scale.z = ['ranger', 'magnum'].includes(info.weapon) ? 0.45 : info.weapon === 'knife' ? 0.3 : info.weapon === 'longbow' ? 1.6 : 1;
     this.alive = info.alive;
+    this.weaponId = info.weapon;
+    this.anim?.weapon(info.weapon);
   }
-  place(x, y, z, yaw, crouch, timeSec = 0, dt = 0.016) {
-    if (this.lastPos) {
-      const sp = Math.hypot(x - this.lastPos.x, z - this.lastPos.z) / Math.max(0.001, dt);
-      this.moveAmt += ((sp > 0.6 ? 1 : 0) - this.moveAmt) * Math.min(1, dt * 10);
-    }
-    this.lastPos = { x, z };
+  // s: ảnh chụp trạng thái người chơi (pitch, act, rl, hp...)
+  place(x, y, z, yaw, crouch, timeSec = 0, dt = 0.016, s = {}) {
     this.group.position.set(x, y, z);
     this.group.rotation.y = yaw;
     if (this.model) {
-      const fake = this.model.userData.fake;
-      // Mô hình MOBA nhìn theo +x khi aimAngle = 0; nhóm đã xoay theo yaw (nhìn -z)
-      fake.aimAngle = -Math.PI / 2;
-      fake.anim = this.moveAmt > 0.5 && this.alive ? 'walk' : 'idle';
-      updateHeroMesh(this.model.userData.mesh, fake, timeSec);
-      const s = this.model.scale.x;
-      this.model.scale.set(s, s * (this.alive ? 1 - 0.28 * crouch : 1), s);
-      this.model.rotation.x = this.alive ? 0 : -Math.PI / 2;
-      this.model.position.y = this.alive ? 0 : 0.2;
+      this.anim.place(x, y, z, { yaw, pitch: s.pitch, crouch, alive: this.alive, act: s.act, reload: s.rl, reloadTime: WEAPONS[this.weaponId]?.reload, hp: s.hp }, timeSec, dt);
     }
     if (this.alive) {
       this.body.rotation.x = 0;
       this.body.position.y = 0;
-      this.body.scale.y = 1 - 0.28 * crouch;
+      // ngồi: chân co lại, thân và đầu hạ xuống nguyên cỡ, khớp với dáng ngồi nhìn thấy
+      const drop = CROUCH_DROP * (this.anim ? this.anim.crouch : crouch);
+      this.parts.forEach((m, i) => {
+        const [, y] = HITBOX[i].at;
+        if (HITBOX[i].zone === 'leg') { const k = 1 - drop / HITBOX[i].size[1]; m.scale.y = k; m.position.y = y * k; } else m.position.y = y - drop;
+      });
+      this.backpack.position.y = 1.13 - drop;
+      if (this.tag) this.tag.position.y = HERO_H + 0.32 - drop;
     } else {
       this.body.rotation.x = -Math.PI / 2;
       this.body.position.y = 0.15;
-      this.body.scale.y = 1;
     }
+    this.outline?.sync(this.alive && !this.friend);
     if (this.tag) this.tag.visible = this.alive;
   }
-  dispose() { this.scene.remove(this.group); }
+  dispose() { this.outline?.dispose(); this.scene.remove(this.group); }
 }
 
 export class TacticalRange {
-  constructor({ root, onExit, send }) {
+  constructor({ root, onExit, send, getHeroPortrait, getEquippedSkins, openSettings }) {
     this.root = root;
     this.onExit = onExit;
     this.send = send || (() => false);
+    this.getHeroPortrait = getHeroPortrait || (() => '');
+    this.getEquippedSkins = getEquippedSkins || (() => ({}));
+    this.openSettings = openSettings || (() => {});
+    this.pacer = new FramePacer(() => this._resize());
+    onGfxChange(() => this._applyGraphics());
+    this.activeFxColor = 0xffd27a;
     this.mode = null; // 'practice' | 'online'
     this.active = false;
     this.audio = new FpsAudio();
@@ -911,9 +897,11 @@ export class TacticalRange {
     this._showOverlay('start');
     this._resize();
     this.lastT = performance.now();
+    this.pacer.reset();
     const loop = (t) => {
       if (!this.active) return;
       this.raf = requestAnimationFrame(loop);
+      if (!this.pacer.ready(t)) return;
       const dt = Math.min(0.05, (t - this.lastT) / 1000);
       this.lastT = t;
       this.step(dt, t / 1000);
@@ -933,6 +921,11 @@ export class TacticalRange {
     clearInterval(this._roomListTimer);
     this.mode = null;
     this.campus = null;
+    this.net = null;
+    this.bombMesh = null; // thuộc cảnh 3D cũ, lần sau phải dựng lại
+    this._roomsBound = false; // bảng phòng được dựng lại, phải gắn lại nút bấm
+    this.buyOpen = false;
+    this.roomsOpen = false;
     if (document.pointerLockElement) document.exitPointerLock();
     this.renderer?.dispose();
     this.renderer?.forceContextLoss?.();
@@ -953,6 +946,7 @@ export class TacticalRange {
       <div class="fps-hitmarker"><i></i><i></i><i></i><i></i></div>
       <div class="fps-dmgnums"></div>
       <div class="fps-hurt"></div>
+      <div class="fps-rate hidden"></div>
       <div class="fps-flash"></div>
       <div class="fps-top">
         <div class="fps-title">VALORANT <small>• The Range</small></div>
@@ -961,7 +955,10 @@ export class TacticalRange {
       <canvas class="fps-minimap hidden" width="196" height="156" style="position:fixed;top:58px;left:18px;z-index:8;border-radius:12px;border:1.5px solid rgba(148,163,184,0.45);box-shadow:0 8px 24px rgba(0,0,0,0.45);pointer-events:none;"></canvas>
       <div class="fps-feed"></div>
       <div class="fps-bottom-left">
-        <div class="fps-hp"><span class="fps-hp-num">100</span><small>MÁU</small></div>
+        <div class="fps-vitals">
+          <div class="fps-armor hidden">${SHIELD_ICON}<span class="fps-armor-num">0</span><small>GIÁP</small></div>
+          <div class="fps-hp"><span class="fps-hp-num">100</span><small>MÁU</small></div>
+        </div>
         <div class="fps-speed">0.0 m/s</div>
       </div>
       <div class="fps-bottom-right">
@@ -1023,12 +1020,13 @@ export class TacticalRange {
             <div class="fps-settings-right">
               <label class="fps-sens">Độ nhạy <input type="range" min="0.2" max="3" step="0.05" value="${this.sens}"><output>${this.sens.toFixed(2)}</output></label>
               <button type="button" class="btn secondary fps-back-btn" data-act="buy">🛒 Kho súng (B)</button>
+              <button type="button" class="btn secondary fps-back-btn" data-act="settings">⚙ Đồ họa</button>
             </div>
           </div>
           <div class="fps-keys-compact">
             <span><b>WASD</b> Di chuyển</span><span><b>Shift</b> Đi bộ</span><span><b>C/Ctrl</b> Ngồi</span>
             <span><b>Space</b> Nhảy</span><span><b>Chuột trái</b> Bắn</span><span><b>Chuột phải</b> Ngắm</span>
-            <span><b>R</b> Nạp</span><span><b>1-3</b> Súng/Dao</span><span><b>4-6</b> Lựu/Khói/Chớp</span>
+            <span><b>R</b> Nạp</span><span><b>F</b> Xem súng/dao</span><span><b>1-3</b> Súng/Dao</span><span><b>4-6</b> Lựu/Khói/Chớp</span>
             <span><b>Q</b> Đổi lại</span><span><b>B</b> Mua súng</span><span><b>Esc</b> Menu</span>
           </div>
           <div class="fps-touch-note">Chế độ này cần chuột và bàn phím.</div>
@@ -1038,6 +1036,7 @@ export class TacticalRange {
         <div class="fps-panel fps-buy-panel">
           <div class="fps-panel-tag">KHO SÚNG • MIỄN PHÍ KHI TẬP</div>
           <h2>Chọn súng</h2>
+          <p class="fps-panel-sub"><b>Chuột trái</b> để mua, <b>chuột phải</b> để hoàn lại đồ mua ở hiệp này.</p>
           <div class="fps-buy-grid"></div>
           <div class="fps-actions">
             <button type="button" class="btn secondary" data-act="refill">💣 Nạp đầy lựu đạn / khói / chớp</button>
@@ -1051,10 +1050,10 @@ export class TacticalRange {
       credits: q('.fps-credits'), deadmsg: q('.fps-deadmsg'), board: q('.fps-board'), alive: q('.fps-alive'),
       canvas: q('.fps-canvas'), cross: q('.fps-crosshair'), hit: q('.fps-hitmarker'), dmg: q('.fps-dmgnums'),
       flash: q('.fps-flash'), hurt: q('.fps-hurt'), smoke: q('.fps-smoke-veil'), scope: q('.fps-scope'),
-      stats: q('.fps-stats'), feed: q('.fps-feed'), hp: q('.fps-hp-num'), speed: q('.fps-speed'),
+      stats: q('.fps-stats'), feed: q('.fps-feed'), hp: q('.fps-hp-num'), armor: q('.fps-armor'), armorNum: q('.fps-armor-num'), speed: q('.fps-speed'),
       mag: q('.fps-ammo-mag'), res: q('.fps-ammo-res'), wname: q('.fps-wname'), reload: q('.fps-reload'),
       slots: q('.fps-slots'), toast: q('.fps-toast'), overlay: q('.fps-overlay'), buy: q('.fps-buy'),
-      buyGrid: q('.fps-buy-grid'), sens: q('.fps-sens input'), sensOut: q('.fps-sens output'),
+      buyGrid: q('.fps-buy-grid'), rate: q('.fps-rate'), sens: q('.fps-sens input'), sensOut: q('.fps-sens output'),
       minimap: q('.fps-minimap'),
     };
     this.el.buyGrid.innerHTML = BUY_ORDER.map((id) => {
@@ -1065,10 +1064,12 @@ export class TacticalRange {
         <strong>${w.name}</strong>
         <span>Đầu ${d[1]} • Thân ${d[2]}${w.pellets ? ` ×${w.pellets}` : ''} • Chân ${d[3]}</span>
         <span>${w.auto ? 'Liên thanh' : 'Bán tự động'} • ${w.mag} viên • ${w.rate} phát/s</span>
-        <em class="fps-price"></em>
+        <em class="fps-price"></em><span class="fps-refund"></span>
       </button>`;
-    }).join('') + Object.entries(UTILS).map(([id, u]) => `<button type="button" class="fps-buy-card util online-only" data-buy="${id}">
-        <small>Hỗ trợ • phím ${u.key}</small><strong>${u.name}</strong><span class="fps-have"></span><em class="fps-price"></em>
+    }).join('') + Object.entries(ARMORS).map(([id, a]) => `<button type="button" class="fps-buy-card armor" data-buy="${id}">
+        <small>Giáp • +${a.amount}</small><strong>${SHIELD_ICON}${a.name}</strong><span>Đỡ 66% sát thương tới khi vỡ</span><span class="fps-have"></span><em class="fps-price"></em><span class="fps-refund"></span>
+      </button>`).join('') + Object.entries(UTILS).map(([id, u]) => `<button type="button" class="fps-buy-card util online-only" data-buy="${id}">
+        <small>Hỗ trợ • phím ${u.key}</small><strong>${u.name}</strong><span class="fps-have"></span><em class="fps-price"></em><span class="fps-refund"></span>
       </button>`).join('');
     if (!this._rootBound) this._rootBound = true;
     else return this._afterDom();
@@ -1079,17 +1080,26 @@ export class TacticalRange {
       const buy = e.target.closest('[data-buy]')?.dataset.buy;
       if (buy) {
         if (this.mode === 'online') this.send({ type: 'fps_buy', item: buy });
+        else if (ARMORS[buy]) { this.p.armor = this.p.armorMax = ARMORS[buy].amount; this._renderHud(); this._renderBuy(); }
         else { this._giveWeapon(buy); this._renderBuy(); }
         return;
       }
-      if (act === 'play') { if (!this.mode) this.mode = 'practice'; this._lock(); }
+      if (act === 'play') { if (!this.mode || this.mode === 'rooms') this._startPractice(); else this._lock(); }
       else if (act === 'campus') this._startCampus();
       else if (act === 'rooms') this._openRooms();
       else if (act === 'online') this._startOnline();
       else if (act === 'buy') this._openBuy();
       else if (act === 'buy-close') { this._closeBuy(); this._lock(); }
       else if (act === 'refill') { this._refillUtils(); this._toast('Đã nạp đầy lựu đạn, khói và chớp sáng'); }
+      else if (act === 'settings') this.openSettings();
       else if (act === 'exit') this.close();
+    });
+    this.root.addEventListener('contextmenu', (e) => {
+      const item = e.target.closest('[data-buy]')?.dataset.buy;
+      if (!item) return;
+      e.preventDefault();
+      if (this.mode === 'online') this.send({ type: 'fps_refund', item });
+      else { this._dropItem(item); this._renderBuy(); }
     });
     this._afterDom();
   }
@@ -1140,330 +1150,21 @@ export class TacticalRange {
   // -------------------------------------------------------------- cảnh 3D
   _buildScene() {
     const canvas = this.el.canvas;
-    const r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    const r = new THREE.WebGLRenderer({ canvas, antialias: gfx.aa, stencil: true, powerPreference: 'high-performance' });
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.autoClear = false;
     this.renderer = r;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x9ec5e6);
-    scene.fog = new THREE.Fog(0xd8c3a5, 42, 95);
     this.scene = scene;
     this.camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.05, 300);
     this.camera.rotation.order = 'YXZ';
 
-    scene.add(new THREE.HemisphereLight(0xfff1d6, 0x5c4a3a, 1.05));
-    const sun = new THREE.DirectionalLight(0xffe8bd, 1.65);
-    sun.position.set(10, 22, 8);
-    scene.add(sun);
-    const fillLight = new THREE.DirectionalLight(0xbfd8f5, 0.55);
-    fillLight.position.set(-12, 10, -14);
-    scene.add(fillLight);
-
-    // Map The Range (Phòng tập bắn Valorant) — gom vào arenaGroup để ẩn khi chuyển sang Map THPT Uông Bí
-    this.arenaGroup = new THREE.Group();
-    scene.add(this.arenaGroup);
-    this.solids = [];
-
-    const makeRangeTex = (w, h, drawFn, repX = 1, repY = 1) => {
-      const c = document.createElement('canvas');
-      c.width = w; c.height = h;
-      drawFn(c.getContext('2d'), w, h);
-      const t = new THREE.CanvasTexture(c);
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.wrapS = THREE.RepeatWrapping;
-      t.wrapT = THREE.RepeatWrapping;
-      t.repeat.set(repX, repY);
-      return t;
-    };
-
-    // Texture tường vữa kem cũ, sàn bê tông nứt bụi, gạch vuông bệ bắn & bảng điểm cyan
-    const plasterTex = makeRangeTex(512, 512, (g, w, h) => {
-      g.fillStyle = '#c8b394';
-      g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 160; i++) {
-        const alpha = 0.04 + (i % 5) * 0.015;
-        g.fillStyle = i % 2 === 0 ? `rgba(110,85,60,${alpha})` : `rgba(232,216,190,${alpha})`;
-        g.fillRect((i * 73) % w, (i * 131) % h, 24 + (i % 50), 18 + (i % 40));
-      }
-      // Chân tường bám bụi sẫm
-      const grd = g.createLinearGradient(0, h * 0.72, 0, h);
-      grd.addColorStop(0, 'rgba(85,68,52,0)');
-      grd.addColorStop(1, 'rgba(72,56,42,0.45)');
-      g.fillStyle = grd;
-      g.fillRect(0, h * 0.72, w, h * 0.28);
-    }, 3, 1);
-
-    const concreteTex = makeRangeTex(512, 512, (g, w, h) => {
-      g.fillStyle = '#a79b8b';
-      g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 220; i++) {
-        g.fillStyle = i % 3 === 0 ? 'rgba(130,118,104,0.16)' : i % 3 === 1 ? 'rgba(188,176,158,0.14)' : 'rgba(78,70,60,0.12)';
-        g.beginPath();
-        g.arc((i * 97) % w, (i * 59) % h, 8 + (i % 26), 0, Math.PI * 2);
-        g.fill();
-      }
-      // Khe co giãn & vết nứt mảnh trên nền
-      g.strokeStyle = 'rgba(65,58,50,0.32)';
-      g.lineWidth = 2;
-      g.beginPath(); g.moveTo(0, 256); g.lineTo(512, 256); g.stroke();
-      g.beginPath(); g.moveTo(256, 0); g.lineTo(256, 512); g.stroke();
-      g.lineWidth = 1.5;
-      g.beginPath(); g.moveTo(90, 120); g.lineTo(145, 165); g.lineTo(175, 225); g.stroke();
-      g.beginPath(); g.moveTo(360, 310); g.lineTo(410, 360); g.lineTo(460, 385); g.stroke();
-    }, 4, 5);
-
-    const boothTileTex = makeRangeTex(256, 256, (g, w, h) => {
-      g.fillStyle = '#9aa1a8';
-      g.fillRect(0, 0, w, h);
-      g.strokeStyle = '#5c636b';
-      g.lineWidth = 4;
-      for (let i = 0; i <= 4; i++) {
-        g.beginPath(); g.moveTo((i * w) / 4, 0); g.lineTo((i * w) / 4, h); g.stroke();
-        g.beginPath(); g.moveTo(0, (i * h) / 4); g.lineTo(w, (i * h) / 4); g.stroke();
-      }
-    }, 3, 2);
-
-    const woodBeamTex = makeRangeTex(256, 128, (g, w, h) => {
-      g.fillStyle = '#7c5332';
-      g.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 4) {
-        g.fillStyle = y % 8 === 0 ? 'rgba(48,30,16,0.28)' : 'rgba(165,118,74,0.18)';
-        g.fillRect(0, y, w, 2);
-      }
-    }, 2, 1);
-
-    const scoreboardTex = makeRangeTex(512, 160, (g, w, h) => {
-      const grd = g.createLinearGradient(0, 0, 0, h);
-      grd.addColorStop(0, '#5a7886');
-      grd.addColorStop(1, '#3b5360');
-      g.fillStyle = grd;
-      g.fillRect(0, 0, w, h);
-      g.strokeStyle = '#7dd3fc';
-      g.lineWidth = 8;
-      g.strokeRect(4, 4, w - 8, h - 8);
-      g.fillStyle = 'rgba(224,242,254,0.85)';
-      g.font = '700 18px system-ui, sans-serif';
-      g.textAlign = 'left';
-      g.fillText('SCORE', 30, 32);
-      g.fillText('REMAINING', w / 2 + 22, 32);
-      g.fillStyle = '#e0f2fe';
-      g.font = '800 84px system-ui, monospace';
-      g.textAlign = 'center';
-      g.fillText('00', w * 0.25, 108);
-      g.fillText('00', w * 0.75, 108);
-    });
-
-    const consoleTex = makeRangeTex(512, 256, (g, w, h) => {
-      const grd = g.createLinearGradient(0, 0, 0, h);
-      grd.addColorStop(0, '#5b8ba3');
-      grd.addColorStop(1, '#2f5266');
-      g.fillStyle = grd;
-      g.fillRect(0, 0, w, h);
-      g.strokeStyle = '#7dd3fc';
-      g.lineWidth = 10;
-      g.strokeRect(5, 5, w - 10, h - 10);
-      g.fillStyle = '#e0f2fe';
-      g.font = '700 20px system-ui, sans-serif';
-      g.fillText('SKILLS TEST', 24, 34);
-      g.fillStyle = 'rgba(224,242,254,0.22)';
-      g.fillRect(105, 56, 300, 56);
-      g.fillRect(105, 128, 300, 52);
-      g.fillStyle = '#f8fafc';
-      g.font = '800 42px system-ui, sans-serif';
-      g.textAlign = 'center';
-      g.fillText('START', w / 2, 98);
-      g.font = '700 32px system-ui, sans-serif';
-      g.fillText('Practice', w / 2, 165);
-      g.font = '600 18px system-ui, sans-serif';
-      g.fillText('AIM SENSITIVITY   -  1  +', w / 2, 224);
-    });
-
-    const matWall = new THREE.MeshStandardMaterial({ map: plasterTex, roughness: 0.92 });
-    const matFloor = new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.9 });
-    const matBoothTile = new THREE.MeshStandardMaterial({ map: boothTileTex, roughness: 0.8 });
-    const matWood = new THREE.MeshStandardMaterial({ map: woodBeamTex, roughness: 0.86 });
-    const matCrate = new THREE.MeshStandardMaterial({ color: 0xa68e70, roughness: 0.9 });
-    const matSandbag = new THREE.MeshStandardMaterial({ color: 0x8d6346, roughness: 0.96 });
-    const matSteel = new THREE.MeshStandardMaterial({ color: 0x525b66, roughness: 0.52, metalness: 0.65 });
-    const matDarkSteel = new THREE.MeshStandardMaterial({ color: 0x2e353d, roughness: 0.55, metalness: 0.7 });
-    const matAmmo = new THREE.MeshStandardMaterial({ color: 0x4b5542, roughness: 0.7, metalness: 0.25 });
-    const matGlassWin = new THREE.MeshStandardMaterial({ color: 0x8ca8bd, roughness: 0.25, metalness: 0.2, emissive: 0x3b5870, emissiveIntensity: 0.35 });
-    const matOrangeLine = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 });
-    const matSunbeam = new THREE.MeshBasicMaterial({ color: 0xfff3d1, transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide });
-    const matMezzWall = new THREE.MeshStandardMaterial({ color: 0x9b9282, roughness: 0.82 });
-    const matBarrelRed = new THREE.MeshStandardMaterial({ color: 0x9c3d37, roughness: 0.62, metalness: 0.35 });
-
-    const addR = (m, solid = false) => { this.arenaGroup.add(m); if (solid) this.solids.push(m); return m; };
-    const rBox = (w, h, d, mat, x, y, z, solid = false) => addR(box(w, h, d, mat, x, y, z), solid);
-
-    const W = ARENA.hx * 2, L = ARENA.hz * 2, H = ARENA.h;
-    const floor = addR(new THREE.Mesh(new THREE.PlaneGeometry(W, L), matFloor), true);
-    floor.rotation.x = -Math.PI / 2;
-    const north = addR(new THREE.Mesh(new THREE.PlaneGeometry(W, H + 1.8), matWall), true);
-    north.position.set(0, (H + 1.8) / 2, -ARENA.hz);
-    const south = addR(new THREE.Mesh(new THREE.PlaneGeometry(W, H + 1.8), matWall), true);
-    south.position.set(0, (H + 1.8) / 2, ARENA.hz); south.rotation.y = Math.PI;
-    const west = addR(new THREE.Mesh(new THREE.PlaneGeometry(L, H + 1.8), matWall), true);
-    west.position.set(-ARENA.hx, (H + 1.8) / 2, 0); west.rotation.y = Math.PI / 2;
-    const east = addR(new THREE.Mesh(new THREE.PlaneGeometry(L, H + 1.8), matWall), true);
-    east.position.set(ARENA.hx, (H + 1.8) / 2, 0); east.rotation.y = -Math.PI / 2;
-
-    // 1. Nền gạch vuông bệ đứng bắn của người chơi + bao cát + bệ console SKILLS TEST
-    rBox(9.2, 0.06, 7.2, matBoothTile, 0, 0.03, SPAWN.z - 0.6);
-    // Bàn điều khiển thấp mặt kính xanh cyan
-    rBox(5.2, 0.92, 0.9, matDarkSteel, 0, 0.46, SPAWN.z - 3.9, true);
-    rBox(0.32, 1.08, 1.1, matSteel, -2.75, 0.54, SPAWN.z - 3.9);
-    rBox(0.32, 1.08, 1.1, matSteel, 2.75, 0.54, SPAWN.z - 3.9);
-    const consoleScreen = addR(new THREE.Mesh(
-      new THREE.PlaneGeometry(3.4, 1.45),
-      new THREE.MeshBasicMaterial({ map: consoleTex, side: THREE.DoubleSide })
-    ));
-    consoleScreen.position.set(0, 0.66, SPAWN.z - 3.35);
-    consoleScreen.rotation.x = -0.32;
-
-    // Hàng bao cát 2 bên bệ bắn & rương đạn / hộp súng
-    for (const side of [-1, 1]) {
-      rBox(9.5, 0.58, 0.85, matWood, side * 8.2, 0.29, SPAWN.z - 3.85);
-      for (let i = 0; i < 8; i++) {
-        for (let row = 0; row < 3; row++) {
-          const sb = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), matSandbag);
-          sb.scale.set(1.55, 0.52, 0.95);
-          sb.position.set(side * (4.3 + i * 0.92 + (row % 2) * 0.28), 0.16 + row * 0.26, SPAWN.z - 2.35 - (row * 0.22));
-          sb.rotation.y = (i % 3 - 1) * 0.22;
-          addR(sb);
-        }
-      }
-    }
-    rBox(0.65, 0.42, 0.45, matAmmo, -2.6, 0.21, SPAWN.z - 2.7);
-    rBox(0.55, 0.36, 0.38, matAmmo, -3.15, 0.18, SPAWN.z - 2.2);
-    rBox(1.85, 0.46, 0.55, matDarkSteel, 4.9, 0.23, SPAWN.z - 2.35); // Vali đựng súng mở
-
-    // 2. Đường kẻ laser màu cam tỏa hình quạt từ bệ bắn xuống bãi tập
-    for (const ang of [-0.52, 0, 0.52]) {
-      const rayLen = 40;
-      const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.08, rayLen), matOrangeLine);
-      strip.rotation.x = -Math.PI / 2;
-      strip.rotation.z = ang;
-      strip.position.set(-Math.sin(ang) * (rayLen / 2), 0.015, SPAWN.z - 4.2 - Math.cos(ang) * (rayLen / 2));
-      addR(strip);
-    }
-
-    // 3. Cột gỗ to + vì kèo mái gỗ + giàn khung thép xám treo bảng điểm "SCORE 00 | REMAINING 00"
-    for (const z of [-ARENA.hz + 0.5, -16, -6, 4, 14, 22]) {
-      for (const side of [-1, 1]) {
-        const px = side * (ARENA.hx - 0.55);
-        rBox(0.95, 1.0, 0.95, matMezzWall, px, 0.5, z);
-        rBox(0.75, H + 0.5, 0.75, matWood, px, H / 2 + 0.4, z, true);
-      }
-      // Vì kèo xà ngang gỗ (chừa khoảng sáng giếng trời ở giữa mái z = -6..4)
-      if (z === -16 || z === 14 || z === 22 || z === -ARENA.hz + 0.5) {
-        rBox(W, 0.65, 0.62, matWood, 0, H + 0.2, z);
-      }
-      // Thanh kèo chéo 2 bên mái
-      for (const side of [-1, 1]) {
-        const rafter = box(14.5, 0.55, 0.55, matWood, side * 11.2, H - 0.35, z);
-        rafter.rotation.z = side * 0.22;
-        addR(rafter);
-      }
-    }
-    // 2 trụ gỗ chính sát tường hậu
-    for (const x of [-6.8, 0, 6.8]) {
-      rBox(0.85, 0.9, 0.85, matMezzWall, x, 0.45, -ARENA.hz + 0.55);
-      rBox(0.68, H + 0.8, 0.68, matWood, x, H / 2 + 0.4, -ARENA.hz + 0.55, true);
-    }
-    // Mái gỗ có ô giếng trời hở phía trước để đón nắng
-    rBox(12.5, 0.25, L, matWood, -ARENA.hx + 6.2, H + 1.15, 0);
-    rBox(12.5, 0.25, L, matWood, ARENA.hx - 6.2, H + 1.15, 0);
-    rBox(11.6, 0.25, 22, matWood, 0, H + 1.35, 15);
-    rBox(11.6, 0.25, 18, matWood, 0, H + 1.35, -17);
-    // Tia nắng chiếu chéo qua giếng trời xuống sàn
-    for (let i = 0; i < 3; i++) {
-      const shaft = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 13.5), matSunbeam);
-      shaft.position.set(-2.2 + i * 2.5, 4.4, -4 + i * 3.2);
-      shaft.rotation.set(0.25, 0.35, -0.32);
-      addR(shaft);
-    }
-
-    // Giàn khung thép xám & bảng điểm treo lơ lửng chính giữa
-    const sbZ = -18;
-    rBox(14.5, 0.32, 0.35, matSteel, 0, H - 0.1, sbZ);
-    rBox(0.24, 1.85, 0.24, matSteel, -2.6, H - 0.95, sbZ);
-    rBox(0.24, 1.85, 0.24, matSteel, 2.6, H - 0.95, sbZ);
-    rBox(6.8, 2.0, 0.36, matDarkSteel, 0, H - 2.0, sbZ);
-    const sbFace = addR(new THREE.Mesh(
-      new THREE.PlaneGeometry(6.5, 1.8),
-      new THREE.MeshBasicMaterial({ map: scoreboardTex, side: THREE.DoubleSide })
-    ));
-    sbFace.position.set(0, H - 2.0, sbZ + 0.21);
-
-    // 4. Cửa sổ vòm tường hậu & tường trái (có ván gỗ đóng bít giống hệt ảnh)
-    const addArchedWindow = (wx, wz, rotY = 0, boarded = false) => {
-      const wg = new THREE.Group();
-      wg.position.set(wx, 2.45, wz);
-      wg.rotation.y = rotY;
-      wg.add(box(2.1, 2.5, 0.12, matDarkSteel, 0, 0, 0));
-      wg.add(box(1.82, 2.25, 0.16, matGlassWin, 0, 0, 0.02));
-      wg.add(box(0.09, 2.3, 0.2, matDarkSteel, 0, 0, 0.04));
-      wg.add(box(1.9, 0.08, 0.2, matDarkSteel, 0, 0.25, 0.04));
-      if (boarded) {
-        const b1 = box(2.8, 0.55, 0.14, matCrate, 0, 0.35, 0.15); b1.rotation.z = 0.07; wg.add(b1);
-        const b2 = box(2.7, 0.58, 0.14, matCrate, -0.08, -0.25, 0.15); b2.rotation.z = -0.06; wg.add(b2);
-      }
-      addR(wg);
-    };
-    addArchedWindow(-3.4, -ARENA.hz + 0.08, 0, true);
-    addArchedWindow(3.4, -ARENA.hz + 0.08, 0, true);
-    addArchedWindow(-11.8, -ARENA.hz + 0.08, 0, false);
-    addArchedWindow(-ARENA.hx + 0.08, -12, Math.PI / 2, false);
-    addArchedWindow(-ARENA.hx + 0.08, -9.2, Math.PI / 2, false);
-
-    // 5. Gác lửng tầng 2 & cầu thang gỗ bên phải (theo đúng ảnh The Range)
-    rBox(4.8, 0.28, 17, matSteel, ARENA.hx - 2.4, 3.2, -16, true);
-    rBox(0.35, 3.4, 17, matMezzWall, ARENA.hx - 4.7, 5.0, -16);
-    rBox(0.28, 3.2, 0.28, matSteel, ARENA.hx - 4.5, 1.6, -9);
-    rBox(0.28, 3.2, 0.28, matSteel, ARENA.hx - 4.5, 1.6, -16);
-    rBox(0.28, 3.2, 0.28, matSteel, ARENA.hx - 4.5, 1.6, -23);
-    addArchedWindow(ARENA.hx - 4.88, -15, -Math.PI / 2, false);
-    // Cầu thang gỗ đi lên gác lửng ở góc phải xa
-    for (let i = 0; i < 9; i++) {
-      rBox(2.2, 0.22, 0.55, matWood, ARENA.hx - 6.2, 0.3 + i * 0.36, -21.8 - i * 0.35);
-    }
-
-    // 6. Thùng gỗ, bàn gỗ, thùng phuy đỏ ở 2 góc tường hậu
-    rBox(5.8, 0.16, 1.8, matWood, -ARENA.hx + 3.0, 1.25, -ARENA.hz + 2.2);
-    rBox(1.8, 1.6, 1.8, matCrate, -ARENA.hx + 2.2, 2.15, -ARENA.hz + 2.1, true);
-    rBox(1.5, 1.4, 1.5, matCrate, -ARENA.hx + 4.1, 2.05, -ARENA.hz + 2.1, true);
-    rBox(1.6, 1.4, 1.6, matCrate, -ARENA.hx + 2.4, 0.7, -ARENA.hz + 4.5, true);
-    rBox(1.8, 1.5, 1.8, matCrate, ARENA.hx - 3.2, 0.75, -ARENA.hz + 2.2, true);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.15, 12), matBarrelRed);
-    barrel.position.set(ARENA.hx - 6.2, 0.58, -ARENA.hz + 3.2);
-    addR(barrel, true);
-
-    // Nhãn khoảng cách gọn gàng sát 2 mép tường (không cắt ngang giữa bãi tập)
-    for (const dist of [10, 20, 30, 40]) {
-      const z = SPAWN.z - dist;
-      for (const x of [-ARENA.hx + 1.8, ARENA.hx - 1.8]) {
-        const label = textSprite(`${dist}m`, '#fef3c7');
-        label.scale.set(1.7, 0.65, 1);
-        label.position.set(x, 0.65, z);
-        this.arenaGroup.add(label);
-      }
-    }
-
-    // Hình nộm
+    // Bãi tập bắn The Range: có đèn, nắng, trời và sương riêng, ẩn đi khi chuyển sang Map THPT Uông Bí
+    this.range = buildTheRange(scene, { renderer: r });
+    this._showRange();
     this.dummies = [];
-    const rows = [
-      { d: 10, xs: [-5, 0, 5] },
-      { d: 20, xs: [-7, 0, 7] },
-      { d: 30, xs: [-4, 4] },
-      { d: 40, xs: [0] },
-    ];
-    for (const row of rows) for (const x of row.xs) this.dummies.push(new Dummy(scene, x, SPAWN.z - row.d));
-    this.dummies.push(new Dummy(scene, -9, SPAWN.z - 15, { moving: true, range: 4 }));
-    this.dummies.push(new Dummy(scene, 9, SPAWN.z - 25, { moving: true, range: 4, speed: 3.6 }));
-    this.dummies.push(new Dummy(scene, 0, SPAWN.z - 35, { moving: true, range: 6, speed: 3.0 }));
+    this._spawnRangeDummies();
 
     // Hiệu ứng dùng chung
     this.softTex = softCircleTexture();
@@ -1494,12 +1195,66 @@ export class TacticalRange {
     this.vmFlash.scale.set(0.16, 0.16, 1);
     this.vmFlash.visible = false;
     this.vmModels = {};
+    this.viewAnim = new ViewAnimator(this.vmScene, this.vmRoot);
+    this.viewAnim.onSound = (k) => this.audio.gunPart(k);
     this.raycaster = new THREE.Raycaster();
+    this._applyGraphics();
+  }
+
+  /** Áp cài đặt đồ họa đang chọn (graphics.js) lên bãi tập, map trường và đèn hiệu ứng. */
+  _applyGraphics() {
+    if (!this.renderer) return;
+    const lite = gfx.detail === 0;
+    for (const map of [this.range, this.campus]) {
+      if (!map) continue;
+      setLiteMaterials(map.group, lite);
+      map.group.traverse((o) => {
+        if (o.isMesh && o.material.userData?.fx === 'leaf') thinLeaves(o, LEAF_KEEP[gfx.detail]);
+        if (o.name === 'extra') { o.visible = !lite; o.userData.hide = lite; }
+        if (o.name === 'fill') { o.userData.full ??= o.intensity; o.intensity = o.userData.full * (lite ? 1.5 : 1); }
+      });
+      if (map.group.visible) setSunShadow(this.renderer, map.sun, map === this.campus ? [2048, 4096] : [1024, 2048], true);
+    }
+    this.muzzleLight.visible = gfx.fx > 0;
+    if (this.bombLight) this.bombLight.visible = gfx.fx > 0;
+    this._resize();
+  }
+
+  // Đèn chớp của vụ nổ. Hiệu ứng thấp thì không thêm vào cảnh, vì mỗi lần thêm đèn GPU phải dựng lại mọi vật liệu
+  _burstLight(color, power, dist) {
+    const light = new THREE.PointLight(color, power, dist, 2);
+    if (gfx.fx > 0) this.scene.add(light);
+    return light;
+  }
+
+  _spawnRangeDummies() {
+    const scene = this.scene;
+    for (const d of this.dummies) scene.remove(d.group);
+    this.dummies = [];
+    const rows = [
+      { d: 10, xs: [-5, 0, 5] },
+      { d: 20, xs: [-7, 0, 7] },
+      { d: 30, xs: [-4, 4] },
+      { d: 40, xs: [0] },
+    ];
+    for (const row of rows) for (const x of row.xs) this.dummies.push(new Dummy(scene, x, SPAWN.z - row.d));
+    this.dummies.push(new Dummy(scene, -9, SPAWN.z - 15, { moving: true, range: 4 }));
+    this.dummies.push(new Dummy(scene, 9, SPAWN.z - 25, { moving: true, range: 4, speed: 3.6 }));
+    this.dummies.push(new Dummy(scene, 0, SPAWN.z - 35, { moving: true, range: 6, speed: 3.0 }));
+  }
+
+  _skinFor(id) {
+    const eq = this.getEquippedSkins?.() || {};
+    if (id === 'thunder') return eq.vandalSkin || null;
+    if (id === 'ghost') return eq.phantomSkin || null;
+    return null;
   }
 
   _vmFor(id) {
-    if (!this.vmModels[id]) this.vmModels[id] = buildViewModel(id);
-    return this.vmModels[id];
+    const skinId = this._skinFor(id);
+    const key = `${id}:${skinId || 'default'}`;
+    if (!this.vmModels[key]) this.vmModels[key] = buildViewModel(id, skinId);
+    return this.vmModels[key];
   }
 
   _resize() {
@@ -1507,6 +1262,7 @@ export class TacticalRange {
     const c = this.el.canvas;
     const w = c.clientWidth || window.innerWidth;
     const h = c.clientHeight || window.innerHeight;
+    this.renderer.setPixelRatio(pixelRatio(1.5) * this.pacer.scale);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -1522,7 +1278,7 @@ export class TacticalRange {
       pos: new THREE.Vector3(SPAWN.x, 0, SPAWN.z),
       vel: new THREE.Vector3(),
       yaw: SPAWN.yaw, pitch: 0,
-      onGround: true, crouch: 0, hp: 100, deadUntil: 0,
+      onGround: true, crouch: 0, hp: 100, armor: 0, armorMax: 0, deadUntil: 0,
       stepAcc: 0,
     };
     this.keys = {};
@@ -1544,7 +1300,6 @@ export class TacticalRange {
     this.prevSlot = 'secondary';
     this.scoped = false;
     this.wantShot = false;
-    this.kick = 0;
     this.shake = 0;
     this.blindUntil = 0;
     this.blindFade = 1;
@@ -1573,10 +1328,11 @@ export class TacticalRange {
     this.equipStart = performance.now() / 1000;
     this.equipEnd = instant ? 0 : this.equipStart + eq;
     const id = c.w ? c.state.id : slot;
-    this.vmRoot.clear();
     const vm = this._vmFor(id);
-    this.vmRoot.add(vm.group);
     this.vmMuzzle = vm.muzzle;
+    this.viewAnim.equip(vm, -vm.muzzle.position.z, instant, this._skinFor(id), eq);
+    this.activeFxColor = vm.fxColor || 0xffd27a;
+    this.vmFlash.material.color.setHex(this.activeFxColor);
     vm.muzzle.add(this.vmFlash);
     this._renderHud(true);
   }
@@ -1587,6 +1343,22 @@ export class TacticalRange {
     this.slot = null;
     this._equip(w.slot, true);
     this._toast(`Đã lấy ${w.name}`);
+  }
+
+  // Tập một mình (đồ miễn phí): chuột phải trên bảng mua là bỏ món đang mang
+  _dropItem(id) {
+    const slot = WEAPONS[id]?.slot;
+    if (ARMORS[id]) {
+      if (this.p.armorMax !== ARMORS[id].amount) return;
+      this.p.armor = this.p.armorMax = 0;
+      this._renderHud();
+    } else if (slot && this.inv[slot]?.id === id && id !== 'ranger') {
+      const w = WEAPONS.ranger;
+      this.inv[slot] = slot === 'primary' ? null : { id: 'ranger', ammo: w.mag, reserve: w.reserve };
+      this.slot = null;
+      this._equip('secondary', true);
+    } else return;
+    this._toast(`Đã bỏ ${(WEAPONS[id] || ARMORS[id]).name}`);
   }
 
   _refillUtils() {
@@ -1634,6 +1406,7 @@ export class TacticalRange {
       this.mouseDown = false;
       this.rightDown = false;
       this.keys = {};
+      if (this.net?.acting) this._actionKey(false);
       if (!this.buyOpen && !this.roomsOpen) this._showOverlay('pause');
     }
   }
@@ -1658,12 +1431,16 @@ export class TacticalRange {
     this.el.buyGrid.querySelectorAll('[data-buy]').forEach((b) => {
       const id = b.dataset.buy;
       const w = WEAPONS[id] || null;
-      const owned = w ? this.inv[w.slot]?.id === id : false;
+      const ar = ARMORS[id];
+      const owned = w ? this.inv[w.slot]?.id === id : ar ? this.p.armor >= ar.amount && this.p.armorMax === ar.amount : false;
       b.classList.toggle('owned', owned);
       const price = PRICES[id] ?? 0;
       const tag = b.querySelector('.fps-price');
       if (tag) tag.textContent = !online ? '' : free ? 'Miễn phí (khởi động)' : `$ ${price}`;
+      const back = online ? me?.refund?.[id] : undefined;
+      b.querySelector('.fps-refund').textContent = back === undefined ? '' : back ? 'Chuột phải: hoàn' : 'Chuột phải: bỏ';
       b.classList.toggle('poor', online && !free && !owned && (me?.credits ?? 0) < price);
+      if (ar) b.querySelector('.fps-have').textContent = this.p.armor > 0 && this.p.armorMax === ar.amount ? `Đang mặc ${this.p.armor}/${ar.amount}` : '';
       if (UTILS[id]) {
         const n = online ? (me?.utils?.[id] ?? 0) : this.inv[id];
         const c = b.querySelector('.fps-have');
@@ -1716,11 +1493,17 @@ export class TacticalRange {
       case 'Digit4': this._equip('frag'); break;
       case 'Digit5': this._equip('smoke'); break;
       case 'Digit6': this._equip('flash'); break;
-      case 'KeyQ': this._equip(this.prevSlot || 'secondary'); break;
+      case 'KeyQ': {
+        const prev = this.prevSlot && this.inv[this.prevSlot] && this.prevSlot !== this.slot ? this.prevSlot : null;
+        this._equip(prev || (this.inv.primary && this.slot !== 'primary' ? 'primary' : 'secondary'));
+        break;
+      }
       case 'KeyR': this._startReload(); break;
       case 'KeyB': this._openBuy(); break;
       case 'KeyT': if (this.mode === 'campus') this._toggleCampusSpawn(); break;
-      case 'KeyF': if (this.mode === 'online') this._actionKey(true); break;
+      case 'KeyF': // đặt/gỡ bom nếu đang ở đúng chỗ, còn lại là xem vũ khí
+        if (this.mode === 'online' && this._possibleAction()) { this.viewAnim.cancel(); this._actionKey(true); } else this._inspect();
+        break;
       case 'Tab': this.el.board.classList.remove('hidden'); this._renderBoard(); break;
       case 'Space': this._jump(); break;
       default: break;
@@ -1737,7 +1520,12 @@ export class TacticalRange {
   }
 
   _onMouseDown(e) {
-    if (!this.locked || e.target !== this.el.canvas) return;
+    if (!this.locked) {
+      // Chưa điều khiển được (trình duyệt chưa khoá chuột): bấm vào màn hình là vào chơi tiếp
+      if (this.mode && !this.buyOpen && !this.roomsOpen && this.el.overlay.classList.contains('hidden') && this.root.contains(e.target)) this._lock();
+      return;
+    }
+    if (e.target !== this.el.canvas) return;
     e.preventDefault();
     if (e.button === 0) {
       this.mouseDown = true;
@@ -1761,7 +1549,7 @@ export class TacticalRange {
   _onWheel(e) {
     if (!this.locked) return;
     e.preventDefault();
-    const order = ['primary', 'secondary', 'melee', 'frag', 'smoke', 'flash'].filter((s) => (UTILS[s] ? this.inv[s] > 0 : true));
+    const order = ['primary', 'secondary', 'melee', 'frag', 'smoke', 'flash'].filter((s) => (UTILS[s] ? this.inv[s] > 0 : !!this.inv[s]));
     let i = order.indexOf(this.slot);
     i = (i + (e.deltaY > 0 ? 1 : -1) + order.length) % order.length;
     this._equip(order[i]);
@@ -1769,7 +1557,7 @@ export class TacticalRange {
 
   // -------------------------------------------------------------- di chuyển
   _jump() {
-    if (this.p.onGround && this.p.deadUntil === 0) {
+    if (this.p.onGround && this.p.deadUntil === 0 && !(this.mode === 'online' && this._frozen())) {
       this.p.vel.y = JUMP_V;
       this.p.onGround = false;
     }
@@ -1782,9 +1570,10 @@ export class TacticalRange {
       if (now >= p.deadUntil) {
         p.deadUntil = 0;
         p.hp = 100;
-        p.pos.set(SPAWN.x, 0, SPAWN.z);
+        const sp = this.mode === 'campus' ? CAMPUS_SPAWNS[this._campusSide || 'atk'] : SPAWN;
+        p.pos.set(sp.x, 0, sp.z);
         p.vel.set(0, 0, 0);
-        p.yaw = SPAWN.yaw; p.pitch = 0;
+        p.yaw = sp.yaw; p.pitch = 0;
         this._renderHud(true);
       }
       return;
@@ -1821,12 +1610,7 @@ export class TacticalRange {
     if (this._onCampus()) {
       p.onGround = resolveCampusPhysics(p.pos, p.vel, PLAYER_R, this.campus.colliders, this.campus.ramps, () => this.audio.step());
     } else {
-      if (p.pos.y <= 0) {
-        if (!p.onGround && p.vel.y < -3) this.audio.step();
-        p.pos.y = 0;
-        p.vel.y = 0;
-        p.onGround = true;
-      } else p.onGround = false;
+      p.onGround = resolveCampusPhysics(p.pos, p.vel, PLAYER_R, this.range.colliders, this.range.ramps, () => this.audio.step());
       const lim = (v, m) => Math.max(-m, Math.min(m, v));
       p.pos.x = lim(p.pos.x, ARENA.hx - PLAYER_R);
       p.pos.z = lim(p.pos.z, ARENA.hz - PLAYER_R);
@@ -1892,9 +1676,20 @@ export class TacticalRange {
       .normalize();
   }
 
+  // Trận online: chỉ gây sát thương / ném đồ được khi hiệp đang diễn ra
+  _canFight() {
+    if (this.mode !== 'online') return true;
+    return ['warmup', 'live', 'planted'].includes(this.net?.state?.phase);
+  }
+
+  // Đang mua đồ hoặc đang đặt / gỡ bom thì không bắn được
+  _holdFire() {
+    return this.mode === 'online' && (this._frozen() || this.net?.state?.phase === 'gameover');
+  }
+
   _tryFire(now) {
     const c = this._cur();
-    if (!c.w || this.p.deadUntil) return;
+    if (!c.w || this.p.deadUntil || this._holdFire()) return;
     if (now < this.equipEnd) return;
     const w = c.w;
     if (w.melee) {
@@ -1980,8 +1775,10 @@ export class TacticalRange {
       if (killedAny) this.audio.kill(); else this.audio.hit(anyHead);
     }
     // Hiệu ứng bắn
-    this.kick = Math.min(1, this.kick + (w.pellets ? 1 : w.scope ? 1 : 0.45));
+    this.viewAnim.fire(w);
     this.muzzleUntil = now + 0.045;
+    this.vmFlash.scale.setScalar(0.13 + Math.random() * 0.08);
+    this.vmFlash.material.rotation = Math.random() * Math.PI;
     this.audio.shot(w.sound);
     if (w.scope && this.scoped) {
       this.scoped = false; // bắn tỉa tự bỏ ống ngắm sau mỗi phát
@@ -1998,6 +1795,7 @@ export class TacticalRange {
 
   _enemyParts() {
     const out = [];
+    if (!this._canFight()) return out;
     for (const d of this.dummies) if (d.alive) out.push(...d.parts);
     if (this.net) {
       const mySq = this.net.me?.squad;
@@ -2027,21 +1825,27 @@ export class TacticalRange {
     return { point: h.point.clone() };
   }
 
+  // phím F: ngắm nghía súng / dao đang cầm
+  _inspect() {
+    const now = performance.now() / 1000;
+    if (this.p.deadUntil || this.reloadEnd || now < this.equipEnd) return;
+    this.scoped = false;
+    this.viewAnim.inspect();
+  }
+
   _knife(heavy) {
     const now = performance.now() / 1000;
-    if (now < this.nextFire || now < this.equipEnd) return;
+    if (now < this.nextFire || now < this.equipEnd || this.p.deadUntil || this._holdFire()) return;
     const w = WEAPONS.knife;
     this.nextFire = now + 1 / (heavy ? w.heavyRate : w.rate);
-    this.kick = 1;
-    this.swingHeavy = heavy;
+    this.viewAnim.swing(heavy);
     this.audio.swing();
     const eye = this._eye();
     const dir = this._dirFromAngles(this.p.yaw, this.p.pitch);
     this.raycaster.set(eye, dir);
     this.raycaster.far = w.range;
-    const targets = this._enemyParts();
-    const hit = this.raycaster.intersectObjects(targets, false)[0];
-    if (!hit) return;
+    const hit = this.raycaster.intersectObjects(this.solids.concat(this._enemyParts()), false)[0];
+    if (!hit?.object.userData.player && !hit?.object.userData.dummy) return; // trượt hoặc trúng tường
     if (hit.object.userData.player) {
       this.send({ type: 'fps_shot', weapon: 'knife', heavy, hits: [{ target: hit.object.userData.player, zone: 'body', dist: hit.distance }] });
       this._dmgNumber(hit.point, heavy ? w.dmgHeavy : w.dmgLight, false);
@@ -2067,7 +1871,7 @@ export class TacticalRange {
     this.reloadStart = now;
     this.reloadEnd = now + c.w.reload;
     this.scoped = false;
-    this.audio.reload();
+    this.viewAnim.reload(c.w.reload);
     this._renderHud();
   }
 
@@ -2089,11 +1893,19 @@ export class TacticalRange {
     const now = performance.now() / 1000;
     const type = this.slot;
     if (!UTILS[type] || this.inv[type] <= 0 || now < this.equipEnd || this.p.deadUntil) return;
+    if (!this._canFight() || this.net?.acting) return;
     this.inv[type]--;
     const eye = this._eye();
     const dir = this._dirFromAngles(this.p.yaw, this.p.pitch);
     const right = new THREE.Vector3(Math.cos(this.p.yaw), 0, -Math.sin(this.p.yaw));
     const pos = eye.clone().addScaledVector(dir, 0.5).addScaledVector(right, 0.15).add(new THREE.Vector3(0, -0.1, 0));
+    // Đứng sát tường: không để lựu đạn xuất hiện ở phía bên kia tường
+    const reach = pos.clone().sub(eye);
+    const reachLen = reach.length();
+    this.raycaster.set(eye, reach.divideScalar(reachLen));
+    this.raycaster.far = reachLen + 0.1;
+    const wall = this.raycaster.intersectObjects(this.solids, false)[0];
+    if (wall) pos.copy(eye).addScaledVector(reach, Math.max(0, wall.distance - 0.1));
     const speed = strong ? 17 : 7;
     const vel = dir.clone().multiplyScalar(speed).add(new THREE.Vector3(0, strong ? 2.2 : 1.5, 0));
     vel.x += this.p.vel.x * 0.6;
@@ -2103,61 +1915,105 @@ export class TacticalRange {
       this.send({ type: 'fps_throw', kind: type, pos: [pos.x, pos.y, pos.z], vel: [vel.x, vel.y, vel.z] });
     } else this._addThrowable(type, pos, vel, now, null);
     this.audio.throwSound();
-    this.kick = 1;
-    const back = this.inv[type] > 0 ? null : (this.prevSlot && !UTILS[this.prevSlot] ? this.prevSlot : 'primary');
+    this.viewAnim.throwing(strong);
+    this.mouseDown = false; // ném xong không bắn luôn khẩu súng vừa rút ra
+    this.wantShot = false;
+    const gun = this.prevSlot && !UTILS[this.prevSlot] && this.inv[this.prevSlot] ? this.prevSlot : this.inv.primary ? 'primary' : 'secondary';
+    const back = this.inv[type] > 0 ? null : gun;
     this.slot = null;
     this._equip(back || type, false);
     this._renderHud(true);
   }
 
   _addThrowable(type, pos, vel, now, netId, owner = null) {
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshStandardMaterial({ color: UTILS[type].color, roughness: 0.5, metalness: 0.3, emissive: type === 'flash' ? 0x444444 : 0x000000 }));
+    const mesh = new THREE.Mesh(nadeGeometry(type, UTILS[type].color), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.5, metalness: 0.2, emissive: type === 'flash' ? 0x333333 : 0x000000 }));
+    mesh.scale.setScalar(1.5);
     mesh.position.copy(pos);
     this.scene.add(mesh);
     this.throwables.push({ type, mesh, pos, vel, born: now, still: 0, netId, owner });
   }
 
-  _updateThrowables(dt, now) {
+  // Chạm mặt sàn: nảy lên nếu rơi mạnh, không thì lăn chậm dần rồi dừng
+  _throwableFloor(t, h) {
+    const hard = t.vel.y < -1.2;
+    if (t.vel.y < -1.6) {
+      t.vel.y *= -0.38;
+      t.vel.x *= 0.72; t.vel.z *= 0.72;
+    } else {
+      const roll = Math.exp(-18 * h);
+      t.vel.y = 0;
+      t.vel.x *= roll; t.vel.z *= roll;
+      t.grounded = true;
+    }
+    return hard;
+  }
+
+  // Một bước bay ngắn (h giây). Trả về true nếu va mạnh (để phát tiếng)
+  _stepThrowable(t, h) {
     const R = 0.07;
+    t.grounded = false;
+    t.vel.y -= 14 * h;
+    t.pos.addScaledVector(t.vel, h);
+    let bounced = false;
+    if (t.pos.y < R) {
+      t.pos.y = R;
+      bounced = this._throwableFloor(t, h);
+    }
+    if (this._onCampus()) {
+      if (this._throwableHitsMap(t, h, this.campus)) bounced = true;
+      if (t.pos.x < CAMPUS_BOUNDS.minX + R) { t.pos.x = CAMPUS_BOUNDS.minX + R; t.vel.x *= -0.5; bounced = true; }
+      if (t.pos.x > CAMPUS_BOUNDS.maxX - R) { t.pos.x = CAMPUS_BOUNDS.maxX - R; t.vel.x *= -0.5; bounced = true; }
+      if (t.pos.z < CAMPUS_BOUNDS.minZ + R) { t.pos.z = CAMPUS_BOUNDS.minZ + R; t.vel.z *= -0.5; bounced = true; }
+      if (t.pos.z > CAMPUS_BOUNDS.maxZ - R) { t.pos.z = CAMPUS_BOUNDS.maxZ - R; t.vel.z *= -0.5; bounced = true; }
+    } else {
+      // Trận online trên bãi tập: server tự tính đường bay (chỉ có sàn và 4 tường), máy mình phải tính giống hệt
+      if (t.netId == null && this._throwableHitsMap(t, h, this.range)) bounced = true;
+      if (Math.abs(t.pos.x) > ARENA.hx - R) { t.pos.x = Math.sign(t.pos.x) * (ARENA.hx - R); t.vel.x *= -0.5; bounced = true; }
+      if (Math.abs(t.pos.z) > ARENA.hz - R) { t.pos.z = Math.sign(t.pos.z) * (ARENA.hz - R); t.vel.z *= -0.5; bounced = true; }
+    }
+    return bounced;
+  }
+
+  // Xoay theo hướng bay; chạm đất thì nằm ngang và lăn theo quãng đường
+  _spinThrowable(t, dt) {
+    const hs = Math.hypot(t.vel.x, t.vel.z);
+    if (hs > 0.05) (t.axis ||= new THREE.Vector3()).set(t.vel.z / hs, 0, -t.vel.x / hs);
+    if (!t.axis) return;
+    const q = this._spinQ ||= new THREE.Quaternion();
+    if (t.grounded) {
+      const lie = new THREE.Vector3(0, 1, 0).applyQuaternion(t.mesh.quaternion); // trục quả ném, kéo dần về song song mặt đất
+      const flat = new THREE.Vector3(lie.x, 0, lie.z);
+      if (flat.lengthSq() > 1e-4) t.mesh.quaternion.premultiply(q.identity().slerp(new THREE.Quaternion().setFromUnitVectors(lie, flat.normalize()), 1 - Math.exp(-14 * dt)));
+      t.mesh.quaternion.premultiply(q.setFromAxisAngle(t.axis, (hs / 0.05) * dt));
+    } else t.mesh.quaternion.premultiply(q.setFromAxisAngle(t.axis, (5 + hs * 0.7) * dt));
+  }
+
+  _updateThrowables(dt, now) {
     for (let i = this.throwables.length - 1; i >= 0; i--) {
       const t = this.throwables[i];
-      t.vel.y -= 14 * dt;
-      t.pos.addScaledVector(t.vel, dt);
+      // Chia bước nhỏ để ném nhanh không xuyên qua tường mỏng, và bay giống nhau ở mọi mức FPS
+      const steps = Math.max(1, Math.ceil(dt * 240));
       let bounced = false;
-      if (t.pos.y < R) {
-        t.pos.y = R;
-        if (t.vel.y < -1.2) bounced = true;
-        t.vel.y = -t.vel.y * 0.38;
-        t.vel.x *= 0.72; t.vel.z *= 0.72;
-        if (Math.abs(t.vel.y) < 0.6) t.vel.y = 0;
-      }
-      if (this._onCampus()) {
-        if (this._throwableHitsCampus(t)) bounced = true;
-        if (t.pos.x < CAMPUS_BOUNDS.minX + R) { t.pos.x = CAMPUS_BOUNDS.minX + R; t.vel.x *= -0.5; bounced = true; }
-        if (t.pos.x > CAMPUS_BOUNDS.maxX - R) { t.pos.x = CAMPUS_BOUNDS.maxX - R; t.vel.x *= -0.5; bounced = true; }
-        if (t.pos.z < CAMPUS_BOUNDS.minZ + R) { t.pos.z = CAMPUS_BOUNDS.minZ + R; t.vel.z *= -0.5; bounced = true; }
-        if (t.pos.z > CAMPUS_BOUNDS.maxZ - R) { t.pos.z = CAMPUS_BOUNDS.maxZ - R; t.vel.z *= -0.5; bounced = true; }
-      } else {
-        if (Math.abs(t.pos.x) > ARENA.hx - R) { t.pos.x = Math.sign(t.pos.x) * (ARENA.hx - R); t.vel.x *= -0.5; bounced = true; }
-        if (Math.abs(t.pos.z) > ARENA.hz - R) { t.pos.z = Math.sign(t.pos.z) * (ARENA.hz - R); t.vel.z *= -0.5; bounced = true; }
-      }
+      for (let k = 0; k < steps; k++) if (this._stepThrowable(t, dt / steps)) bounced = true;
       if (bounced) this.audio.bounce();
       t.mesh.position.copy(t.pos);
+      this._spinThrowable(t, dt);
       const age = now - t.born;
-      const slow = (this._onCampus() ? age > 0.4 : t.pos.y <= R + 0.01) && t.vel.length() < 0.8;
+      const slow = age > 0.3 && t.grounded && t.vel.length() < 0.8; // đã nằm yên trên sàn
       let pop = false;
       if (t.type === 'frag') pop = age >= 2.0;
       else if (t.type === 'flash') pop = age >= 0.9;
       else if (t.type === 'smoke') pop = slow || age >= 2.6;
       if (t.netId != null) {
         // Trận trên map nhiều nhà: máy người ném báo vị trí nổ cho server
-        if (pop && !t.reported && t.owner === this.net?.myId && this._onCampus()) {
-          t.reported = true;
+        if (pop && now - (t.reportedAt ?? -10) > 0.5 && t.owner === this.net?.myId && this._onCampus()) {
+          t.reportedAt = now; // server chưa cho nổ thì nửa giây sau báo lại
           const los = [];
           if (t.type === 'frag') {
             for (const [id, a] of this.net.avatars) {
               if (a.alive && !this._lineBlockedByWall(t.pos, a.group.position.clone().add(new THREE.Vector3(0, 1.1, 0)))) los.push(id);
             }
+            if (!this._lineBlockedByWall(t.pos, this.p.pos.clone().add(new THREE.Vector3(0, 1.1, 0)))) los.push(t.owner);
           }
           this.send({ type: 'fps_detonate', id: t.netId, pos: [t.pos.x, t.pos.y, t.pos.z], los });
         }
@@ -2178,7 +2034,7 @@ export class TacticalRange {
     for (const d of this.dummies) {
       if (!d.alive) continue;
       const dist = d.chest().distanceTo(pos);
-      if (dist > radius) continue;
+      if (dist > radius || this._lineBlockedByWall(pos, d.chest())) continue;
       const dmg = Math.round(150 * (1 - Math.max(0, dist - 1) / (radius - 1)));
       if (dmg <= 0) continue;
       const r = d.damage(dmg, now);
@@ -2189,7 +2045,7 @@ export class TacticalRange {
     // Tự gây sát thương cho bản thân
     const me = this._eye().add(new THREE.Vector3(0, -0.5, 0));
     const myDist = me.distanceTo(pos);
-    if (myDist < radius && !this.p.deadUntil && this.mode !== 'online') {
+    if (myDist < radius && !this.p.deadUntil && this.mode !== 'online' && !this._lineBlockedByWall(pos, me)) {
       const dmg = Math.round(110 * (1 - Math.max(0, myDist - 1) / (radius - 1)));
       this._hurt(dmg, now, 'Lựu đạn của chính bạn');
     }
@@ -2199,12 +2055,13 @@ export class TacticalRange {
     const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
     ball.position.copy(pos);
     this.scene.add(ball);
-    const light = new THREE.PointLight(0xff9a3c, 40, 18, 2);
+    const light = this._burstLight(0xff9a3c, 40, 18);
     light.position.copy(pos).add(new THREE.Vector3(0, 0.5, 0));
-    this.scene.add(light);
+    const floorY = this._floorBelow(pos);
     const scorch = new THREE.Mesh(new THREE.CircleGeometry(1.4, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false }));
     scorch.rotation.x = -Math.PI / 2;
-    scorch.position.set(pos.x, 0.015, pos.z);
+    scorch.position.set(pos.x, floorY + 0.015, pos.z);
+    scorch.visible = pos.y - floorY < 2;
     this.scene.add(scorch);
     this.effects.push({ until: now + 0.6, born: now, update: (t) => {
       const k = Math.min(1, t / 0.3);
@@ -2213,6 +2070,14 @@ export class TacticalRange {
       light.intensity = 40 * Math.max(0, 1 - t / 0.5);
     }, dispose: () => { this.scene.remove(ball, light); ball.geometry.dispose(); } });
     this.effects.push({ until: now + 12, born: now, update: (t) => { scorch.material.opacity = 0.55 * Math.min(1, (12 - t) / 3); }, dispose: () => this.scene.remove(scorch) });
+  }
+
+  // Cao độ mặt sàn ngay dưới một điểm (sân, sàn tầng 2, mái...)
+  _floorBelow(pos) {
+    this.raycaster.set(new THREE.Vector3(pos.x, pos.y + 0.1, pos.z), new THREE.Vector3(0, -1, 0));
+    this.raycaster.far = 40;
+    const hit = this.raycaster.intersectObjects(this.solids, false)[0];
+    return hit ? Math.max(0, hit.point.y) : 0;
   }
 
   _lineBlockedBySmoke(a, b) {
@@ -2246,7 +2111,7 @@ export class TacticalRange {
   // Mọi khối 3D của bản đồ đều che được chớp sáng: tường, nhà, cây, kính, hàng rào...
   _flashBlockers() {
     const group = this.campus?.group;
-    if (!group) return this.solids;
+    if (!group?.visible) return this.solids;
     if (this._blockersFor !== group) {
       const list = [];
       group.traverse((o) => { if ((o.isMesh || o.isInstancedMesh) && o.visible) list.push(o); });
@@ -2266,9 +2131,8 @@ export class TacticalRange {
     sp.position.copy(pos);
     sp.scale.setScalar(6);
     this.scene.add(sp);
-    const light = new THREE.PointLight(0xffffff, 80, 30, 2);
+    const light = this._burstLight(0xffffff, 80, 30);
     light.position.copy(pos);
-    this.scene.add(light);
     this.effects.push({ until: now + 0.35, born: now, update: (t) => {
       sp.material.opacity = 1 - t / 0.35;
       light.intensity = 80 * (1 - t / 0.35);
@@ -2278,7 +2142,7 @@ export class TacticalRange {
     const toFlash = pos.clone().sub(eye);
     const dist = toFlash.length();
     let strength = 0;
-    if (dist < 40 && this._flashVisible(pos, eye)) {
+    if (!this.p.deadUntil && dist < 40 && this._flashVisible(pos, eye)) {
       const view = this._dirFromAngles(this.p.yaw, this.p.pitch);
       const dot = view.dot(toFlash.normalize());
       strength = dot > 0.55 ? 1 : dot > 0.1 ? 0.65 : dot > -0.3 ? 0.25 : 0;
@@ -2300,7 +2164,7 @@ export class TacticalRange {
   }
 
   _spawnSmoke(pos, now) {
-    const center = new THREE.Vector3(pos.x, 1.6, pos.z);
+    const center = new THREE.Vector3(pos.x, this._floorBelow(pos) + 1.6, pos.z);
     const group = new THREE.Group();
     group.position.copy(center);
     const core = new THREE.Mesh(
@@ -2374,7 +2238,7 @@ export class TacticalRange {
     const right = new THREE.Vector3(Math.cos(this.p.yaw), 0, -Math.sin(this.p.yaw));
     const start = eye.clone().addScaledVector(dir, 0.6).addScaledVector(right, 0.12).add(new THREE.Vector3(0, -0.1, 0));
     const geo = new THREE.BufferGeometry().setFromPoints([start, end]);
-    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0.55 }));
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: this.activeFxColor || 0xffe2a8, transparent: true, opacity: 0.62 }));
     this.scene.add(line);
     this.effects.push({ until: now + 0.06, born: now, update: (t) => { line.material.opacity = 0.55 * (1 - t / 0.06); }, dispose: () => { this.scene.remove(line); geo.dispose(); } });
   }
@@ -2407,9 +2271,12 @@ export class TacticalRange {
 
   _hurt(dmg, now, cause) {
     const p = this.p;
-    p.hp = Math.max(0, p.hp - dmg);
+    const soaked = Math.min(p.armor, Math.round(dmg * ARMOR_ABSORB));
+    p.armor -= soaked;
+    p.hp = Math.max(0, p.hp - dmg + soaked);
     this.hurtUntil = now + 0.5;
     if (p.hp <= 0) {
+      p.armor = p.armorMax = 0;
       p.deadUntil = now + 2.5;
       this._feed(`☠ Bạn bị hạ bởi ${cause}`);
       this._toast('Hồi sinh sau 2.5 giây…');
@@ -2432,7 +2299,6 @@ export class TacticalRange {
       const rate = Math.max(w.spread.recover, (this.sprayPeak || this.spray) / reset);
       this.spray = Math.max(0, this.spray - rate * dt);
     }
-    this.kick = Math.max(0, this.kick - dt * 7);
     this.shake = Math.max(0, this.shake - dt * 2.5);
     for (const d of this.dummies) d.update(dt, now, this.camera);
     if (this.mode === 'online') this._netFrame(dt, now);
@@ -2442,11 +2308,11 @@ export class TacticalRange {
       const fx = this.effects[i];
       if (now >= fx.until) { fx.dispose?.(); this.effects.splice(i, 1); } else fx.update(now - fx.born);
     }
-    this._updateCamera(now);
+    this._updateCamera(now, dt);
     this._updateHudFrame(now);
   }
 
-  _updateCamera(now) {
+  _updateCamera(now, dt) {
     const p = this.p;
     const eye = this._eye();
     const c = this._cur();
@@ -2464,33 +2330,16 @@ export class TacticalRange {
     if (this.scoped && c.w?.scope) fov = BASE_FOV / c.w.scope;
     else if (this.scoped && c.w?.ads) fov = BASE_FOV / c.w.ads;
     if (Math.abs(this.camera.fov - fov) > 0.01) {
-      this.camera.fov += (fov - this.camera.fov) * (c.w?.scope ? 1 : 0.35);
+      this.camera.fov += (fov - this.camera.fov) * (c.w?.scope ? 1 : 1 - Math.exp(-24 * dt));
       this.camera.updateProjectionMatrix();
     }
-    // Viewmodel: lắc khi chạy, giật khi bắn, hạ súng khi nạp/đổi
-    const hs = this._hSpeed();
-    const bobT = now * 9;
-    const bobAmt = p.onGround ? Math.min(1, hs / RUN_SPEED) : 0;
-    let y = -0.19 + Math.sin(bobT * 2) * 0.008 * bobAmt;
-    let x = 0.2 + Math.cos(bobT) * 0.01 * bobAmt;
-    let z = -0.42 + this.kick * 0.05;
-    let rx = this.kick * 0.12;
-    let ry = 0;
-    if (c.w?.melee) { rx = -this.kick * 0.5; ry = this.kick * (this.swingHeavy ? 0.9 : 0.5); }
-    if (this.reloadEnd) {
-      const k = Math.sin(Math.min(1, (now - this.reloadStart) / (this.reloadEnd - this.reloadStart)) * Math.PI);
-      rx -= k * 0.6; y -= k * 0.08;
-    }
-    if (now < this.equipEnd) {
-      const k = (this.equipEnd - now) / Math.max(0.01, this.equipEnd - this.equipStart);
-      y -= k * 0.25; rx -= k * 0.5;
-    }
-    if (c.w && this.scoped && c.w.ads) { x = 0.0; y = -0.14; z = -0.36; }
-    this.vmRoot.position.set(x, y, z);
-    this.vmRoot.rotation.set(rx, ry, 0);
+    // Súng và tay: mọi chuyển động nằm trong viewAnim.js
+    const acting = this.net?.acting || null;
+    const actTime = acting === 'defuse' ? this.net.state?.defuseTime : this.net?.state?.plantTime;
+    this.viewAnim.update(now, { p, hs: this._hSpeed(), runSpeed: RUN_SPEED, scoped: this.scoped, w: c.w, reloading: !!this.reloadEnd,
+      acting, actK: acting ? Math.min(1, (now - this.net.actStart) / (actTime || 4)) : 0 });
     this.vmRoot.visible = !(this.scoped && c.w?.scope) && !p.deadUntil;
     this.vmFlash.visible = now < (this.muzzleUntil || 0) && !c.w?.melee && !c.w?.silenced;
-    this.vmFlash.material.rotation = Math.random() * Math.PI;
     if (now < (this.muzzleUntil || 0) && !c.w?.silenced) {
       this.muzzleLight.position.copy(eye).add(this._dirFromAngles(p.yaw, p.pitch).multiplyScalar(0.8));
       this.muzzleLight.intensity = 6;
@@ -2504,6 +2353,8 @@ export class TacticalRange {
   render() {
     const r = this.renderer;
     if (!r) return;
+    if (this.campus?.group.visible) this.campus.update(performance.now() / 1000, this.camera);
+    else this.range.update(performance.now() / 1000, this.camera, this.stats);
     r.clear();
     r.render(this.scene, this.camera);
     r.clearDepth();
@@ -2528,6 +2379,8 @@ export class TacticalRange {
     this.el.wname.textContent = c.w ? c.w.name : c.util?.name || '';
     this.el.hp.textContent = Math.round(this.p.hp);
     this.el.hp.parentElement.classList.toggle('low', this.p.hp <= 30);
+    this.el.armorNum.textContent = this.p.armor;
+    this.el.armor.classList.toggle('hidden', !(this.p.armor > 0));
     if (full) {
       this.el.slots.querySelectorAll('.fps-slot').forEach((s) => s.classList.toggle('active', s.dataset.slot === this.slot));
       for (const k of ['primary', 'secondary']) {
@@ -2592,23 +2445,36 @@ export class TacticalRange {
     if (!this._hudTick || now - this._hudTick > 0.25) {
       this._hudTick = now;
       this._renderHud();
+      this.el.rate.classList.toggle('hidden', !gfx.showFps);
+      if (gfx.showFps) this.el.rate.textContent = `${this.pacer.fps || '…'} FPS`;
     }
+  }
+
+  // ================================================================ THE RANGE
+  _startPractice() {
+    // Vừa đấu phòng xong: trả lại bãi tập, súng và lựu đạn
+    if (this.mode === 'rooms' || this.campus) {
+      if (this.campus) this.campus.group.visible = false;
+      this._showRange();
+      this._spawnRangeDummies();
+      this._resetPlayer();
+      this.el.minimap?.classList.add('hidden');
+    }
+    this.mode = 'practice';
+    this.el.stats.style.display = '';
+    this.root.querySelector('.fps-title small').textContent = '• The Range';
+    this._renderHud(true);
+    this._lock();
   }
 
   // ================================================================ MAP THPT UÔNG BÍ
   _startCampus() {
+    if (this.mode === 'rooms') this._resetPlayer();
     this.mode = 'campus';
-    if (this.arenaGroup) this.arenaGroup.visible = false;
+    this.el.stats.style.display = '';
     for (const d of this.dummies) this.scene.remove(d.group);
     this.dummies = [];
-    if (!this.campus) {
-      this.campus = buildUongBiCampus(this.scene);
-    } else {
-      this.campus.group.visible = true;
-    }
-    this.solids = this.campus.solids;
-    this.scene.background = new THREE.Color(0x87c5f5);
-    this.scene.fog = new THREE.Fog(0x9bd1f7, 90, 240);
+    this._showCampus();
     for (const sp of this.campus.dummySpots) {
       this.dummies.push(new Dummy(this.scene, sp.x, sp.z, { y: sp.y, moving: sp.moving, range: sp.range, speed: sp.speed }));
     }
@@ -2619,7 +2485,7 @@ export class TacticalRange {
     this.p.yaw = sp.yaw;
     this.p.pitch = 0;
     this.p.onGround = true;
-    this.root.querySelector('.fps-title small').textContent = '• Map THPT Uông Bí (Mô hình tạm)';
+    this.root.querySelector('.fps-title small').textContent = '• Map THPT Uông Bí';
     if (this.el.minimap) this.el.minimap.classList.remove('hidden');
     this._toast('Map THPT Uông Bí • Nhấn T để đổi nhanh giữa ATK Spawn và DEF Spawn');
     this._lock();
@@ -2633,7 +2499,7 @@ export class TacticalRange {
     this.p.vel.set(0, 0, 0);
     this.p.yaw = sp.yaw;
     this.p.pitch = 0;
-    this._toast(this._campusSide === 'atk' ? 'Đã chuyển về ATK Spawn (Cổng chính)' : 'Đã chuyển về DEF Spawn (Sân Tây)');
+    this._toast(this._campusSide === 'atk' ? 'Đã chuyển về ATK Spawn (Cổng chính)' : 'Đã chuyển về DEF Spawn (sau Tòa 5)');
   }
 
   // ================================================================ TRẬN ONLINE
@@ -2697,6 +2563,7 @@ export class TacticalRange {
     bomb.add(this.bombLed);
     this.bombLight = new THREE.PointLight(0xff2222, 0, 4, 2);
     this.bombLight.position.set(0, 0.4, 0);
+    this.bombLight.visible = gfx.fx > 0;
     bomb.add(this.bombLight);
     bomb.visible = false;
     this.scene.add(bomb);
@@ -2751,16 +2618,24 @@ export class TacticalRange {
     }
     for (const k of Object.keys(UTILS)) this.inv[k] = me.utils?.[k] ?? 0;
     if (UTILS[this.slot] && this.inv[this.slot] <= 0) { const s = this.inv.primary ? 'primary' : 'secondary'; this.slot = null; this._equip(s, true); }
+    // Server đã huỷ đặt / gỡ bom (do còn di chuyển...) thì thanh tiến độ cũng phải dừng
+    const mine = st.players.find((x) => x.id === me.id);
+    if (net.acting && now - net.actStart > 0.7 && mine?.act !== net.acting && this._possibleAction() === net.acting) {
+      this._toast(net.acting === 'plant' ? 'Đặt bom bị gián đoạn, giữ F lại' : 'Gỡ bom bị gián đoạn, giữ F lại');
+      net.acting = null;
+    }
     const wasAlive = !p.deadUntil;
     if (!me.alive && wasAlive) { p.deadUntil = Infinity; this.scoped = false; }
     p.hp = me.hp;
+    p.armor = me.armor ?? 0;
+    p.armorMax = me.armorMax ?? 0;
     // Người chơi khác
     const seen = new Set();
     for (const info of st.players) {
       if (info.id === me.id) continue;
       seen.add(info.id);
       let a = net.avatars.get(info.id);
-      if (!a) { a = new Avatar(this.scene, info); net.avatars.set(info.id, a); }
+      if (!a) { a = new Avatar(this.scene, info, this.softTex); net.avatars.set(info.id, a); }
       a.setInfo(info, me.squad);
       if (info.hero && this.heroCfg) a.setHero(info.hero, this.heroCfg[info.hero], info.side);
     }
@@ -2801,7 +2676,7 @@ export class TacticalRange {
       return;
     }
     const act = this._possibleAction();
-    if (!act) return;
+    if (!act || !this.p.onGround) return;
     net.acting = act;
     net.actStart = performance.now() / 1000;
     this.send({ type: 'fps_action', act, on: true });
@@ -2830,7 +2705,8 @@ export class TacticalRange {
         const a = this.net.avatars.get(e.pid);
         const w = WEAPONS[e.weapon];
         if (a && w) {
-          const from = a.group.position.clone().add(new THREE.Vector3(0, 1.3, 0));
+          a.anim?.shot(w.silenced, w.melee);
+          const from = a.anim && !w.melee ? a.anim.muzzleWorld(new THREE.Vector3()) : a.group.position.clone().add(new THREE.Vector3(0, 1.3, 0));
           for (const end of e.ends || []) this._tracerFrom(from, new THREE.Vector3(end[0], end[1], end[2]));
           const d = from.distanceTo(this.camera.position);
           this.audio.shot({ ...w.sound, v: w.sound.v * Math.max(0.12, 1 - d / 45) });
@@ -2838,11 +2714,13 @@ export class TacticalRange {
         break;
       }
       case 'hit':
-        if (e.target === myId) { this.hurtUntil = now + 0.4; this.p.hp = e.hp; this._renderHud(); }
+        if (e.target === myId) { this.hurtUntil = now + 0.4; this.p.hp = e.hp; this.p.armor = e.armor ?? 0; this._renderHud(); }
         break;
       case 'kill': {
         const wName = e.weapon === 'frag' ? 'Lựu đạn' : WEAPONS[e.weapon]?.name || e.weapon;
         const mine = e.killer === myId;
+        const fallen = this.net.avatars.get(e.victim);
+        if (fallen?.anim) fallen.anim.die(fallen.group.position, mine ? this.p.pos : this.net.avatars.get(e.killer)?.group.position);
         this._feed(`<span class="${mine ? 'me' : ''}">${escHtml(e.killerName)}</span> [${escHtml(wName)}${e.head ? ' • <b>HEADSHOT</b>' : ''}] <span class="${e.victim === myId ? 'me' : ''}">${escHtml(e.victimName)}</span>`);
         if (mine && e.victim !== myId) { this.stats.kills++; this.audio.kill(); this._hitmarker(true, e.head); }
         if (e.victim === myId) { this.p.deadUntil = Infinity; this.scoped = false; this.killedBy = e.killerName; }
@@ -2871,7 +2749,10 @@ export class TacticalRange {
         this.killedBy = null;
         this._banner(`HIỆP ${e.round}`, 'Mua đồ (B) — 15 giây');
         break;
-      case 'live': this._banner('BẮT ĐẦU!', ''); break;
+      case 'live':
+        this._banner('BẮT ĐẦU!', '');
+        if (this.buyOpen) { this._closeBuy(); this._lock(); } // hết giờ mua: đóng bảng mua để không bị bắn khi đang mở
+        break;
       case 'planted': this._banner('BOM ĐÃ ĐƯỢC ĐẶT', `Điểm ${e.site} • 40 giây`); this.audio.flashPop(0); break;
       case 'defused': this._banner('BOM ĐÃ ĐƯỢC GỠ', escHtml(e.text)); break;
       case 'exploded': this._explode(new THREE.Vector3(...e.pos), now, 3); break;
@@ -2911,13 +2792,13 @@ export class TacticalRange {
       const p = this.p;
       const c = this._cur();
       this.send({ type: 'fps_input', x: +p.pos.x.toFixed(3), y: +p.pos.y.toFixed(3), z: +p.pos.z.toFixed(3),
-        yaw: +p.yaw.toFixed(4), pitch: +p.pitch.toFixed(4), crouch: +p.crouch.toFixed(2), weapon: c.w ? c.state.id : this.slot });
+        yaw: +p.yaw.toFixed(4), pitch: +p.pitch.toFixed(4), crouch: +p.crouch.toFixed(2), weapon: c.w ? c.state.id : this.slot, rl: this.reloadEnd ? 1 : 0 });
     }
     // Người chơi khác: nội suy lùi 100ms
     const rt = now - 0.1;
     for (const [id, a] of net.avatars) {
       const s = this._interpPlayer(id, rt);
-      if (s) a.place(s.x, s.y, s.z, s.yaw, s.crouch || 0, now, dt);
+      if (s) a.place(s.x, s.y, s.z, s.yaw, s.crouch || 0, now, dt, s);
     }
     // Bom
     const st = net.state;
@@ -3004,10 +2885,19 @@ export class TacticalRange {
   }
 
   // Lựu đạn va vào nhà / sàn tầng / vật cản của map (hộp AABB)
-  _throwableHitsCampus(t) {
+  _throwableHitsMap(t, h, map) {
     const R = 0.07;
     let hit = false;
-    for (const c of this.campus.colliders) {
+    for (const r of map.ramps) {
+      if (t.pos.x < r.minX || t.pos.x > r.maxX || t.pos.z < r.minZ || t.pos.z > r.maxZ) continue;
+      const k = ((r.axis === 'x' ? t.pos.x : t.pos.z) - r.fromCoord) / (r.toCoord - r.fromCoord);
+      const y = r.y0 + k * (r.y1 - r.y0) + R;
+      if (t.pos.y < y && t.pos.y > y - 0.6) {
+        t.pos.y = y;
+        if (this._throwableFloor(t, h)) hit = true;
+      }
+    }
+    for (const c of map.colliders) {
       if (t.pos.x < c.minX - R || t.pos.x > c.maxX + R || t.pos.y < c.minY - R || t.pos.y > c.maxY + R
         || t.pos.z < c.minZ - R || t.pos.z > c.maxZ + R) continue;
       const pen = [
@@ -3019,9 +2909,7 @@ export class TacticalRange {
       t.pos[axis] += dir * d;
       if (axis === 'y' && dir > 0) {
         // Rơi xuống mặt sàn / mái
-        if (t.vel.y < -1.2) hit = true;
-        t.vel.y = Math.abs(t.vel.y) < 2 ? 0 : -t.vel.y * 0.38;
-        t.vel.x *= 0.72; t.vel.z *= 0.72;
+        if (this._throwableFloor(t, h)) hit = true;
       } else {
         if (Math.abs(t.vel[axis]) > 1.2) hit = true;
         t.vel[axis] = -t.vel[axis] * 0.45;
@@ -3031,14 +2919,28 @@ export class TacticalRange {
   }
 
   _ensureCampus() {
-    if (this.arenaGroup) this.arenaGroup.visible = false;
     for (const d of this.dummies) this.scene.remove(d.group);
     this.dummies = [];
-    if (!this.campus) this.campus = buildUongBiCampus(this.scene);
-    else this.campus.group.visible = true;
+    this._showCampus();
+  }
+
+  // Dựng (một lần) và bật map trường cùng trời, sương, nắng của nó
+  _showCampus() {
+    if (!this.campus) this.campus = buildUongBiCampus(this.scene, { renderer: this.renderer });
+    this.range.group.visible = false;
+    this.campus.group.visible = true;
+    this.campus.setParkedCars(this.mode === 'online'); // xe che chỉ có trong trận, ở mọi mức đồ họa
+    this._blockersFor = null; // khối che chớp sáng đổi theo xe
+    this._applyGraphics();
     this.solids = this.campus.solids;
-    this.scene.background = new THREE.Color(0x87c5f5);
-    this.scene.fog = new THREE.Fog(0x9bd1f7, 90, 240);
+    this.campus.applyEnvironment(this.scene);
+  }
+
+  _showRange() {
+    this.range.group.visible = true;
+    this.solids = this.range.solids;
+    this.range.applyEnvironment(this.scene);
+    if (this.raycaster) this._applyGraphics();
   }
 
   _roomToast(text) {
@@ -3066,13 +2968,18 @@ export class TacticalRange {
 
   _closeRooms() {
     this.roomsOpen = false;
-    this.root.querySelector('.fps-rooms').classList.add('hidden');
+    const roomsWrap = this.root.querySelector('.fps-rooms');
+    roomsWrap?.classList.remove('in-select');
+    roomsWrap?.classList.add('hidden');
+    this.root.querySelector('.fps-rooms-panel')?.classList.remove('in-select');
     clearInterval(this._roomListTimer);
     this._disposePreview();
   }
 
   _renderBrowse() {
+    this.root.querySelector('.fps-rooms')?.classList.remove('in-select');
     const panel = this.root.querySelector('.fps-rooms-panel');
+    panel?.classList.remove('in-select');
     panel.innerHTML = `
       <div class="fps-ui-head">
         <div>
@@ -3174,10 +3081,24 @@ export class TacticalRange {
   _renderRoom(full = true) {
     const room = this.room;
     if (!room) return;
+    const roomsWrap = this.root.querySelector('.fps-rooms');
     const panel = this.root.querySelector('.fps-rooms-panel');
+    const isSelect = room.state === 'select';
+    roomsWrap?.classList.toggle('in-select', isSelect);
+    panel?.classList.toggle('in-select', isSelect);
     const me = this._meIn(room);
     const isHost = room.host === this.myId;
     const heroName = (id) => this.heroCfg?.[id]?.name || id || '—';
+    const heroRole = (id) => this.heroCfg?.[id]?.role || '';
+    const heroColor = (id) => {
+      const c = this.heroCfg?.[id]?.color;
+      if (typeof c === 'string' && c.startsWith('#')) return c;
+      const palette = ['#38bdf8', '#f59e0b', '#a855f7', '#22c55e', '#f43f5e', '#14b8a6', '#eab308', '#6366f1', '#ec4899', '#0ea5e9'];
+      let h = 0;
+      const s = String(id || '');
+      for (let i = 0; i < s.length; i += 1) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+      return palette[h % palette.length];
+    };
     if (room.state === 'lobby') {
       this._disposePreview();
       const col = (sq) => {
@@ -3207,44 +3128,101 @@ export class TacticalRange {
       const mySq = me?.squad;
       const team = room.members.filter((m) => m.squad === mySq);
       const takenByMates = new Set(team.filter((m) => m.id !== this.myId && m.hero).map((m) => m.hero));
-      const left = Math.ceil(room.selectLeft || 0);
-      if (!full && panel.querySelector('.fps-select')) {
-        panel.querySelector('.fps-timer').textContent = `${left}s`;
-        panel.querySelector('.fps-mates').innerHTML = this._matesHtml(team, heroName);
+      const left = Math.max(0, Math.ceil(room.selectLeft || 0));
+      if (!full && panel.querySelector('.fps-vs-select')) {
+        const timerEl = panel.querySelector('.fps-timer');
+        if (timerEl) timerEl.textContent = `${left}`;
+        const matesEl = panel.querySelector('.fps-mates');
+        if (matesEl) matesEl.innerHTML = this._matesHtml(team, heroName, heroColor);
         panel.querySelectorAll('[data-hero]').forEach((b) => {
           b.classList.toggle('taken', takenByMates.has(b.dataset.hero));
           b.classList.toggle('active', me?.hero === b.dataset.hero);
           b.disabled = !!me?.locked;
         });
         const lockBtn = panel.querySelector('[data-r="lock"]');
-        lockBtn.disabled = !me?.hero || me?.locked;
-        lockBtn.textContent = me?.locked ? '✓ Đã khoá' : '🔒 Khoá nhân vật';
+        if (lockBtn) {
+          lockBtn.disabled = !me?.hero || me?.locked;
+          lockBtn.classList.toggle('is-locked', !!me?.locked);
+          lockBtn.textContent = me?.locked ? '✓ ĐÃ KHÓA' : 'KHÓA TƯỚNG';
+        }
+        const roleEl = panel.querySelector('.fps-vs-role');
+        if (roleEl) roleEl.textContent = heroRole(me?.hero) || 'NHÂN VẬT';
+        const nameEl = panel.querySelector('.fps-preview-name');
+        if (nameEl) nameEl.textContent = me?.hero ? heroName(me.hero) : 'CHỌN TƯỚNG';
         return;
       }
       const heroes = room.heroes || [];
+      const curName = me?.hero ? heroName(me.hero) : 'CHỌN TƯỚNG';
+      const curRole = heroRole(me?.hero) || 'NHÂN VẬT';
       panel.innerHTML = `
-        <div class="fps-select">
-          <div class="fps-select-head"><div><div class="fps-panel-tag">CHỌN NHÂN VẬT • ĐỘI ${mySq}</div><h2>Chọn ngoại hình</h2>
-            <p class="fps-panel-sub">Chỉ lấy ngoại hình, không có chiêu Q/E/R. Đồng đội không được trùng nhân vật.</p></div>
-            <div class="fps-timer">${left}s</div></div>
-          <div class="fps-select-body">
-            <div class="fps-hero-grid">${heroes.map((h) => `<button type="button" class="fps-hero ${me?.hero === h ? 'active' : ''} ${takenByMates.has(h) ? 'taken' : ''}" data-r="pick" data-hero="${escHtml(h)}" ${me?.locked ? 'disabled' : ''}>
-                <strong>${escHtml(heroName(h))}</strong><small>${escHtml(this.heroCfg?.[h]?.role || '')}</small></button>`).join('')}</div>
-            <div class="fps-preview"><canvas class="fps-preview-canvas" width="300" height="340"></canvas><div class="fps-preview-name">${escHtml(heroName(me?.hero))}</div></div>
-            <div class="fps-mates">${this._matesHtml(team, heroName)}</div>
+        <div class="fps-vs-select">
+          <div class="fps-vs-bg" aria-hidden="true"></div>
+          <div class="fps-vs-top">
+            <div class="fps-vs-top-left">ĐỘI ${mySq} • <b>${escHtml(room.code)}</b></div>
+            <button type="button" class="fps-vs-leave" data-r="leave">Rời phòng</button>
           </div>
-          <div class="fps-rooms-msg"></div>
-          <div class="fps-actions">
-            <button type="button" class="btn primary glow-btn" data-r="lock" ${!me?.hero || me?.locked ? 'disabled' : ''}>${me?.locked ? '✓ Đã khoá' : '🔒 Khoá nhân vật'}</button>
-            <button type="button" class="btn secondary" data-r="leave">Rời phòng</button>
+          <div class="fps-vs-stage">
+            <div class="fps-vs-left">
+              <div class="fps-hero-grid">${heroes.map((h) => {
+                const nm = heroName(h);
+                const col = heroColor(h);
+                const taken = takenByMates.has(h);
+                const active = me?.hero === h;
+                const portrait = this.heroCfg?.[h] ? this.getHeroPortrait(this.heroCfg[h]) : '';
+                return `<button type="button" class="fps-hero ${active ? 'active' : ''} ${taken ? 'taken' : ''}" data-r="pick" data-hero="${escHtml(h)}" ${me?.locked ? 'disabled' : ''} style="--hc:${col}" title="${escHtml(nm)}">
+                  ${portrait
+                    ? `<img class="fps-hero-portrait" src="${portrait}" alt="${escHtml(nm)}" />`
+                    : `<span class="fps-hero-art">${escHtml(nm.charAt(0).toUpperCase())}</span>`}
+                  <span class="fps-hero-nm">${escHtml(nm)}</span>
+                  ${taken ? '<i class="fps-hero-lockdot" title="Đã có đồng đội chọn"></i>' : ''}
+                </button>`;
+              }).join('')}</div>
+            </div>
+            <div class="fps-vs-center">
+              <div class="fps-vs-glow" aria-hidden="true"></div>
+              <canvas class="fps-preview-canvas" width="520" height="560"></canvas>
+            </div>
+            <div class="fps-vs-right">
+              <div class="fps-vs-role">${escHtml(curRole)}</div>
+              <div class="fps-preview-name">${escHtml(curName)}</div>
+              <div class="fps-vs-divider"></div>
+              <p class="fps-vs-desc">Chọn ngoại hình nhân vật 3D trước trận. Trong chế độ Valorant chỉ dùng súng &amp; bom, không có kỹ năng Q/E/R.</p>
+              <button type="button" class="fps-vs-lock ${me?.locked ? 'is-locked' : ''}" data-r="lock" ${!me?.hero || me?.locked ? 'disabled' : ''}>${me?.locked ? '✓ ĐÃ KHÓA' : 'KHÓA TƯỚNG'}</button>
+              <div class="fps-rooms-msg"></div>
+            </div>
+          </div>
+          <div class="fps-vs-bottom">
+            <div class="fps-vs-diamond"><span class="fps-timer">${left}</span></div>
+            <div class="fps-mates">${this._matesHtml(team, heroName, heroColor)}</div>
           </div>
         </div>`;
       if (me?.hero) this._previewHero(me.hero);
     }
   }
 
-  _matesHtml(team, heroName) {
-    return `<h4>Đồng đội</h4>${team.map((m) => `<div class="fps-mate ${m.locked ? 'locked' : ''}"><span>${escHtml(m.name)}${m.id === this.myId ? ' (bạn)' : ''}</span><b>${m.hero ? escHtml(heroName(m.hero)) : 'Đang chọn…'}</b>${m.locked ? '<i>🔒</i>' : ''}</div>`).join('')}`;
+  _matesHtml(team, heroName, heroColor) {
+    const colorOf = heroColor || (() => '#38bdf8');
+    const slots = [];
+    for (let i = 0; i < 5; i += 1) {
+      const m = team[i];
+      if (!m) {
+        slots.push(`<div class="fps-mate empty-slot"><div class="fps-mate-art"></div><div class="fps-mate-meta"><span class="fps-mate-player">—</span><b>Chờ người chơi</b></div></div>`);
+        continue;
+      }
+      const isMe = m.id === this.myId;
+      const hName = m.hero ? heroName(m.hero) : 'Đang chọn…';
+      const hc = m.hero ? colorOf(m.hero) : '#334155';
+      const initial = m.hero ? hName.charAt(0).toUpperCase() : '?';
+      const portrait = m.hero && this.heroCfg?.[m.hero] ? this.getHeroPortrait(this.heroCfg[m.hero]) : '';
+      slots.push(`<div class="fps-mate ${m.locked ? 'locked' : ''} ${isMe ? 'me' : ''}" style="--hc:${hc}">
+        <div class="fps-mate-art">${portrait ? `<img class="fps-mate-portrait" src="${portrait}" alt="${escHtml(hName)}" />` : `<span>${escHtml(initial)}</span>`}${m.locked ? '<i class="fps-mate-lock">✓</i>' : ''}</div>
+        <div class="fps-mate-meta">
+          <span class="fps-mate-player">${escHtml(m.name)}${isMe ? ' (bạn)' : ''}</span>
+          <b>${escHtml(hName)}</b>
+        </div>
+      </div>`);
+    }
+    return slots.join('');
   }
 
   // Xem trước nhân vật 3D trong màn chọn
@@ -3254,28 +3232,34 @@ export class TacticalRange {
     if (!canvas || !cfg) return;
     const nameEl = this.root.querySelector('.fps-preview-name');
     if (nameEl) nameEl.textContent = cfg.name || heroId;
+    const roleEl = this.root.querySelector('.fps-vs-role');
+    if (roleEl) roleEl.textContent = cfg.role || 'NHÂN VẬT';
     if (!this.preview || this.preview.canvas !== canvas) {
       this._disposePreview();
       const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
       r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-      r.setSize(300, 340, false);
+      r.setSize(520, 560, false);
       r.outputColorSpace = THREE.SRGBColorSpace;
       const scene = new THREE.Scene();
-      scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.6));
-      const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-      sun.position.set(2, 4, 3);
+      scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x1e293b, 1.9));
+      const sun = new THREE.DirectionalLight(0xfffbeb, 1.9);
+      sun.position.set(2.5, 4.5, 3.5);
       scene.add(sun);
-      const cam = new THREE.PerspectiveCamera(32, 300 / 340, 0.1, 50);
-      cam.position.set(0, 1.1, 4.4);
-      cam.lookAt(0, 0.9, 0);
+      const rim = new THREE.DirectionalLight(0x7dd3fc, 0.9);
+      rim.position.set(-2.5, 2.5, -2);
+      scene.add(rim);
+      const cam = new THREE.PerspectiveCamera(32, 520 / 560, 0.1, 50);
+      cam.position.set(0, 1.15, 3.7);
+      cam.lookAt(0, 0.95, 0);
       this.preview = { canvas, r, scene, cam, model: null, id: null };
       const loop = (t) => {
         if (!this.preview || this.preview.r !== r) return;
         this.preview.raf = requestAnimationFrame(loop);
         const pv = this.preview;
         if (pv.model) {
-          pv.model.rotation.y = t / 1600;
-          updateHeroMesh(pv.model.userData.mesh, pv.model.userData.fake, t / 1000);
+          pv.model.rotation.y = Math.PI - 0.25 + Math.sin(t / 2200) * 0.45;
+          pv.anim.place(0, 0, 0, { yaw: Math.PI, pitch: -0.12, alive: true }, t / 1000, Math.min(0.05, (t - (pv.t || t)) / 1000));
+          pv.t = t;
         }
         r.render(scene, cam);
       };
@@ -3284,8 +3268,11 @@ export class TacticalRange {
     const pv = this.preview;
     if (pv.id === heroId) return;
     if (pv.model) pv.scene.remove(pv.model);
-    pv.model = buildHeroAvatar(heroId, cfg, 'def');
-    pv.model.userData.fake.aimAngle = Math.PI / 2;
+    const hero = buildHeroAvatar(heroId, cfg, 'def');
+    pv.anim = new BodyAnimator(hero, buildViewModel, null); // đứng cầm súng như trong trận
+    pv.anim.update = (fake, t) => updateHeroMesh(hero.userData.mesh, fake, t);
+    pv.anim.weapon('thunder');
+    pv.model = new THREE.Group().add(hero);
     pv.scene.add(pv.model);
     pv.id = heroId;
   }
@@ -3337,5 +3324,6 @@ export class TacticalRange {
     if (document.pointerLockElement) document.exitPointerLock();
     this.p.deadUntil = 0;
     this.p.hp = 100;
+    this.p.armor = this.p.armorMax = 0;
   }
 }

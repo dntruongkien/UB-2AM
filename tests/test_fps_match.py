@@ -4,7 +4,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from server.fps_match import FpsMatch, SITES, PLANT_TIME, DEFUSE_TIME, BUY_TIME, BOMB_TIME, ROUND_TIME
+from server.fps_match import FpsMatch, SITES, PLANT_TIME, DEFUSE_TIME, BUY_TIME, BOMB_TIME, END_TIME, ROUND_TIME
 
 
 def run(m, t0, seconds, step=0.05):
@@ -51,6 +51,80 @@ class FpsMatchTest(unittest.TestCase):
         self.assertFalse(self.dfn["alive"])
         self.assertTrue(any(e["type"] == "round_end" and e["winner"] == "atk" for e in ev))
         self.assertEqual(self.m.score[self.atk["squad"]], 1)
+
+    def test_armor_price_and_absorb(self):
+        self.atk["credits"] = 1500
+        self.assertIsNone(self.m.buy("a", "light"))
+        self.assertEqual((self.atk["credits"], self.atk["armor"]), (1100, 25))
+        self.assertIsNotNone(self.m.buy("a", "light"))  # đang đầy, không trừ tiền
+        self.assertIsNone(self.m.buy("a", "heavy"))
+        self.assertEqual((self.atk["credits"], self.atk["armor"]), (100, 50))
+        self.assertIsNotNone(self.m.buy("a", "light"))  # giáp đang mặc tốt hơn
+        self.assertIsNotNone(self.m.buy("d", "heavy"))  # 800 < 1000
+        self.m._damage(self.atk, 40, self.dfn, "thunder", False, 1.0)
+        self.assertEqual((self.atk["hp"], self.atk["armor"]), (86, 24))  # giáp chịu 26, máu mất 14
+        self.m._damage(self.atk, 100, self.dfn, "thunder", False, 1.0)
+        self.assertEqual((self.atk["hp"], self.atk["armor"]), (10, 0))  # giáp vỡ, phần dư vào máu
+
+    def test_armor_kept_by_survivor_and_lost_on_death(self):
+        self.atk["credits"] = self.dfn["credits"] = 2000
+        self.m.buy("a", "heavy")
+        self.m.buy("d", "heavy")
+        t, _ = run(self.m, 0, BUY_TIME + 0.1)
+        self.assertIsNotNone(self.m.buy("a", "light"))  # hết giờ mua
+        self.atk["armor"] = 30
+        self.m._damage(self.dfn, 149, self.atk, "longbow", True, t)
+        self.assertEqual((self.dfn["alive"], self.dfn["hp"]), (True, 1))  # 150 máu cả giáp
+        self.m._damage(self.dfn, 5, self.atk, "ranger", False, t)
+        self.assertFalse(self.dfn["alive"])
+        t, _ = run(self.m, t, END_TIME + 0.2)
+        self.assertEqual(self.m.phase, "buy")
+        self.assertEqual((self.atk["armor"], self.atk["armorMax"], self.dfn["armor"]), (30, 50, 0))
+        self.assertIsNone(self.m.buy("a", "heavy"))  # mua lại để đầy giáp
+        self.assertEqual(self.atk["armor"], 50)
+
+    def test_refund_restores_money_and_previous_item(self):
+        a = self.atk
+        a["credits"] = 9000
+        a["primary"] = "hornet"  # mang từ hiệp trước
+        self.assertIsNotNone(self.m.refund("a", "hornet"))
+        for item in ("thunder", "ghost", "light", "heavy", "smoke", "smoke"):
+            self.assertIsNone(self.m.buy("a", item))
+        self.assertIsNone(self.m.refund("a", "thunder"))  # đã bị Phantom đè: chỉ trả tiền
+        self.assertEqual(a["primary"], "ghost")
+        self.assertIsNone(self.m.refund("a", "ghost"))
+        self.assertEqual((a["primary"], a["weapon"]), ("hornet", "hornet"))
+        self.assertIsNone(self.m.refund("a", "heavy"))
+        self.assertEqual((a["armor"], a["armorMax"]), (25, 25))
+        self.assertIsNone(self.m.refund("a", "light"))
+        self.assertIsNone(self.m.refund("a", "smoke"))
+        self.assertIsNone(self.m.refund("a", "smoke"))
+        self.assertIsNotNone(self.m.refund("a", "smoke"))
+        self.assertEqual((a["credits"], a["armor"], a["utils"]["smoke"]), (9000, 0, 0))
+
+    def test_refund_damaged_armor_from_last_round(self):
+        a = self.atk
+        a.update({"credits": 1000, "armor": 12, "armorMax": 50})
+        self.assertIsNone(self.m.buy("a", "heavy"))
+        self.assertIsNone(self.m.refund("a", "heavy"))
+        self.assertEqual((a["credits"], a["armor"], a["armorMax"]), (1000, 12, 50))
+
+    def test_refund_only_in_same_buy_phase(self):
+        self.atk["credits"] = 9000
+        self.m.buy("a", "thunder")
+        t, _ = run(self.m, 0, BUY_TIME + 0.1)
+        self.assertIsNotNone(self.m.refund("a", "thunder"))
+        self.assertEqual(self.m.private_state("a")["refund"], {})
+        self.m._end_round("atk", "time", t)
+        run(self.m, t, END_TIME + 0.2)
+        self.assertEqual((self.m.phase, self.atk["primary"]), ("buy", "thunder"))
+        self.assertIsNotNone(self.m.refund("a", "thunder"))  # mua từ hiệp trước
+
+    def test_armor_reset_on_side_swap(self):
+        self.m.round = self.m.half_rounds
+        self.atk["armor"] = self.atk["armorMax"] = 50
+        self.m._after_end(1.0)
+        self.assertEqual(self.atk["armor"], 0)
 
     def test_far_claimed_distance_rejected(self):
         t, _ = run(self.m, 0, BUY_TIME + 0.1)
@@ -193,3 +267,53 @@ class FpsRoomsTest(unittest.TestCase):
         ev = m.detonate("a", {"id": tid, "pos": [0, 0.1, 0.5], "los": []}, t + 2.0)
         self.assertTrue(any(e["type"] == "detonate" for e in ev))
         self.assertEqual(m.players["d"]["hp"], 100, "bị tường che thì không trúng")
+
+    def _campus(self):
+        m = FpsMatch(0.0, "campus", warmup=False)
+        m.join("a", "A", 0.0, squad=1)
+        m.join("d", "D", 0.0, squad=2)
+        m.start(0.0)
+        t, _ = run(m, 0, BUY_TIME + 0.1)
+        return m, t
+
+    def test_smoke_pops_where_it_lands(self):
+        m, t = self._campus()
+        m.players["a"].update(x=0, y=0, z=0)
+        m.players["a"]["utils"]["smoke"] = 1
+        tid = m.throw("a", {"kind": "smoke", "pos": [0, 1.5, 0], "vel": [12, 2, 0]}, t)[0]["id"]
+        # Khói nằm yên trên sàn sau 1.4 s, sớm hơn ngòi 2.6 s: phải bung ngay ở chỗ rơi
+        ev = m.detonate("a", {"id": tid, "pos": [13, 0.07, 0], "los": []}, t + 1.4)
+        self.assertEqual(ev[0]["pos"], [13, 0.07, 0])
+        self.assertEqual(m.smokes[0]["pos"], [13, 0.07, 0])
+
+    def test_unreported_smoke_does_not_pop_on_thrower(self):
+        m, t = self._campus()
+        m.players["a"].update(x=0, y=0, z=0)
+        m.players["a"]["utils"]["smoke"] = 1
+        m.throw("a", {"kind": "smoke", "pos": [0, 1.5, 0], "vel": [12, 2, 0]}, t)
+        _, ev = run(m, t, 5)
+        pos = next(e for e in ev if e["type"] == "detonate")["pos"]
+        self.assertGreater(pos[0], 5)
+
+    def test_own_frag_behind_wall_does_not_hurt_thrower(self):
+        for los, hurt in (([], False), (["a"], True)):
+            m, t = self._campus()
+            m.players["a"].update(x=0, y=0, z=0)
+            m.players["a"]["utils"]["frag"] = 1
+            tid = m.throw("a", {"kind": "frag", "pos": [0, 1.5, 0], "vel": [0, 0, 1]}, t)[0]["id"]
+            m.detonate("a", {"id": tid, "pos": [0, 0.1, 1.5], "los": los}, t + 2)
+            self.assertEqual(m.players["a"]["hp"] < 100, hurt)
+
+    def test_bomb_explosion_strips_weapons_of_the_dead(self):
+        m, t = self._campus()
+        sx, sz, _ = m.sites["A"]
+        m.players["a"].update(x=sx, y=0, z=sz)
+        self.assertIsNone(m.action("a", "plant", True, t))
+        t, _ = run(m, t, PLANT_TIME + 0.2)
+        self.assertEqual(m.phase, "planted")
+        m.players["d"].update(x=sx + 2, y=0, z=sz, primary="ghost")
+        m.players["a"].update(x=sx + 60, y=0, z=sz)
+        _, ev = run(m, t, BOMB_TIME + 0.2)
+        self.assertTrue(any(e["type"] == "exploded" for e in ev))
+        self.assertFalse(m.players["d"]["alive"])
+        self.assertIsNone(m.players["d"]["primary"])

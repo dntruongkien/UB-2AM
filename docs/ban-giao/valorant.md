@@ -1,0 +1,48 @@
+# VALORANT: luật, map, nhân vật, súng, kho đồ
+
+## Luật đã chốt
+- Bắn kiểu Valorant/CS: đứng yên thì chính xác, di chuyển thì lệch. Không giật kiểu PUBG.
+- Không có kỹ năng đặc vụ. Tướng chỉ là ngoại hình, đồng đội không chọn trùng. Thay kỹ năng bằng lựu đạn, khói, chớp sáng.
+- Phòng mã 5 ký tự, tối đa 10 người, chọn nhân vật 30 giây. **Thắng 8 hiệp**, đổi phe sau hiệp 7. Một đội rời hết thì đội kia thắng.
+- Mua 15 giây, hiệp 100 giây, đặt bom 4 giây, bom nổ sau 40 giây, gỡ 7 giây.
+- Giáp nhẹ $400 (+25), giáp nặng $1000 (+50), chịu thay 66% sát thương. Sống thì giữ phần còn lại; chết hoặc đổi phe thì mất.
+- Chuột phải trong bảng mua để hoàn đủ tiền, chỉ trong giờ mua và chỉ với đồ mua ở hiệp đó. Món mới trong bảng mua phải đi qua `_pay()`.
+- Mã súng trong code khác tên hiện ra: `thunder` = Vandal, `ghost` = Phantom, `magnum` = Sheriff, `longbow` = Operator.
+
+Phím: WASD, C/Ctrl ngồi, R nạp đạn, B mua, 1/2/3 súng chính/phụ/dao, 4/5/6 lựu đạn/khói/chớp. F đặt hoặc gỡ bom khi đứng đúng chỗ, còn lại là ngắm súng.
+
+## Đồng bộ và bẫy
+- `WEAPONS`, `ARMORS`, `ARMOR_ABSORB` có ở cả `server/fps_match.py` và `tactical.js`: phải bằng nhau.
+- Client tính trúng đạn; server kiểm lại khoảng cách và tốc độ bắn. Trên map trường, lựu đạn nổ do máy người ném báo (`fps_detonate`).
+- `close()` dựng lại DOM và cảnh 3D, nên cờ "đã gắn" hay lưới lưu sẵn phải xóa ở đó. Sau trận gọi `_startPractice()`.
+- `window.__fps` là đối tượng game để thử; `window.__fpsShowHitbox = true` hiện vùng trúng đạn.
+- Khi thử mà bỏ bước vẽ, phải gọi `scene.updateMatrixWorld()`, nếu không tia bắn cho kết quả sai.
+- `solo.js` có mục "Ném nhanh không xuyên tường" thỉnh thoảng sai 1/120, có từ trước.
+
+## Map THPT Uông Bí
+- Giữ khuôn: chủ dự án đã chỉnh cho giống trường thật. Trong `mapUongBi.js`, `addBox` là khuôn; `deco`/`B.*` chỉ là hình.
+- Tòa 1 = A (cột vàng, thang thoát hiểm), Tòa 2 = B, Tòa 3 = E (sân khấu chính), Tòa 4 = G. Chữ của Tòa 5 chưa rõ.
+- Điểm xuất phát nằm ở cả `CAMPUS_SPAWNS` (`mapUongBi.js`) và `MAPS` (`fps_match.py`). Bên thủ ở sau Tòa 5.
+- 17 xe đỗ che bên công (`campusCars.js`) **chỉ có trong trận**, không có khi khám phá map, và luôn hiện ở mọi mức đồ họa. Sau khi dời xe hoặc điểm xuất phát, chạy `cong-cu/map-truong/sight.py` (hiện sớm nhất 3 giây hai bên mới thấy nhau).
+- Đạn và chớp trúng khối ẩn, không trúng hình. Đừng đặt vật chỉ có hình trong khu chơi, vì người chơi sẽ tưởng nấp được.
+
+## The Range
+`mapTheRange.js`, tự dựng theo ảnh tham khảo, không dùng tài nguyên của Riot. Giữ trống |x| < 13,5 và z > -19 làm đường bắn.
+
+## Nhân vật và animation
+- `fpsHero.js`: mọi nhân vật thon, cao 1,8 m, đầu nhỏ như bot, **cùng một vùng trúng đạn**. Tướng mới cần một dòng trong `LOOKS`.
+- Địch có viền đỏ, bị tường che thì không thấy.
+- `viewAnim.js`: tay và súng của mình. Bảng `GUNS`, `SKINS`, `RELOADS`, `DRAWS`, `BOLT`, `THROWS`. Động tác dài đúng bằng thời gian nạp/đổi súng nên không đổi cân bằng.
+- `fpsBodyAnim.js`: người chơi khác và hình nộm.
+
+## Skin súng và hòm
+- Mỗi hòm có 6 skin (`server/shop.py`): 4 skin thường và 2 skin hiếm, tổng 10% ra hiếm. Vandal: Gaia's Vengeance, Kuronami. Phantom: BlastX, Oni. Trùng thì hoàn 50%.
+- Mô hình 3D riêng: `gaiaVandal.js`, `kuronamiVandal.js`, `blastXPhantom.js`, `oniPhantom.js`, dùng chung `gunKit.js`.
+- Thêm skin: khai trong `server/shop.py`, nối vào `buildViewModel` trong `tactical.js`, bọc băng đạn bằng `k.part('mag')`, thêm dòng trong `SKINS` của `viewAnim.js`.
+- Quy trình dựng từ ảnh nằm trong skill "dung-skin-sung-3d" trên tài khoản Claude của chủ dự án. Skill trỏ tới thư mục của project cũ; ở project mới dùng `docs/ban-giao/cong-cu/skin-sung/`.
+- Vũ khí của Bách trong ARAM cũng tên `vandal_kuronami` nhưng là mô hình khác, trong `animator.js`.
+
+## Kho đồ
+- `inventory.js`, `gunShowcase.js`, `inventory.css`. Skin mới tự hiện, không cần sửa gì ở đây. Súng lần đầu có skin thì thêm `slot`/`caseId` vào `WEAPONS` và `_skinFor` trong `tactical.js`.
+- Skin chưa sở hữu vẫn hiện để xem nhưng không trang bị được. Thanh trên không có nút PLAY/SHOP.
+- Ảnh hòm trong shop đổi qua lại giữa hai skin xịn nhất mỗi 3 giây.

@@ -1,0 +1,14 @@
+// tư thế: node h3.js out hero yaw
+const {chromium}=require('playwright'); (async()=>{const [,,out,hero='kai',yaw='3.8',outline='1']=process.argv; const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}); const p=await b.newPage({viewport:{width:1900,height:900}}); p.on('pageerror',e=>console.log('ERR',e.message)); p.on('console',m=>m.type()=='error'&&console.log(m.text().slice(0,600)));
+await p.goto('http://127.0.0.1:8801/hero.html'); await p.waitForFunction(()=>window.ready,null,{timeout:20000});
+await p.evaluate(async([hero,yaw,outline])=>{ const F=await import('/js/fpsHero.js'),A=await import('/js/fpsBodyAnim.js');
+ const r=new THREE.WebGLRenderer({antialias:true}); r.setSize(1900,900); document.body.append(r.domElement); const s=new THREE.Scene(); s.background=new THREE.Color(0x8fa3b5);
+ s.add(new THREE.HemisphereLight(0xffffff,0x8090a0,2.2)); const d=new THREE.DirectionalLight(0xffffff,2.2); d.position.set(2,4,5); s.add(d); const fl=new THREE.GridHelper(12,24); s.add(fl);
+ const c=new THREE.PerspectiveCamera(14,1900/900,.1,100); c.position.set(0,2.2,20); c.lookAt(0,0.95,0);
+ const P=[['thunder',{}],['ranger',{}],['knife',{}],['longbow',{crouch:1}],['thunder',{run:1}],['thunder',{reload:1,t:0.8}],['thunder',{act:'plant',t:.8}],['thunder',{pitch:0.6}],['thunder',{alive:false,t:1}]];
+ const heroes=hero==='all'?ids:[hero];
+ P.forEach(([w,o],i)=>{ const id=heroes[i%heroes.length]; const m=F.buildHeroAvatar(id,cfg[id],'atk'); const g=new THREE.Group(); g.add(m); s.add(g); m.position.set(0,0,0); const an=new A.BodyAnimator(m,T.buildViewModel,null); const {updateHeroMesh}=window.An; an.update=(f,t)=>updateHeroMesh(m.userData.mesh,f,t); an.weapon(w);
+  if(outline==='1'){const ol=new F.Outline(); m.traverse(q=>{if(q.isMesh&&!q.userData.source&&!q.userData.detail&&q.geometry.attributes.position&&q.visible) (window.L??=[]).push([ol,q]);}); L.forEach(([o,q])=>o===ol&&ol.add(q)); ol.sync(o.alive!==false);}
+  const y=+yaw; let t=0; const T1=o.t||0.6; let x=0; for(let k=0;k<T1*60+60;k++){ t+=1/60; if(o.run) x+=5/60; const on=k>60; an.place(-Math.sin(y)*x,0,-Math.cos(y)*x,{yaw:y,pitch:o.pitch||0,crouch:o.crouch||0,alive:on?o.alive!==false:true,act:on?o.act:null,reload:on&&o.reload,reloadTime:1.5,hp:100},t,1/60);} if(outline==='2'){ const drop=F.CROUCH_DROP*an.crouch; F.HITBOX.forEach(h=>{const q=new THREE.Mesh(h.radius?new THREE.SphereGeometry(h.radius,16,12):new THREE.BoxGeometry(...h.size),new THREE.MeshBasicMaterial({color:h.zone==='head'?0xffff00:0xff00ff,wireframe:true})); let y=h.at[1]; if(h.zone==='leg'){q.scale.y=1-drop/h.size[1]; y*=q.scale.y;} else y-=drop; q.position.set(h.at[0],y,h.at[2]); g.add(q);}); } g.position.x=(i-4)*1.2; g.rotation.y=y; });
+ r.render(s,c);
+},[hero,yaw,outline]); await p.screenshot({path:out}); await b.close();})();

@@ -25,6 +25,9 @@
   <title>UB-2AM — MOBA 3D (5v5)</title>
   <link rel="stylesheet" href="/css/style.css" />
   <link rel="stylesheet" href="/css/tactical.css" />
+  <link rel="stylesheet" href="/css/inventory.css" />
+  <link rel="stylesheet" href="/css/baccarat.css" />
+  <link rel="stylesheet" href="/css/football.css" />
   <script type="importmap">
     {
       "imports": {
@@ -143,7 +146,24 @@
           </span>
           <span class="cta-text">
             <strong>SHOP</strong>
-            <small>Avatar, hiệu ứng tên &amp; bảng tên kiểu Discord bằng VNĐ</small>
+            <small>Hòm súng CS:GO, Avatar, hiệu ứng tên &amp; bảng tên</small>
+          </span>
+          <span class="cta-arrow" aria-hidden="true">›</span>
+        </button>
+
+        <button id="btn-menu-inventory" type="button" class="menu-cta inv-cta">
+          <span class="cta-bg-sheen"></span>
+          <span class="cta-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="26" height="26">
+              <path d="M9 6V4a3 3 0 0 1 6 0v2"/>
+              <path d="M5 10a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-9z"/>
+              <path d="M9 14h6"/>
+              <rect x="8" y="14" width="8" height="4" rx="1"/>
+            </svg>
+          </span>
+          <span class="cta-text">
+            <strong>INVENTORY</strong>
+            <small>Kho súng &amp; trang bị skin kiểu Valorant</small>
           </span>
           <span class="cta-arrow" aria-hidden="true">›</span>
         </button>
@@ -257,6 +277,8 @@
               <h3>7xbet</h3>
               <div class="mode-tags">
                 <span>Tài Xỉu</span>
+                <span>Baccarat</span>
+                <span>Bet Bóng</span>
                 <span>VNĐ ảo</span>
               </div>
             </div>
@@ -331,10 +353,10 @@
 
         <div id="shop-tabs" class="shop-tabs" role="tablist" aria-label="Danh mục SHOP">
           <button type="button" class="shop-tab-btn active" data-category="all">Tất cả</button>
+          <button type="button" class="shop-tab-btn" data-category="cases">🎁 Hòm súng</button>
           <button type="button" class="shop-tab-btn" data-category="avatar">Avatar</button>
           <button type="button" class="shop-tab-btn" data-category="nameColor">Hiệu ứng tên</button>
           <button type="button" class="shop-tab-btn" data-category="nameplate">Hiệu ứng bảng tên</button>
-          <button type="button" class="shop-tab-btn" data-category="owned">Kho đồ của tôi</button>
         </div>
 
         <p id="shop-notice" class="shop-notice" aria-live="polite"></p>
@@ -342,6 +364,9 @@
         <div id="shop-grid" class="shop-grid"></div>
       </div>
     </div>
+
+    <!-- View 2.6: HUD INVENTORY toàn màn hình kiểu Valorant (nội dung do js/inventory.js dựng) -->
+    <div id="home-view-inventory" class="play-stage"></div>
 
     <!-- View 3: Menu PLAY ARAM (Tạo phòng / Nhập mã / Phòng đang mở) -->
     <div id="home-view-play" class="play-stage">
@@ -355,14 +380,6 @@
           <button id="btn-play-back" type="button" class="btn-back-menu">
             <span aria-hidden="true">←</span> Quay lại
           </button>
-        </div>
-
-        <div class="play-profile-bar aram-profile-compact">
-          <div class="profile-avatar-lg" id="play-avatar-letter">K</div>
-          <div class="profile-input-wrap">
-            <label for="player-name">Tên trong game (đổi trong mục Tài khoản)</label>
-            <input id="player-name" type="text" maxlength="16" placeholder="Nhập tên (vd: Kien)" value="Kien" />
-          </div>
         </div>
 
         <div class="aram-room-hub">
@@ -487,18 +504,18 @@
       <div class="settings-header">
         <div>
           <h3 id="settings-title">⚙ Cài đặt</h3>
-          <p class="muted">Tùy chỉnh chất lượng đồ họa và phím tắt kỹ năng</p>
+          <p class="muted">Đồ họa dùng chung cho ARAM và VALORANT, phím tắt dùng cho ARAM</p>
         </div>
         <button id="btn-close-settings" type="button" class="btn small secondary" aria-label="Đóng">✕</button>
       </div>
 
       <div class="settings-body">
         <section class="settings-section">
-          <div class="settings-section-title">Đồ họa</div>
+          <div class="settings-section-title">Đồ họa <span id="gfx-custom" class="gfx-custom hidden">Tùy chỉnh riêng</span></div>
           <div class="quality-cards-grid" role="group" aria-label="Chọn cấu hình đồ họa">
             <button type="button" class="quality-btn quality-card" data-quality="low">
               <strong>Thấp</strong>
-              <small>Tắt bóng đổ, ưu tiên FPS cao</small>
+              <small>Cho máy yếu: nhẹ nhất, ưu tiên FPS</small>
             </button>
             <button type="button" class="quality-btn quality-card" data-quality="medium">
               <strong>Trung bình</strong>
@@ -509,6 +526,11 @@
               <small>Bóng đổ sắc nét, đầy đủ hiệu ứng</small>
             </button>
           </div>
+          <details class="gfx-more">
+            <summary>Chỉnh từng mục</summary>
+            <div id="gfx-rows" class="keybind-list"></div>
+          </details>
+          <p id="gfx-reload" class="settings-hint warn hidden">Khử răng cưa sẽ đổi sau khi bạn tải lại trang (F5). Trong VALORANT, thoát ra sảnh rồi vào lại là được.</p>
         </section>
 
         <section class="settings-section">
@@ -761,6 +783,258 @@
   <!-- Màn hình UB Tactical (FPS) — nội dung do js/tactical.js dựng -->
   <section id="screen-fps" class="screen fps-screen"></section>
 
+  <!-- Sảnh 7xbet: chọn trò chơi -->
+  <section id="screen-xbet" class="screen tx-screen xb-screen">
+    <div class="tx-backdrop" aria-hidden="true"></div>
+    <header class="tx-topbar">
+      <div class="tx-top-left">
+        <div class="tx-user-pill">
+          <span class="tx-user-avatar" id="xb-player-avatar">K</span>
+          <span class="tx-user-name" id="xb-player-name">Kien</span>
+        </div>
+      </div>
+      <div class="tx-balance-box">
+        <span class="tx-currency-icon" aria-hidden="true">₫</span>
+        <span id="xb-balance" class="tx-balance-val">0 VNĐ</span>
+      </div>
+
+      <div class="tx-top-actions xb-top-actions">
+        <button id="xb-btn-exit" type="button" class="tx-back-circle" title="Quay lại chọn chế độ" aria-label="Quay lại chọn chế độ">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 14L4 9l5-5"/>
+            <path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+    <main class="xb-main">
+      <h1 class="xb-title">7xbet</h1>
+      <p class="xb-sub">Chọn bàn để vào chơi. Tất cả đều dùng chung số dư VNĐ ảo của bạn.</p>
+      <div class="xb-games">
+        <button type="button" class="xb-card" data-xbet="taixiu">
+          <span id="xb-art-taixiu" class="xb-art xb-art-dice" aria-hidden="true"></span>
+          <strong>Tài Xỉu</strong>
+          <span>Đoán tổng 3 xúc xắc, tự tay nặn bát</span>
+          <em>Vào bàn</em>
+        </button>
+        <button type="button" class="xb-card" data-xbet="baccarat">
+          <span id="xb-art-baccarat" class="xb-art xb-art-bac" aria-hidden="true"></span>
+          <strong>Baccarat</strong>
+          <span>Con, Cái hay Hòa? Dealer Đăng chia bài</span>
+          <em>Vào bàn</em>
+        </button>
+        <button type="button" class="xb-card" data-xbet="football">
+          <span class="xb-art xb-art-ball" aria-hidden="true">
+            <svg viewBox="0 0 100 100" width="104" height="104">
+              <circle cx="50" cy="50" r="46" fill="#f6f4ec"/>
+              <g fill="#1b1d22"><path d="M50 33l16 12-6 19H40l-6-19z"/><path d="M50 4l13 7-13 10-13-10zM93 36l3 15-14-5 1-15zM7 36l-3 15 14-5-1-15zM77 87l-14 6 3-16 14 1zM23 87l14 6-3-16-14 1z"/></g>
+              <g stroke="#1b1d22" stroke-width="2.4" fill="none"><path d="M50 21v12M66 45l16 1M60 64l6 13M40 64l-6 13M34 45l-16 1M63 11l20 20M37 11L17 31M82 46l-2 32M18 46l2 32M66 77H34"/></g>
+            </svg>
+          </span>
+          <strong>Bet Bóng</strong>
+          <span>Trận đấu ảo, tỷ lệ cược nhảy từng giây</span>
+          <em>Vào sân</em>
+        </button>
+      </div>
+    </main>
+  </section>
+
+  <!-- Bàn Baccarat 7xbet: phần 3D do js/baccaratTable.js dựng, giao diện cược do js/baccarat.js -->
+  <section id="screen-baccarat" class="screen bac-screen">
+    <header class="tx-topbar">
+      <div class="tx-top-left">
+        <div class="tx-user-pill">
+          <span class="tx-user-avatar" id="bac-player-avatar">K</span>
+          <span class="tx-user-name" id="bac-player-name">Kien</span>
+        </div>
+      </div>
+      <div class="tx-balance-box">
+        <span class="tx-currency-icon" aria-hidden="true">₫</span>
+        <span id="bac-balance" class="tx-balance-val">0 VNĐ</span>
+      </div>
+
+      <div class="tx-top-actions xb-top-actions">
+        <button id="bac-btn-rules" type="button" class="xb-text-btn">Luật chơi</button>
+        <button id="bac-btn-log" type="button" class="xb-text-btn">Lịch sử</button>
+        <button id="bac-btn-exit" type="button" class="tx-back-circle" title="Quay lại sảnh 7xbet" aria-label="Quay lại sảnh 7xbet">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 14L4 9l5-5"/>
+            <path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+    <main class="bac-stage">
+      <canvas id="bac-canvas" class="bac-canvas" aria-label="Bàn Baccarat, dealer Đăng"></canvas>
+      <div class="bac-bubble hidden" id="bac-bubble"></div>
+      <div class="bac-clock" id="bac-clock"><b>--</b><span>Đang vào bàn</span></div>
+      <div class="bac-score player" id="bac-score-player"><span>CON</span><b>0</b><small></small></div>
+      <div class="bac-score banker" id="bac-score-banker"><span>CÁI</span><b>0</b><small></small></div>
+      <div class="bac-result hidden" id="bac-result"></div>
+      <aside class="bac-side left" aria-label="Bảng cầu">
+        <div class="bac-side-head"><span>Bảng cầu</span><small id="bac-round"></small></div>
+        <div id="bac-road" class="bac-road"></div>
+        <div id="bac-tally" class="bac-tally"></div>
+      </aside>
+      <aside class="bac-side right" aria-label="Người đang cược">
+        <div class="bac-side-head"><span>Đang cược</span><small id="bac-viewers"></small></div>
+        <ul id="bac-bettors" class="bac-bettors"></ul>
+      </aside>
+      <div id="bac-toast" class="bac-toast" aria-live="polite"></div>
+    </main>
+    <footer class="bac-panel">
+      <div class="bac-zones" role="group" aria-label="Chọn cửa cược">
+        <button type="button" class="bac-zone ppair" data-side="ppair">
+          <span class="bac-zone-name">ĐÔI CON</span>
+          <span class="bac-zone-odds">1 ăn 11</span>
+          <span class="bac-zone-pot" data-pot="ppair"></span>
+          <span class="bac-zone-my" data-my="ppair"></span>
+        </button>
+        <button type="button" class="bac-zone player" data-side="player">
+          <span class="bac-zone-name">CON</span>
+          <span class="bac-zone-odds">1 ăn 1</span>
+          <span class="bac-zone-pot" data-pot="player"></span>
+          <span class="bac-zone-my" data-my="player"></span>
+        </button>
+        <button type="button" class="bac-zone tie" data-side="tie">
+          <span class="bac-zone-name">HÒA</span>
+          <span class="bac-zone-odds">1 ăn 8</span>
+          <span class="bac-zone-pot" data-pot="tie"></span>
+          <span class="bac-zone-my" data-my="tie"></span>
+        </button>
+        <button type="button" class="bac-zone banker" data-side="banker">
+          <span class="bac-zone-name">CÁI</span>
+          <span class="bac-zone-odds">1 ăn 0,95</span>
+          <span class="bac-zone-pot" data-pot="banker"></span>
+          <span class="bac-zone-my" data-my="banker"></span>
+        </button>
+        <button type="button" class="bac-zone bpair" data-side="bpair">
+          <span class="bac-zone-name">ĐÔI CÁI</span>
+          <span class="bac-zone-odds">1 ăn 11</span>
+          <span class="bac-zone-pot" data-pot="bpair"></span>
+          <span class="bac-zone-my" data-my="bpair"></span>
+        </button>
+      </div>
+      <div class="bac-controls">
+        <div class="bac-chips" role="group" aria-label="Chọn mệnh giá chip">
+          <button type="button" class="bac-chip" data-chip="1000">1K</button>
+          <button type="button" class="bac-chip" data-chip="10000">10K</button>
+          <button type="button" class="bac-chip" data-chip="50000">50K</button>
+          <button type="button" class="bac-chip" data-chip="100000">100K</button>
+          <button type="button" class="bac-chip" data-chip="500000">500K</button>
+          <button type="button" class="bac-chip" data-chip="5000000">5M</button>
+          <button type="button" class="bac-chip" data-chip="10000000">10M</button>
+          <button type="button" class="bac-chip" data-chip="50000000">50M</button>
+          <button type="button" class="bac-chip all" data-chip="all">TẤT CẢ</button>
+        </div>
+        <div class="bac-actions">
+          <button id="bac-btn-rebet" type="button" class="tx-action-pill cancel">CƯỢC LẠI</button>
+          <button id="bac-btn-cancel" type="button" class="tx-action-pill cancel">HỦY</button>
+          <button id="bac-btn-confirm" type="button" class="tx-action-pill confirm">ĐẶT CƯỢC</button>
+        </div>
+      </div>
+    </footer>
+    <div id="bac-modal" class="tx-modal hidden" role="dialog" aria-modal="true">
+      <div class="tx-modal-card">
+        <div class="tx-modal-head">
+          <h3 id="bac-modal-title">Luật chơi</h3>
+          <button id="bac-modal-close" type="button" class="btn small secondary" aria-label="Đóng">✕</button>
+        </div>
+        <div id="bac-modal-body" class="tx-modal-body"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bet Bóng 7xbet: sân 3D do js/footballPitch.js diễn, kèo và phiếu cược do js/football.js -->
+  <section id="screen-football" class="screen bac-screen fb-screen">
+    <header class="tx-topbar">
+      <div class="tx-top-left">
+        <div class="tx-user-pill">
+          <span class="tx-user-avatar" id="fb-player-avatar">K</span>
+          <span class="tx-user-name" id="fb-player-name">Kien</span>
+        </div>
+      </div>
+      <div class="tx-balance-box">
+        <span class="tx-currency-icon" aria-hidden="true">₫</span>
+        <span id="fb-balance" class="tx-balance-val">0 VNĐ</span>
+      </div>
+
+      <div class="tx-top-actions xb-top-actions">
+        <button id="fb-btn-rules" type="button" class="xb-text-btn">Luật chơi</button>
+        <button id="fb-btn-log" type="button" class="xb-text-btn">Lịch sử</button>
+        <button id="fb-btn-exit" type="button" class="tx-back-circle" title="Quay lại sảnh 7xbet" aria-label="Quay lại sảnh 7xbet">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 14L4 9l5-5"/>
+            <path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+    <main class="fb-main">
+      <div class="fb-left">
+        <div class="fb-stage">
+          <canvas id="fb-canvas" class="bac-canvas" aria-label="Trận bóng đang diễn ra"></canvas>
+          <div class="fb-board">
+            <div class="fb-board-row">
+              <span class="fb-team home"><i></i><b id="fb-home"></b></span>
+              <strong id="fb-score">0 - 0</strong>
+              <span class="fb-team away"><b id="fb-away"></b><i></i></span>
+            </div>
+            <div class="fb-clock" id="fb-clock">Đang vào sân</div>
+          </div>
+          <div class="fb-intro hidden" id="fb-intro"></div>
+          <div class="fb-flash hidden" id="fb-flash" aria-live="polite"></div>
+          <div id="fb-toast" class="bac-toast" aria-live="polite"></div>
+        </div>
+        <div class="fb-info">
+          <div class="fb-feed-box">
+            <div class="bac-side-head"><span>Diễn biến</span><small id="fb-viewers"></small></div>
+            <ul id="fb-feed" class="fb-feed"></ul>
+          </div>
+          <div class="fb-stat-box">
+            <div class="bac-side-head"><span>Khả năng thắng</span><small>theo kèo hiện tại</small></div>
+            <div class="fb-prob" id="fb-prob"><i class="home"></i><i class="draw"></i><i class="away"></i></div>
+            <div id="fb-stats" class="fb-stats"></div>
+          </div>
+        </div>
+      </div>
+      <aside class="fb-right">
+        <div class="fb-tabs" role="tablist">
+          <button type="button" class="active" data-tab="odds" role="tab">Bảng kèo</button>
+          <button type="button" data-tab="mine" role="tab">Cược của tôi <span id="fb-mine-count"></span></button>
+        </div>
+        <div id="fb-odds" class="fb-odds"></div>
+        <div id="fb-mine" class="fb-mine hidden"></div>
+        <div class="fb-slip">
+          <div class="fb-slip-head"><span id="fb-slip-name">Chọn một cửa ở bảng kèo để cược</span><b id="fb-slip-odds"></b></div>
+          <div class="fb-slip-money"><span>Tiền cược <b id="fb-stake">0</b></span><span>Thắng nhận <b id="fb-win">0</b></span></div>
+          <div class="bac-chips" role="group" aria-label="Cộng thêm tiền cược">
+            <button type="button" class="bac-chip" data-chip="1000">1K</button>
+            <button type="button" class="bac-chip" data-chip="10000">10K</button>
+            <button type="button" class="bac-chip" data-chip="100000">100K</button>
+            <button type="button" class="bac-chip" data-chip="500000">500K</button>
+            <button type="button" class="bac-chip" data-chip="5000000">5M</button>
+            <button type="button" class="bac-chip" data-chip="50000000">50M</button>
+          </div>
+          <div class="fb-slip-actions">
+            <button id="fb-btn-all" type="button" class="xb-text-btn">Tất cả</button>
+            <button id="fb-btn-clear" type="button" class="xb-text-btn">Xóa</button>
+            <button id="fb-btn-bet" type="button" class="tx-action-pill confirm" disabled>ĐẶT CƯỢC</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+    <div id="fb-modal" class="tx-modal hidden" role="dialog" aria-modal="true">
+      <div class="tx-modal-card">
+        <div class="tx-modal-head">
+          <h3 id="fb-modal-title">Luật chơi</h3>
+          <button id="fb-modal-close" type="button" class="btn small secondary" aria-label="Đóng">✕</button>
+        </div>
+        <div id="fb-modal-body" class="tx-modal-body"></div>
+      </div>
+    </div>
+  </section>
+
   <section id="screen-taixiu" class="screen tx-screen">
     <div class="tx-backdrop" aria-hidden="true"></div>
 
@@ -779,7 +1053,7 @@
       </div>
 
       <div class="tx-top-actions">
-        <button id="tx-btn-exit" type="button" class="tx-back-circle" title="Quay lại chọn chế độ" aria-label="Quay lại chọn chế độ">
+        <button id="tx-btn-exit" type="button" class="tx-back-circle" title="Quay lại sảnh 7xbet" aria-label="Quay lại sảnh 7xbet">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M9 14L4 9l5-5"/>
             <path d="M20 20v-7a4 4 0 0 0-4-4H4"/>

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createGoat } from './minhAnhAssets.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { createKunai } from './bachAssets.js';
+import { createKunai, createBlindHalo, updateBlindHalo } from './bachAssets.js';
 
 // Hậu xử lý model tướng sau khi animator dựng xong:
 //  1) Gộp các khối tĩnh dùng chung vật liệu -> giảm mạnh draw call (kể cả pass đổ bóng).
@@ -33,7 +33,7 @@ const PHYSIQUES = {
 
 // Các node khung xương được phép biến dạng theo vóc dáng; mọi node khác mà animator tham chiếu
 // (vũ khí cầm tay, Susanoo, xe SH, khiên, vòng chiêu...) giữ nguyên hình, chỉ đi theo node cha.
-const BODY_ANCHORS = ['bodyGroup', 'leftLeg', 'rightLeg', 'weaponArm', 'cueIdleArm'];
+const BODY_ANCHORS = ['bodyGroup', 'leftLeg', 'rightLeg', 'leftShin', 'rightShin', 'weaponArm', 'cueIdleArm', 'offArm', 'offFore'];
 const NECK_Y = 35.5;
 const TORSO_HALF = 12.5;
 
@@ -180,12 +180,16 @@ function sculptBody(root, ph) {
 
   // 2) Dời gốc các khớp (vai, hông) theo vóc dáng mới
   const tmp = new THREE.Vector3();
+  const moves = new Map();
   for (const a of anchors) {
     if (a === bodyGroup) continue;
     tmp.setFromMatrixPosition(new THREE.Matrix4().multiplyMatrices(toBody, a.matrixWorld));
     const moved = tmp.clone();
     deform(moved, null, Math.abs(tmp.z) > 10.5 && tmp.y > 8);
     const delta = moved.sub(tmp);
+    moves.set(a, delta.clone());
+    // khớp con (gối, khuỷu) đã đi theo khớp cha: chỉ cộng phần chênh lệch
+    if (moves.has(a.parent)) delta.sub(moves.get(a.parent));
     a.position.add(delta.applyMatrix3(new THREE.Matrix3().setFromMatrix4(a.parent.matrixWorld).invert()));
   }
   // Vũ khí/hiệu ứng nằm trong thân (không phải khớp) giữ vị trí tương đối theo đầu/thân
@@ -457,6 +461,8 @@ function installRim(material, uniforms) {
 const tierGeo = new THREE.RingGeometry(0.62, 1.0, 40, 1);
 tierGeo.rotateX(-Math.PI / 2);
 const TIER_COLORS = [0x000000, 0x93c5fd, 0xc084fc, 0xfbbf24];
+const BLOOD_RIM = new THREE.Color(0xdc2626);
+const POWER_RIM = new THREE.Color(0xd97706);
 
 export function polishHeroMesh(root, hero, heroCfg, isSelf) {
   const rigPh = heroCfg.visualRig && heroCfg.visualRig.physique;
@@ -492,121 +498,19 @@ export function polishHeroMesh(root, hero, heroCfg, isSelf) {
   tierRing.visible = false;
   root.add(tierRing);
 
-  root.userData.polish = { uniforms, tierRing, tier: 0, flash: 0, flashColor: uniforms.uFlashColor.value, mergedCount: merged };
+  root.userData.polish = { uniforms, tierRing, tier: 0, flash: 0, flashColor: uniforms.uFlashColor.value, mergedCount: merged, headY: NECK_Y * (ph?.height ?? 1) + (44 - NECK_Y) * (ph?.head ?? 1), headScale: ph?.head ?? 1 };
   return root;
 }
 
 // Gọi mỗi khung hình sau updateHeroMesh
-// Hoạt ảnh kỹ năng Đạt Trịnh, chạy sau updateHeroMesh để ghi đè tư thế mặc định
-// Độ dài gậy (bội số) đo sao cho đầu gậy chạm mép vùng: Q bán kính 155, R thức 1 bán kính 215
-const CUE_SPIN_LEN = 3.7;
-const CUE_SPIN_THICK = 2.2;
-const CUE_GIANT_LEN = 5.0;
-const CUE_GIANT_THICK = 2.6;
-
-function animateCueSkills(root, hero, p, timeSec) {
-  const ud = root.userData;
-  const { bodyGroup, weaponArm, heldCue } = ud;
-  if (!bodyGroup || !weaponArm) return;
-  const startOf = (flag, key) => {
-    if (flag && !p[key + 'On']) p[key + 'At'] = timeSec;
-    p[key + 'On'] = flag;
-    return flag ? timeSec - p[key + 'At'] : -1;
-  };
-  const spinT = startOf(Boolean(hero.cueSpin), 'spin');
-  const giantT = startOf(Boolean(hero.cueGiant), 'giant');
-  const thrustT = startOf(Boolean(hero.cueThrust), 'thrust');
-  // Q và R thức 1: gậy dài + to ra để đầu gậy quét đúng mép vùng sát thương (mượt khi phóng to / thu nhỏ)
-  if (heldCue) {
-    const tl = spinT >= 0 ? CUE_SPIN_LEN : (giantT >= 0 ? CUE_GIANT_LEN : 1);
-    const tt = spinT >= 0 ? CUE_SPIN_THICK : (giantT >= 0 ? CUE_GIANT_THICK : 1);
-    const k = spinT >= 0 || giantT >= 0 ? 0.6 : 0.35;
-    const nx = heldCue.scale.x + (tl - heldCue.scale.x) * k;
-    const ny = heldCue.scale.y + (tt - heldCue.scale.y) * k;
-    heldCue.scale.set(Math.abs(nx - tl) < 0.01 ? tl : nx, Math.abs(ny - tt) < 0.01 ? tt : ny, Math.abs(ny - tt) < 0.01 ? tt : ny);
-    // các phần gậy nằm ở y = -9.2 trong nhóm: bù vị trí để gậy to ra vẫn nằm đúng trong lòng bàn tay
-    heldCue.position.y = 9.2 * (heldCue.scale.y - 1);
-  }
-  // Vụt 1 tay khi gậy dài ra: tay trái thả lỏng (tay đỡ gậy sẽ bị kéo dài theo gậy nếu để nguyên)
-  if ((spinT >= 0 || giantT >= 0) && ud.cueSupportArm) {
-    ud.cueSupportArm.visible = false;
-    if (ud.cueIdleArm) ud.cueIdleArm.visible = true;
-  }
-  if (spinT >= 0) {
-    // Q: xoay 1 vòng tròn, tay đưa gậy ngang tầm hông
-    const k = Math.min(1, spinT / 0.36);
-    const ease = 1 - Math.pow(1 - k, 2);
-    bodyGroup.rotation.y = -hero.aimAngle + ease * Math.PI * 2;
-    bodyGroup.rotation.z = -0.12;
-    // tay duỗi ngang ngang hông để gậy dài quét quanh người
-    weaponArm.rotation.set(0, 0.2, 0.3);
-    if (heldCue) heldCue.visible = true;
-  } else if (giantT >= 0) {
-    // R thức 1: vụt ngang từ phải sang trái qua vùng quạt phía trước
-    const k = Math.min(1, giantT / 0.3);
-    const ease = 1 - Math.pow(1 - k, 3);
-    bodyGroup.rotation.y = -hero.aimAngle + 1.15 - ease * 2.3;
-    bodyGroup.rotation.z = -0.16;
-    weaponArm.rotation.set(0, 0.15, 0.3);
-    if (heldCue) heldCue.visible = true;
-  } else if (hero.cueAim && thrustT < 0) {
-    // R thức 3: ngắm gậy, kéo lùi chuẩn bị chọc 5 viên bi (0.3s)
-    bodyGroup.rotation.y = -hero.aimAngle;
-    bodyGroup.rotation.z = -0.22;
-    weaponArm.rotation.set(0, 0.1, 0.02);
-    if (heldCue) {
-      heldCue.visible = true;
-      heldCue.position.x = -5;
-    }
-  } else if (thrustT >= 0) {
-    // R thức 2/3: chọc mạnh về trước, người nhoài theo
-    const k = Math.min(1, thrustT / 0.22);
-    bodyGroup.rotation.y = -hero.aimAngle;
-    bodyGroup.rotation.z = -0.28 - Math.sin(k * Math.PI) * 0.1;
-    weaponArm.rotation.set(0, 0.1, 0.05 + k * 0.25);
-    if (heldCue) {
-      heldCue.visible = true;
-      heldCue.position.x = Math.sin(Math.min(1, k * 1.4) * Math.PI * 0.5) * 9;
-    }
-  }
-}
-
-// Minh Anh E: vợt cầu lông hóa khổng lồ, vụt ngang từ phải sang trái qua vùng tứ giác phía trước
-const RACKET_GIANT = 4.6;
-function animateRacketSmash(root, hero, p, timeSec) {
-  const ud = root.userData;
-  const { bodyGroup, weaponArm, heldRacket } = ud;
-  if (!bodyGroup || !weaponArm || !heldRacket) return;
-  const on = Boolean(hero.racketSmash);
-  if (on && !p.racketOn) p.racketAt = timeSec;
-  p.racketOn = on;
-  const target = on ? RACKET_GIANT : 1;
-  const cur = heldRacket.scale.x;
-  const k = on ? 0.55 : 0.3;
-  const sc = Math.abs(cur - target) < 0.01 ? target : cur + (target - cur) * k;
-  heldRacket.scale.setScalar(sc);
-  // các phần vợt nằm ở y = -9.3 trong nhóm: bù để vợt to ra vẫn nằm trong lòng bàn tay
-  heldRacket.position.y = 9.3 * (sc - 1);
-  if (!on) return;
-  const t = Math.min(1, (timeSec - p.racketAt) / 0.3);
-  const ease = 1 - Math.pow(1 - t, 3);
-  bodyGroup.rotation.y = -hero.aimAngle + 1.2 - ease * 2.4;
-  bodyGroup.rotation.z = -0.14;
-  weaponArm.rotation.set(0, 0.15, 0.32);
-  heldRacket.visible = true;
-  heldRacket.rotation.z = 0;
-}
-
 // Minh Anh R: ngồi trên lưng dê, đứng im tại chỗ suốt lúc gọi mưa cúp
-function rideGoat(root, hero, p, timeSec) {
+function rideGoat(root, hero, timeSec) {
   const ud = root.userData;
   const on = Boolean(hero.goatRide) && hero.alive !== false;
   if (!on) {
     if (ud.goat) ud.goat.visible = false;
     return;
   }
-  const { bodyGroup, leftLeg, rightLeg } = ud;
-  if (!bodyGroup) return;
   if (!ud.goat) {
     ud.goat = createGoat();
     ud.goat.scale.setScalar(1.6);
@@ -615,13 +519,7 @@ function rideGoat(root, hero, p, timeSec) {
   const bob = Math.sin(timeSec * 7) * 0.6;
   ud.goat.visible = true;
   ud.goat.position.set(0, bob * 0.5, 0);
-  ud.goat.rotation.y = bodyGroup.rotation.y;
-  // ngồi lên yên: nâng người, hai chân dạng ra ôm hai bên sườn dê
-  bodyGroup.position.y = 30 + bob;
-  bodyGroup.rotation.z = 0;
-  bodyGroup.rotation.x = 0;
-  if (leftLeg) leftLeg.rotation.set(0.75, 0, 0.35);
-  if (rightLeg) rightLeg.rotation.set(-0.75, 0, 0.35);
+  ud.goat.rotation.y = -(ud.animState ? ud.animState.face : hero.aimAngle); // dáng ngồi nằm trong heroAnim.js
 }
 
 // Bách R: số kunai còn lại bay lơ lửng thành vòng quanh người
@@ -651,15 +549,25 @@ function updateKunaiOrbit(root, hero, p, timeSec) {
   }
 }
 
+// Dính Q của Bách: khói tím quấn quanh đầu suốt thời gian mù, cả hai đội đều thấy
+function updateBlind(root, hero, p, timeSec, dt) {
+  const remain = hero.stealth ? 0 : hero.blind || 0;
+  if (!remain && !p.blindHalo) return;
+  if (!p.blindHalo) {
+    p.blindHalo = createBlindHalo();
+    p.blindHalo.position.y = p.headY;
+    p.blindHalo.scale.setScalar(p.headScale);
+    root.userData.bodyGroup.add(p.blindHalo); // đi theo đầu khi cúi, nhảy, cưỡi dê
+  }
+  updateBlindHalo(p.blindHalo, remain, timeSec, dt);
+}
+
 export function updateHeroPolish(root, hero, timeSec, dt) {
   const p = root.userData.polish;
   if (!p) return;
-  if (hero.heroId === 'dat_trinh') animateCueSkills(root, hero, p, timeSec);
   if (hero.heroId === 'bach') updateKunaiOrbit(root, hero, p, timeSec);
-  if (hero.heroId === 'minh_anh') {
-    animateRacketSmash(root, hero, p, timeSec);
-    rideGoat(root, hero, p, timeSec);
-  }
+  if (hero.heroId === 'minh_anh') rideGoat(root, hero, timeSec);
+  updateBlind(root, hero, p, timeSec, dt);
   if (p.flash > 0) {
     p.flash = Math.max(0, p.flash - dt * 6.5);
   }
@@ -667,6 +575,13 @@ export function updateHeroPolish(root, hero, timeSec, dt) {
   // Tàng hình/bụi cỏ: tắt viền sáng để không lộ vị trí
   const hidden = hero.stealth || hero.inBush;
   p.uniforms.uRimStrength.value = hidden ? 0.0 : 0.35 + Math.sin(timeSec * 2.2) * 0.04;
+  const heated = hero.blood > 0 || hero.prisonPower;
+  if (heated || p.bloodK > 0) { // Đăng Sung Máu: viền đỏ; Dũng trong Nhà Tù: viền hổ phách; đập theo nhịp tim
+    if (!p.rimBase) p.rimBase = p.uniforms.uRimColor.value.clone();
+    p.bloodK = Math.max(0, Math.min(1, (p.bloodK || 0) + (heated ? dt * 6 : -dt * 3)));
+    p.uniforms.uRimColor.value.copy(p.rimBase).lerp(hero.heroId === 'dung' ? POWER_RIM : BLOOD_RIM, p.bloodK);
+    if (!hidden) p.uniforms.uRimStrength.value += p.bloodK * (0.4 + 0.2 * Math.sin(timeSec * 11));
+  }
 
   const lv = hero.level || 1;
   const tier = lv >= 15 ? 3 : lv >= 11 ? 2 : lv >= 6 ? 1 : 0;

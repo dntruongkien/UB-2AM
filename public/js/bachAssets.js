@@ -142,3 +142,78 @@ export function createKunai(length = 64, centered = true) {
   g.scale.setScalar(length);
   return g;
 }
+
+let _blindParts = null;
+function blindParts() {
+  if (_blindParts) return _blindParts;
+  // Dải khói tím sẫm, nối liền hai mép trái/phải để quấn tròn quanh đầu
+  const W = 256;
+  const H = 64;
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+  const ctx = cv.getContext('2d');
+  const wave = (x, k, ph) => Math.sin((x / W) * Math.PI * 2 * k + ph);
+  for (let x = 0; x < W; x++) {
+    const mid = H / 2 + wave(x, 2, 0.4) * 5;
+    const half = 17 + wave(x, 3, 1.1) * 5 + wave(x, 7, 2.3) * 3;
+    const dens = 0.72 + wave(x, 2, 2.0) * 0.18 + wave(x, 5, 0.7) * 0.1;
+    const g = ctx.createLinearGradient(0, mid - half, 0, mid + half);
+    g.addColorStop(0, 'rgba(168,85,247,0)');
+    g.addColorStop(0.22, `rgba(196,120,255,${dens})`);
+    g.addColorStop(0.5, `rgba(59,7,100,${dens})`);
+    g.addColorStop(0.78, `rgba(176,86,250,${dens})`);
+    g.addColorStop(1, 'rgba(147,51,234,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, 0, 1, H);
+  }
+  const bandTex = new THREE.CanvasTexture(cv);
+  bandTex.colorSpace = THREE.SRGBColorSpace;
+  bandTex.wrapS = THREE.RepeatWrapping;
+
+  const gc = document.createElement('canvas');
+  gc.width = gc.height = 64;
+  const gx = gc.getContext('2d');
+  const glow = gx.createRadialGradient(32, 32, 6, 32, 32, 32);
+  glow.addColorStop(0, 'rgba(147,51,234,0.85)');
+  glow.addColorStop(0.55, 'rgba(107,33,168,0.45)');
+  glow.addColorStop(1, 'rgba(88,28,135,0)');
+  gx.fillStyle = glow;
+  gx.fillRect(0, 0, 64, 64);
+  const glowTex = new THREE.CanvasTexture(gc);
+  glowTex.colorSpace = THREE.SRGBColorSpace;
+
+  _blindParts = { bandTex, glowTex, bandGeo: new THREE.CylinderGeometry(1, 1, 1, 32, 1, true) };
+  return _blindParts;
+}
+
+// Khói mù quấn quanh đầu tướng dính Q (gốc tọa độ = tâm đầu)
+export function createBlindHalo() {
+  const b = blindParts();
+  const g = new THREE.Group();
+  const bandMat = new THREE.MeshBasicMaterial({ map: b.bandTex, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const inner = new THREE.Mesh(b.bandGeo, bandMat);
+  inner.scale.set(15.5, 15, 15.5);
+  const outer = new THREE.Mesh(b.bandGeo, bandMat);
+  outer.scale.set(19, 11, 19);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: b.glowTex, transparent: true, opacity: 0, depthWrite: false }));
+  glow.scale.set(58, 58, 1);
+  glow.renderOrder = 8;
+  inner.renderOrder = outer.renderOrder = 9;
+  g.add(glow, inner, outer);
+  g.userData = { inner, outer, bandMat, glowMat: glow.material, k: 0 };
+  return g;
+}
+
+export function updateBlindHalo(g, remain, timeSec, dt) {
+  const u = g.userData;
+  // hiện nhanh khi dính, tan dần trong 0.25 giây cuối
+  const target = Math.min(1, remain / 0.25);
+  u.k = target > u.k ? Math.min(target, u.k + dt * 10) : target;
+  g.visible = u.k > 0;
+  if (!g.visible) return;
+  u.inner.rotation.set(0.12, timeSec * 3.2, 0);
+  u.outer.rotation.set(-0.16, -timeSec * 2.1, 0.1);
+  u.bandMat.opacity = u.k;
+  u.glowMat.opacity = u.k * (0.8 + 0.2 * Math.sin(timeSec * 9));
+}
