@@ -94,6 +94,7 @@ bac_table = None  # bàn Baccarat 7xbet dùng chung
 bac_viewers = set()  # player_id đang ngồi bàn Baccarat
 fb_table = None  # trận Bet Bóng 7xbet dùng chung
 fb_viewers = set()  # player_id đang xem trận
+fb_slips = {}  # player_id -> các cửa đang chọn trên phiếu xiên, để server báo giá theo từng giây
 fps_rooms = None  # các phòng đấu Valorant (UB Tactical), tạo khi server khởi động
 SERVER_START_BONUS = 1_000_000
 LOGIN_FAIL_WINDOW = 300.0
@@ -262,7 +263,7 @@ async def ws_handler(request: web.Request):
                 await _handle_taixiu(player_id, conn, mtype, data)
             elif mtype in ("bac_join", "bac_leave", "bac_bet"):
                 await _handle_baccarat(player_id, conn, mtype, data)
-            elif mtype in ("fb_join", "fb_leave", "fb_bet"):
+            elif mtype in ("fb_join", "fb_leave", "fb_bet", "fb_slip", "fb_cash"):
                 await _handle_football(player_id, conn, mtype, data)
             elif isinstance(mtype, str) and mtype.startswith("fps_"):
                 await _handle_fps(player_id, conn, mtype, data)
@@ -372,6 +373,7 @@ async def ws_handler(request: web.Request):
         tx_viewers.discard(player_id)
         bac_viewers.discard(player_id)
         fb_viewers.discard(player_id)
+        fb_slips.pop(player_id, None)
         if fps_rooms and fps_rooms.room_of(player_id):
             _fps_leave(player_id, time.monotonic())
         conn.close()
@@ -603,7 +605,12 @@ async def baccarat_loop():
 def _fb_state_for(player_id: str, state: dict) -> dict:
     acc = player_accounts.get(player_id)
     mine = fb_table.my_bets(acc["id"]) if acc else []
-    return {**state, "type": "fb_state", "myBets": mine, "viewers": len(fb_viewers)}
+    slip = None
+    if player_id in fb_slips:
+        legs = fb_slips[player_id]
+        odds, why = fb_table.price_parlay(legs)
+        slip = {"legs": legs, "odds": odds, "why": why}
+    return {**state, "type": "fb_state", "myBets": mine, "slip": slip, "viewers": len(fb_viewers)}
 
 
 def _fb_broadcast(now: float):
@@ -653,12 +660,25 @@ async def _handle_football(player_id: str, conn, mtype: str, data: dict):
         return
     if mtype == "fb_leave":
         fb_viewers.discard(player_id)
+        fb_slips.pop(player_id, None)
+        return
+    if mtype == "fb_slip":
+        legs = data.get("legs")
+        if isinstance(legs, list) and 2 <= len(legs) <= 4 and all(isinstance(x, dict) for x in legs):
+            fb_slips[player_id] = [{k: x.get(k) for k in ("market", "sel", "line")} for x in legs]
+        else:
+            fb_slips.pop(player_id, None)
+        conn.send(_fb_state_for(player_id, fb_table.public_state(time.monotonic())))
         return
     acc = player_accounts.get(player_id)
     if not acc:
         conn.send({"type": "fb_error", "message": "Bạn cần đăng nhập để chơi 7xbet."})
         return
     user_id = acc["id"]
+    if mtype == "fb_cash":
+        err = fb_table.cash_out(user_id, data)  # football_loop trả tiền ngay ở nhịp kế tiếp
+        conn.send({"type": "fb_error", "message": err} if err else _fb_state_for(player_id, fb_table.public_state(time.monotonic())))
+        return
     try:
         _, err = fb_table.quote(user_id, data)
         if err:
