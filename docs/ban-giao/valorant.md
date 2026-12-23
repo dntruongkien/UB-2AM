@@ -8,12 +8,14 @@
 - Mua 15 giây, hiệp 100 giây, đặt bom 4 giây, bom nổ sau 40 giây, gỡ 7 giây.
 - Gỡ qua 3,5 giây thì bom giữ mốc một nửa (`bomb.half`): ai gỡ lại cũng chỉ cần 3,5 giây nữa. Thả ra trước mốc thì gỡ lại từ đầu. Chỉ phe thủ được báo.
 - Giáp nhẹ $400 (+25), giáp nặng $1000 (+50), chịu thay 66% sát thương. Sống thì giữ phần còn lại; chết hoặc đổi phe thì mất.
-- Chuột phải trong bảng mua để hoàn đủ tiền, chỉ trong giờ mua và chỉ với đồ mua ở hiệp đó. Món mới trong bảng mua phải đi qua `_pay()`.
+- Nút Hoàn hoặc chuột phải trong bảng mua để hoàn đủ tiền, chỉ trong giờ mua và chỉ với đồ mua ở hiệp đó. Món mới trong bảng mua phải đi qua `_pay()`.
 - Mã súng trong code khác tên hiện ra: `thunder` = Vandal, `ghost` = Phantom, `magnum` = Sheriff, `longbow` = Operator.
 
 Phím: WASD, C/Ctrl ngồi, R nạp đạn, B mua, 1/2/3 súng chính/phụ/dao, 4/5/6 lựu đạn/khói/chớp. F đặt hoặc gỡ bom khi đứng đúng chỗ, còn lại là ngắm súng.
 
 Bảng Esc (`_showOverlay`): lớp `paused` tách bảng tạm dừng (`on-pause`) khỏi bảng chọn chế độ (`on-start`). Góc trên phải là ✕ chơi tiếp; nút thoát nằm dưới cùng và phải bấm hai lần (`_sure`). `_backToModes()` đưa về bảng chọn chế độ từ The Range, map trường hoặc trận đấu.
+
+Bảng mua (`_shopHtml`, `_renderBuy`, `_shopState`): cột theo loại súng khai trong `BUY_COLUMNS`, thêm súng mới thì thêm vào đó và vào `PRICES`. Ảnh súng lấy từ `gunThumb` của Kho đồ theo skin đang trang bị. Phải nạp `gunShowcase.js` bằng `import()` vì file đó đã import `tactical.js`.
 
 ## Đồng bộ và bẫy
 - `WEAPONS`, `ARMORS`, `ARMOR_ABSORB` có ở cả `server/fps_match.py` và `tactical.js`: phải bằng nhau.

@@ -127,12 +127,18 @@ export const WEAPONS = {
 const RECOIL_RESET = { ranger: 0.28, magnum: 0.2, hornet: 0.3, breaker: 0.4, thunder: 0.375, ghost: 0.35, longbow: 0.5 };
 
 const UTILS = {
-  frag: { name: 'Lựu đạn', key: '4', max: 1, color: 0x3d4a2c },
-  smoke: { name: 'Khói', key: '5', max: 2, color: 0x8a939c },
-  flash: { name: 'Chớp sáng', key: '6', max: 2, color: 0xe8e8e0 },
+  frag: { name: 'Lựu đạn', key: '4', max: 1, color: 0x3d4a2c, use: 'Nổ gây sát thương quanh chỗ rơi.' },
+  smoke: { name: 'Khói', key: '5', max: 2, color: 0x8a939c, use: 'Tạo màn khói che tầm nhìn.' },
+  flash: { name: 'Chớp sáng', key: '6', max: 2, color: 0xe8e8e0, use: 'Làm loá mắt người nhìn vào.' },
 };
 
-const BUY_ORDER = ['ranger', 'magnum', 'hornet', 'breaker', 'thunder', 'ghost', 'longbow'];
+// Bảng mua đồ: mỗi cột một hàng trên, một hàng dưới, mỗi ô là [tên nhóm, súng]
+const BUY_COLUMNS = [
+  [['Súng lục', 'ranger'], ['', 'magnum']],
+  [['Tiểu liên', 'hornet'], ['Shotgun', 'breaker']],
+  [['Súng trường', 'thunder'], ['', 'ghost']],
+  [['Bắn tỉa', 'longbow']],
+];
 
 // ----------------------------------------------------------------------------
 // Âm thanh tổng hợp bằng WebAudio (không cần file)
@@ -1075,15 +1081,15 @@ export class TacticalRange {
         </div>
       </div>
       <div class="fps-buy hidden">
-        <div class="fps-panel fps-buy-panel">
-          <div class="fps-panel-tag">KHO SÚNG • MIỄN PHÍ KHI TẬP</div>
-          <h2>Chọn súng</h2>
-          <p class="fps-panel-sub"><b>Chuột trái</b> để mua, <b>chuột phải</b> để hoàn lại đồ mua ở hiệp này.</p>
+        <div class="fps-panel fps-shop">
+          <header class="fps-shop-head">
+            <h2>Mua đồ</h2>
+            <div class="fps-shop-stat money"><small></small><b></b></div>
+            <div class="fps-shop-stat time"><small></small><b></b></div>
+            <button type="button" class="btn primary" data-act="buy-close">Xong <kbd>B</kbd></button>
+          </header>
           <div class="fps-buy-grid"></div>
-          <div class="fps-actions">
-            <button type="button" class="btn secondary" data-act="refill">💣 Nạp đầy lựu đạn / khói / chớp</button>
-            <button type="button" class="btn primary" data-act="buy-close">Xong</button>
-          </div>
+          <p class="fps-shop-tip"></p>
         </div>
       </div>`;
     const q = (s) => this.root.querySelector(s);
@@ -1095,24 +1101,11 @@ export class TacticalRange {
       stats: q('.fps-stats'), feed: q('.fps-feed'), hp: q('.fps-hp-num'), armor: q('.fps-armor'), armorNum: q('.fps-armor-num'), speed: q('.fps-speed'),
       mag: q('.fps-ammo-mag'), res: q('.fps-ammo-res'), wname: q('.fps-wname'), reload: q('.fps-reload'),
       slots: q('.fps-slots'), toast: q('.fps-toast'), overlay: q('.fps-overlay'), buy: q('.fps-buy'),
-      buyGrid: q('.fps-buy-grid'), rate: q('.fps-rate'), sens: q('.fps-sens input'), sensOut: q('.fps-sens output'),
+      buyGrid: q('.fps-buy-grid'), shopMoney: q('.fps-shop-stat.money'), shopTime: q('.fps-shop-stat.time'), shopTip: q('.fps-shop-tip'), rate: q('.fps-rate'), sens: q('.fps-sens input'), sensOut: q('.fps-sens output'),
       minimap: q('.fps-minimap'), spec: q('.fps-spec'),
     };
-    this.el.buyGrid.innerHTML = BUY_ORDER.map((id) => {
-      const w = WEAPONS[id];
-      const d = w.dmg[0];
-      return `<button type="button" class="fps-buy-card" data-buy="${id}">
-        <small>${w.cat}${w.slot === 'secondary' ? ' • phụ' : ' • chính'}</small>
-        <strong>${w.name}</strong>
-        <span>Đầu ${d[1]} • Thân ${d[2]}${w.pellets ? ` ×${w.pellets}` : ''} • Chân ${d[3]}</span>
-        <span>${w.auto ? 'Liên thanh' : 'Bán tự động'} • ${w.mag} viên • ${w.rate} phát/s</span>
-        <em class="fps-price"></em><span class="fps-refund"></span>
-      </button>`;
-    }).join('') + Object.entries(ARMORS).map(([id, a]) => `<button type="button" class="fps-buy-card armor" data-buy="${id}">
-        <small>Giáp • +${a.amount}</small><strong>${SHIELD_ICON}${a.name}</strong><span>Đỡ 66% sát thương tới khi vỡ</span><span class="fps-have"></span><em class="fps-price"></em><span class="fps-refund"></span>
-      </button>`).join('') + Object.entries(UTILS).map(([id, u]) => `<button type="button" class="fps-buy-card util online-only" data-buy="${id}">
-        <small>Hỗ trợ • phím ${u.key}</small><strong>${u.name}</strong><span class="fps-have"></span><em class="fps-price"></em><span class="fps-refund"></span>
-      </button>`).join('');
+    this.el.buyGrid.innerHTML = this._shopHtml();
+    this.el.shopInfo = q('.fps-shop-info');
     if (!this._rootBound) this._rootBound = true;
     else return this._afterDom();
     this.root.addEventListener('click', (e) => {
@@ -1120,6 +1113,8 @@ export class TacticalRange {
       if (xh) { this._setCrosshair(xh); return; }
       const act = e.target.closest('[data-act]')?.dataset.act;
       const buy = e.target.closest('[data-buy]')?.dataset.buy;
+      const back = e.target.closest('[data-refund]')?.dataset.refund;
+      if (back) { this._refundItem(back); return; }
       if (buy) {
         if (this.mode === 'online') this.send({ type: 'fps_buy', item: buy });
         else if (ARMORS[buy]) { this.p.armor = this.p.armorMax = ARMORS[buy].amount; this._renderHud(); this._renderBuy(); }
@@ -1140,11 +1135,16 @@ export class TacticalRange {
       else if (act === 'exit') this.close();
     });
     this.root.addEventListener('contextmenu', (e) => {
-      const item = e.target.closest('[data-buy]')?.dataset.buy;
+      const item = e.target.closest('.fps-item')?.dataset.item;
       if (!item) return;
       e.preventDefault();
-      if (this.mode === 'online') this.send({ type: 'fps_refund', item });
-      else { this._dropItem(item); this._renderBuy(); }
+      this._refundItem(item);
+    });
+    // Không để nút vừa bấm giữ tiêu điểm: bấm Space / Enter sau đó sẽ mua thêm lần nữa
+    this.root.addEventListener('mousedown', (e) => { if (e.target.closest('.fps-item')) e.preventDefault(); });
+    this.root.addEventListener('mouseover', (e) => {
+      const item = e.target.closest('.fps-item')?.dataset.item;
+      if (item && item !== this.shopHover) { this.shopHover = item; this._renderShopInfo(); }
     });
     this._afterDom();
   }
@@ -1520,7 +1520,9 @@ export class TacticalRange {
     if (document.pointerLockElement) document.exitPointerLock();
     this.el.overlay.classList.add('hidden');
     this.el.buy.classList.remove('hidden');
+    this.shopHover = null;
     this._renderBuy();
+    this._loadShopArt();
   }
 
   _closeBuy() {
@@ -1528,34 +1530,119 @@ export class TacticalRange {
     this.el.buy.classList.add('hidden');
   }
 
+  _shopHtml() {
+    const card = (id, cls, body) => `<div class="fps-item ${cls}" data-item="${id}">
+        <button type="button" class="fps-buy-card" data-buy="${id}">${body}<span class="fps-buy-line"><em class="fps-price"></em><span class="fps-have"></span></span></button>
+        <button type="button" class="fps-refund hidden" data-refund="${id}"></button>
+      </div>`;
+    const group = (name) => `<h3>${name || '&nbsp;'}</h3>`;
+    const gun = ([name, id]) => group(name) + card(id, 'gun', `<img class="fps-buy-art" alt="" hidden><strong>${WEAPONS[id].name}</strong>`);
+    const small = (id, name, note, icon = '') => card(id, 'small', `<strong>${icon}${name}<small>${note}</small></strong>`);
+    const cols = BUY_COLUMNS.map((c) => `<section>${c.map(gun).join('')}${c.length < 2 ? `${group('Thông số')}<div class="fps-shop-info"></div>` : ''}</section>`);
+    return `${cols.join('')}<section class="gear">
+        ${group('Giáp')}${Object.entries(ARMORS).map(([id, a]) => small(id, a.name, `+${a.amount}`, SHIELD_ICON)).join('')}
+        ${group('Đồ hỗ trợ')}${Object.entries(UTILS).map(([id, u]) => small(id, u.name, '')).join('')}
+        <button type="button" class="btn secondary fps-refill" data-act="refill">Nạp đầy đạn, lựu đạn, khói, chớp</button>
+      </section>`;
+  }
+
+  // Ảnh súng (đúng skin đang trang bị) do Kho đồ chụp; chụp một lần rồi dùng lại
+  async _loadShopArt() {
+    const { gunThumb } = await import('./gunShowcase.js');
+    await Promise.all(BUY_COLUMNS.flat().map(async ([, id]) => {
+      const skin = this._skinFor(id);
+      const url = await gunThumb(id, skin);
+      const img = this.el.buyGrid.querySelector(`[data-buy="${id}"] .fps-buy-art`);
+      if (!url || !img || skin !== this._skinFor(id)) return;
+      if (img.getAttribute('src') !== url) img.src = url;
+      img.hidden = false;
+    }));
+  }
+
+  _refundItem(item) {
+    if (this.mode === 'online') this.send({ type: 'fps_refund', item });
+    else { this._dropItem(item); this._renderBuy(); }
+  }
+
+  // Trạng thái một món trên bảng mua: cls để tô màu, note là dòng chữ cạnh giá, count là số đang mang
+  _shopState(id, credits, free) {
+    const w = WEAPONS[id];
+    const ar = ARMORS[id];
+    const lack = free ? 0 : PRICES[id] - credits;
+    const poor = lack > 0 ? { cls: 'poor', note: `Thiếu $${lack}` } : null;
+    if (w) return this.inv[w.slot]?.id === id ? { cls: 'owned', note: 'Đang mang' } : poor || { cls: '', note: '' };
+    if (ar) {
+      const worn = this.p.armor > 0 && this.p.armorMax === ar.amount;
+      if (worn && this.p.armor >= ar.amount) return { cls: 'owned', note: 'Đang mặc' };
+      if (this.mode === 'online' && this.p.armor >= ar.amount) return { cls: 'full', note: 'Đã có giáp tốt hơn' };
+      return poor || { cls: '', note: worn ? `Còn ${this.p.armor}/${ar.amount}` : '' };
+    }
+    const n = this.inv[id], max = UTILS[id].max;
+    if (n >= max) return { cls: 'owned', note: 'Đủ rồi', count: `${n}/${max}` };
+    return { ...(poor || { cls: '', note: '' }), count: `${n}/${max}` };
+  }
+
   _renderBuy() {
     const online = this.mode === 'online';
     const me = this.net?.me;
+    const credits = me?.credits ?? 0;
     const free = !online || this.net?.state?.phase === 'warmup';
-    this.el.buyGrid.querySelectorAll('[data-buy]').forEach((b) => {
-      const id = b.dataset.buy;
-      const w = WEAPONS[id] || null;
-      const ar = ARMORS[id];
-      const owned = w ? this.inv[w.slot]?.id === id : ar ? this.p.armor >= ar.amount && this.p.armorMax === ar.amount : false;
-      b.classList.toggle('owned', owned);
-      const price = PRICES[id] ?? 0;
-      const tag = b.querySelector('.fps-price');
-      if (tag) tag.textContent = !online ? '' : free ? 'Miễn phí (khởi động)' : `$ ${price}`;
-      const back = online ? me?.refund?.[id] : undefined;
-      b.querySelector('.fps-refund').textContent = back === undefined ? '' : back ? 'Chuột phải: hoàn' : 'Chuột phải: bỏ';
-      b.classList.toggle('poor', online && !free && !owned && (me?.credits ?? 0) < price);
-      if (ar) b.querySelector('.fps-have').textContent = this.p.armor > 0 && this.p.armorMax === ar.amount ? `Đang mặc ${this.p.armor}/${ar.amount}` : '';
-      if (UTILS[id]) {
-        const n = online ? (me?.utils?.[id] ?? 0) : this.inv[id];
-        const c = b.querySelector('.fps-have');
-        if (c) c.textContent = `Đang có ${n}/${UTILS[id].max}`;
-      }
+    const open = !online || this._phaseCanBuy();
+    const text = (el, t) => { if (el.textContent !== t) el.textContent = t; }; // bảng vẽ lại theo từng gói tin của server
+    this.el.buyGrid.querySelectorAll('.fps-item').forEach((b) => {
+      const id = b.dataset.item;
+      const { cls, note, count } = this._shopState(id, credits, free);
+      for (const c of ['owned', 'poor', 'full']) b.classList.toggle(c, cls === c);
+      text(b.querySelector('.fps-price'), !online ? '' : free ? 'Miễn phí' : `$${PRICES[id]}`);
+      text(b.querySelector('.fps-have'), note);
+      if (count) text(b.querySelector('strong small'), count);
+      const paid = online ? me?.refund?.[id] : cls === 'owned' && id !== 'ranger' ? 0 : undefined;
+      const back = b.querySelector('.fps-refund');
+      back.classList.toggle('hidden', paid === undefined);
+      text(back, paid ? 'Hoàn' : 'Bỏ');
     });
-    this.el.buy.querySelector('.fps-panel-tag').textContent = online
-      ? `TIỀN: $ ${me?.credits ?? 0} • ${this._phaseCanBuy() ? 'ĐANG MỞ MUA ĐỒ' : 'CHỈ MUA ĐƯỢC ĐẦU HIỆP'}`
-      : 'KHO SÚNG • MIỄN PHÍ KHI TẬP';
-    this.el.buy.querySelector('[data-act="refill"]').style.display = online ? 'none' : '';
+    const [label, sum] = this.el.shopMoney.children;
+    text(label, online && !free ? 'Tiền' : online ? 'Khởi động' : 'Tập luyện');
+    text(sum, free ? 'Miễn phí' : `$${credits}`);
+    text(this.el.shopTip, !open ? 'Đã hết giờ mua. Đợi đầu hiệp sau để mua hoặc hoàn đồ.'
+      : online ? 'Bấm vào món đồ để mua. Mua nhầm thì bấm nút Hoàn hoặc chuột phải để lấy lại tiền.'
+        : 'Bấm vào món đồ để lấy. Bấm nút Bỏ hoặc chuột phải để trả lại.');
     this.el.buy.classList.toggle('online', online);
+    this.el.buy.classList.toggle('closed', !open);
+    this._renderShopTime();
+    this._renderShopInfo();
+  }
+
+  _renderShopTime() {
+    const st = this.net?.state;
+    const show = this.mode === 'online' && !!st && st.phase !== 'warmup';
+    this.el.shopTime.classList.toggle('hidden', !show);
+    if (!show) return;
+    const left = st.phase === 'buy' ? Math.ceil(Math.max(0, st.left - (performance.now() / 1000 - this.net.stateAt))) : 0;
+    const [label, num] = this.el.shopTime.children;
+    label.textContent = left ? 'Còn lại' : '';
+    num.textContent = left ? `${left} giây` : 'Hết giờ';
+    this.el.shopTime.classList.toggle('low', left <= 5);
+  }
+
+  // Ô thông số: món đang trỏ chuột, chưa trỏ gì thì là súng đang mang
+  _renderShopInfo() {
+    const id = this.shopHover || this.inv.primary?.id || this.inv.secondary?.id;
+    if (!id || this.el.shopInfo.dataset.id === id) return;
+    this.el.shopInfo.dataset.id = id;
+    const w = WEAPONS[id];
+    if (!w) {
+      const ar = ARMORS[id], u = UTILS[id];
+      this.el.shopInfo.innerHTML = `<b>${(ar || u).name}</b><p>${ar
+        ? `Chịu thay ${Math.round(ARMOR_ABSORB * 100)}% sát thương cho tới khi mất hết ${ar.amount} điểm giáp.`
+        : `${u.use} Bấm phím ${u.key} để cầm, mang tối đa ${u.max}.`}</p>`;
+      return;
+    }
+    const num = (n) => String(n).replace('.', ',');
+    const range = (i) => (w.dmg.length === 1 ? 'Mọi tầm' : w.dmg[i][0] === 999 ? `Trên ${w.dmg[i - 1][0]} m` : `Tới ${w.dmg[i][0]} m`);
+    this.el.shopInfo.innerHTML = `<b>${w.name}</b><p>${w.auto ? 'Liên thanh' : 'Bắn từng viên'}, ${w.mag} viên, ${num(w.rate)} phát/giây</p>
+      <table><tr><th>${w.pellets ? `Mỗi tia (${w.pellets} tia)` : 'Sát thương'}</th><th>Đầu</th><th>Thân</th><th>Chân</th></tr>
+      ${w.dmg.map((d, i) => `<tr><td>${range(i)}</td><td>${d[1]}</td><td>${d[2]}</td><td>${d[3]}</td></tr>`).join('')}</table>`;
   }
 
   _phaseCanBuy() {
@@ -3175,6 +3262,7 @@ export class TacticalRange {
     clock.querySelector('b').textContent = st.phase === 'warmup' ? '—' : `${mm}:${String(ss).padStart(2, '0')}`;
     clock.querySelector('small').textContent = st.round ? `HIỆP ${st.round} • ${phaseText}` : phaseText;
     clock.classList.toggle('planted', st.phase === 'planted');
+    if (this.buyOpen) this._renderShopTime();
     for (const sq of [1, 2]) {
       const el = this.el.round.querySelector(`[data-sq="${sq}"]`);
       const side = st.atkSquad === sq ? 'atk' : 'def';

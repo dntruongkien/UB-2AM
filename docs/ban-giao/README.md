@@ -35,7 +35,7 @@ Sau đó (23/12): `test_bach` đã sửa theo chiêu Q mới, sau khi gộp PR 6
 
 | Thư mục | Dùng để |
 |---|---|
-| `valorant-kiem-thu/` | Thử VALORANT bằng Playwright. `mk.sh` dựng bản sao game với giờ ngắn; `full.js` trận 2 người 9 hiệp, `solo.js` bãi tập, `re.js` thoát và vào lại, `arm.js` giáp, `ref.js` hoàn đồ, `spec.js` trận 4 người thử bước chân, xem đồng đội, gỡ nửa bom, `ch.js` vùng trúng đạn |
+| `valorant-kiem-thu/` | Thử VALORANT bằng Playwright. `mk.sh` dựng bản sao game với giờ ngắn; `full.js` trận 2 người 9 hiệp, `solo.js` bãi tập, `re.js` thoát và vào lại, `arm.js` giáp, `ref.js` hoàn đồ, `shop.js` bảng mua, `spec.js` trận 4 người thử bước chân, xem đồng đội, gỡ nửa bom, `ch.js` vùng trúng đạn |
 | `kiem-tra-5v5/mang.py` | Bật server thật, cho 10 kết nối vào ARAM và VALORANT: luật phòng, nhịp gửi, rớt mạng, lưu kết quả |
 | `can-bang-bot/` | Bot đấu bằng chính `GameEngine` để đo cân bằng. Biến `GAME` trỏ tới thư mục game |
 | `map-truong/sight.py` | Tính lúc hai đội sớm nhất nhìn thấy nhau; chạy lại sau khi dời xe hoặc điểm xuất phát |
