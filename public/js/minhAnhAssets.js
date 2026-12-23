@@ -443,8 +443,10 @@ export class MinhAnhFX {
       }
       if (e.ttl < maxTtl - 0.15) continue;
       const key = `${e.type}|${Math.round(e.x)}|${Math.round(e.y)}|${maxTtl}`;
-      if (this.seen.has(key)) continue;
-      this.seen.set(key, now + maxTtl + 0.5);
+      // Gia hạn khi còn thấy hiệu ứng; hết hạn thì lần sau cùng chỗ vẫn được vẽ
+      const known = this.seen.get(key) > now;
+      this.seen.set(key, now + 0.25);
+      if (known) continue;
       if (e.type === 'ma_warn') this._warn(e);
       else if (e.type === 'ma_splash') this._splash(e);
       else if (e.type === 'ma_racket') this._racket(e);

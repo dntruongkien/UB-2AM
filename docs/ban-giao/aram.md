@@ -29,7 +29,8 @@ Số liệu nằm trong `shared/game_config.json`. Hệ số từng chiêu (`dam
 
 ## Bẫy trong engine
 - Mọi choáng, trói, chậm, mù, đẩy, hất phải hỏi `self._cc_immune(target)`. `tests/test_the_anh.py` cho mọi chiêu đánh vào Thế Anh nên bắt được chỗ quên. Khiêu khích dùng `tauntUntil`.
-- `effects` cần `maxTtl` rõ ràng. `bach_kunai_ready` và cột hồi máu vẫn mắc lỗi vẽ chồng này.
+- `effects` thiếu `maxTtl` thì `_step` lấy `ttl` ban đầu điền vào, nên mỗi hiệu ứng chỉ vẽ một lần (trước đây vẽ lại mỗi snapshot và cháy trắng).
+- Vòng và cột sáng trong `fx.js` đi qua `softGlow()` để màu nhạt không cháy trắng. Muốn sáng/tối hơn thì đổi `MAX_GLOW`, `MAX_CHANNEL`.
 
 ## Animation và hiệu ứng
 - `heroAnim.js`: `HEROES` là dáng đứng/chạy/đánh, `CLIPS` là động tác theo khung, `HOLDS` là trạng thái lặp, `detectActions()` đoán động tác từ chênh lệch giữa các snapshot. Chiêu mới = thêm một clip và một luật ở đó.
