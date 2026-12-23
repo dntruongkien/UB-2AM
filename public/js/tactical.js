@@ -950,7 +950,7 @@ export class TacticalRange {
     this.mode = null;
     this.campus = null;
     this.net = null;
-    this.bombMesh = null; // thuộc cảnh 3D cũ, lần sau phải dựng lại
+    this.bombMesh = this.spawnRing = null; // thuộc cảnh 3D cũ, lần sau phải dựng lại
     this._roomsBound = false; // bảng phòng được dựng lại, phải gắn lại nút bấm
     this.buyOpen = false;
     this.roomsOpen = false;
@@ -1741,6 +1741,7 @@ export class TacticalRange {
       p.pos.x = lim(p.pos.x, ARENA.hx - PLAYER_R);
       p.pos.z = lim(p.pos.z, ARENA.hz - PLAYER_R);
     }
+    if (this.mode === 'online') this._keepInSpawn(p);
     // Tiếng bước chân khi chạy (đi bộ / ngồi thì im lặng)
     const hs = Math.hypot(p.vel.x, p.vel.z);
     if (p.onGround && hs > RUN_SPEED * 0.7) {
@@ -1751,6 +1752,37 @@ export class TacticalRange {
 
   // Người đang được nhìn qua mắt: mình, hoặc đồng đội đang xem sau khi chết
   _viewer() { return this.spec?.p || this.p; }
+
+  // Lúc mua đồ: đi lại tự do trong vòng xuất phát, chạm vành thì trượt theo vành (server cũng giữ như vậy)
+  _keepInSpawn(p) {
+    const zone = this.net?.state?.phase === 'buy' && this.net.me?.zone;
+    if (!zone) return;
+    const dx = p.pos.x - zone[0], dz = p.pos.z - zone[1], d = Math.hypot(dx, dz);
+    if (d <= zone[2]) return;
+    const nx = dx / d, nz = dz / d, out = p.vel.x * nx + p.vel.z * nz;
+    p.pos.x = zone[0] + nx * zone[2];
+    p.pos.z = zone[1] + nz * zone[2];
+    if (out > 0) { p.vel.x -= nx * out; p.vel.z -= nz * out; }
+  }
+
+  // Vành sáng mờ quanh vòng xuất phát của đội mình, chỉ hiện lúc mua đồ
+  _updateSpawnRing(now) {
+    const me = this.net?.me, zone = this.net?.state?.phase === 'buy' && me?.zone;
+    if (!zone) { if (this.spawnRing) this.spawnRing.visible = false; return; }
+    if (!this.spawnRing) {
+      const geo = new THREE.CylinderGeometry(1, 1, 1, 64, 1, true);
+      const rgba = new Float32Array(geo.attributes.position.count * 4);
+      for (let i = 0; i < rgba.length; i += 4) rgba.set([1, 1, 1, geo.attributes.position.getY(i / 4) < 0 ? 1 : 0], i); // chân đậm, lên cao tan dần
+      geo.setAttribute('color', new THREE.BufferAttribute(rgba, 4));
+      this.spawnRing = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      this.spawnRing.scale.set(5, 1.1, 5);
+      this.scene.add(this.spawnRing);
+    }
+    this.spawnRing.visible = true;
+    this.spawnRing.position.set(zone[0], 0.58, zone[1]);
+    this.spawnRing.material.color.setHex(me.side === 'atk' ? 0xf0a020 : 0x38a8e8);
+    this.spawnRing.material.opacity = 0.3 + Math.sin(now * 2.2) * 0.05;
+  }
 
   _eye() {
     const p = this._viewer();
@@ -1813,7 +1845,7 @@ export class TacticalRange {
 
   // Đang mua đồ hoặc đang đặt / gỡ bom thì không bắn được
   _holdFire() {
-    return this.mode === 'online' && (this._frozen() || this.net?.state?.phase === 'gameover');
+    return this.mode === 'online' && (this._frozen() || ['buy', 'gameover'].includes(this.net?.state?.phase));
   }
 
   _tryFire(now) {
@@ -2812,8 +2844,7 @@ export class TacticalRange {
   }
 
   _frozen() {
-    const st = this.net?.state;
-    return !!(st && st.phase === 'buy') || !!this.net?.acting;
+    return !!this.net?.acting;
   }
 
   _actionKey(down) {
@@ -2948,7 +2979,7 @@ export class TacticalRange {
       const p = this.p;
       const c = this._cur();
       this.send({ type: 'fps_input', x: +p.pos.x.toFixed(3), y: +p.pos.y.toFixed(3), z: +p.pos.z.toFixed(3),
-        yaw: +p.yaw.toFixed(4), pitch: +p.pitch.toFixed(4), crouch: +p.crouch.toFixed(2), weapon: c.w ? c.state.id : this.slot, skin: c.w ? this._skinFor(c.state.id) : null, rl: this.reloadEnd ? 1 : 0, sc: this.scoped ? 1 : 0, ln: this.landings || 0 });
+        yaw: +p.yaw.toFixed(4), pitch: +p.pitch.toFixed(4), crouch: +p.crouch.toFixed(2), weapon: c.w ? c.state.id : this.slot, skin: c.w ? this._skinFor(c.state.id) : null, rl: this.reloadEnd ? 1 : 0, sc: this.scoped ? 1 : 0, ln: this.landings || 0, seq: net.spawnSeq });
     }
     // Người chơi khác: nội suy lùi 100ms
     const rt = now - 0.1;
@@ -2959,6 +2990,7 @@ export class TacticalRange {
       this._trackMove(a, s, dt);
     }
     this._updateSpectate(now, rt);
+    this._updateSpawnRing(now);
     // Bom
     const st = net.state;
     const bomb = st?.bomb;
@@ -3157,7 +3189,7 @@ export class TacticalRange {
     if (me && !me.alive) {
       dead = st.phase === 'warmup' ? `Bạn đã bị hạ — hồi sinh sau ${Math.max(0, me.respawnIn).toFixed(0)}s`
         : `Bạn đã bị hạ${this.killedBy ? ` bởi ${this.killedBy}` : ''} — chờ hiệp sau`;
-    } else if (st.phase === 'buy') dead = 'Đang mua đồ — bấm B để mua súng';
+    } else if (st.phase === 'buy') dead = 'Đang mua đồ — bấm B để mua súng, đi lại được trong vòng xuất phát';
     this.el.deadmsg.textContent = this.spec ? '' : dead;
     const seen = this.spec && st.players.find((x) => x.id === this.spec.id);
     this.el.spec.classList.toggle('hidden', !seen);
@@ -3626,6 +3658,7 @@ export class TacticalRange {
     if (this.net) for (const a of this.net.avatars.values()) a.dispose();
     this.net = null;
     if (this.bombMesh) this.bombMesh.visible = false;
+    if (this.spawnRing) this.spawnRing.visible = false;
     for (const s of this.smokes) this.scene.remove(s.group);
     this.smokes = [];
     for (const t of this.throwables) this.scene.remove(t.mesh);
