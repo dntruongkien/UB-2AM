@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="/css/baccarat.css" />
   <link rel="stylesheet" href="/css/football.css" />
   <link rel="stylesheet" href="/css/trade.css" />
+  <link rel="stylesheet" href="/css/lobbyBoards.css" />
   <script type="importmap">
     {
       "imports": {
@@ -178,7 +179,7 @@
           </span>
           <span class="cta-text">
             <strong>TRADE</strong>
-            <small>Trao đổi vật phẩm &amp; VNĐ với người chơi khác</small>
+            <small>Trao đổi vật phẩm &amp; VNĐ</small>
           </span>
           <span class="cta-arrow" aria-hidden="true">›</span>
         </button>
@@ -197,6 +198,17 @@
           <span class="cta-arrow" aria-hidden="true">›</span>
         </button>
       </nav>
+
+      <aside class="lobby-boards" aria-label="Người online và bảng đại gia">
+        <section class="lobby-board">
+          <h2><i class="live-dot" aria-hidden="true"></i>Đang online <span id="lobby-online-count"></span></h2>
+          <ul id="lobby-online"><li class="lobby-board-empty">Đang tải…</li></ul>
+        </section>
+        <section class="lobby-board rich">
+          <h2>Bảng đại gia <span>Top 10 VNĐ</span></h2>
+          <ol id="lobby-rich"><li class="lobby-board-empty">Đang tải…</li></ol>
+        </section>
+      </aside>
     </div>
 
     <!-- View 2: HUD Chọn chế độ chơi (ARAM / FC Online / Đang cập nhật) -->

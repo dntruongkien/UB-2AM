@@ -13,6 +13,7 @@ import { renderDealerPortrait } from './baccaratTable.js';
 import { TacticalRange } from './tactical.js';
 import { initShopUI, openShopView, refreshShopUI, applyCosmeticsToLobby, getCosmeticClasses } from './shop.js';
 import { initInventoryUI, openInventoryView, refreshInventoryUI, getMatchSkins, rollShuffledSkins } from './inventory.js';
+import { initLobbyBoards, onLobbyBoards, refreshLobbyBoards } from './lobbyBoards.js';
 import { initTradeUI, onTradeMessage, onTradeReconnect, onTradeScreen, refreshTradeUI } from './trade.js';
 import {
   initAccountUI, openAccountModal, getAuthToken, getAccount, onAccountChange, setAccountFromServer, saveAccountSetting,
@@ -35,6 +36,7 @@ function showScreen(name) {
     el.classList.toggle('active', k === name);
   });
   onTradeScreen(name);
+  refreshLobbyBoards();
 }
 
 let ws = null;
@@ -219,6 +221,7 @@ async function init() {
   });
   initShopUI();
   initTradeUI({ send });
+  initLobbyBoards({ send });
   onAccountChange(applyAccountToUI);
   connectWS();
   bindUI();
@@ -296,6 +299,8 @@ function connectWS() {
       renderAramRoomList(msg.rooms || []);
     } else if (msg.type === 'chat') {
       appendChat(msg);
+    } else if (msg.type === 'lobby_boards') {
+      onLobbyBoards(msg);
     } else if (typeof msg.type === 'string' && msg.type.startsWith('trade_')) {
       onTradeMessage(msg);
     } else if (typeof msg.type === 'string' && msg.type.startsWith('fps_')) {
@@ -407,6 +412,7 @@ function applyAccountToUI(acc) {
   refreshShopUI(acc);
   refreshInventoryUI(acc);
   refreshTradeUI(acc);
+  refreshLobbyBoards();
 }
 
 let aramRoomListTimer = null;
@@ -447,6 +453,7 @@ function setHomeView(view) {
   if (shopEl) shopEl.classList.toggle('active', view === 'shop');
   if (invEl) invEl.classList.toggle('active', view === 'inventory');
   if (playEl) playEl.classList.toggle('active', view === 'play');
+  refreshLobbyBoards();
   clearInterval(aramRoomListTimer);
   aramRoomListTimer = null;
   if (view === 'play') {

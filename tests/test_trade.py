@@ -228,6 +228,17 @@ class TradeWsTest(unittest.IsolatedAsyncioTestCase):
         await self.ws["bo"].send_json({"type": "auth", "token": ""})
         await self.until("an", "trade_closed")
 
+    async def test_lobby_boards(self):
+        self.store.adjust_wallet(self.uid["bo"], 1_000)
+        await self.ws["bo"].send_json({"type": "create_room"})
+        await self.until("bo", "room_state")
+        with mock.patch.object(self.m, "_lobby_rich", (float("-inf"), [])):
+            await self.ws["an"].send_json({"type": "lobby_boards"})
+            msg = await self.until("an", "lobby_boards")
+        self.assertEqual([(p["name"], p["activity"]) for p in msg["online"]], [("an", "home"), ("bo", "aram_room")])
+        self.assertEqual([(r["name"], r["balance"]) for r in msg["rich"]], [("bo", START + 1_000), ("an", START)])
+        self.assertNotIn("username", msg["rich"][0], "không lộ tên đăng nhập")
+
     async def test_busy_player_cannot_be_invited(self):
         await self.ws["bo"].send_json({"type": "create_room"})
         await self.until("bo", "room_state")

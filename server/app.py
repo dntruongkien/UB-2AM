@@ -313,6 +313,8 @@ async def ws_handler(request: web.Request):
                 await send_json(conn, {"type": "account", "account": _public_account(profile)})
             elif isinstance(mtype, str) and mtype.startswith("trade_"):
                 await _handle_trade(player_id, conn, mtype, data)
+            elif mtype == "lobby_boards":
+                await _send_lobby_boards(player_id, conn)
             elif mtype in ("tx_join", "tx_leave", "tx_bet"):
                 await _handle_taixiu(player_id, conn, mtype, data)
             elif mtype in ("bac_join", "bac_leave", "bac_bet"):
@@ -450,6 +452,52 @@ async def ws_handler(request: web.Request):
                 _forget_player(player_id)
 
     return ws
+
+
+# ---------------- Bảng online và bảng đại gia ở sảnh ----------------
+LOBBY_RICH_TTL = 5.0  # đọc lại bảng đại gia từ DB nhiều nhất 5 giây một lần, dù có bao nhiêu người xem
+_lobby_rich = (float("-inf"), [])
+
+
+def _activity(player_id: str) -> str:
+    """Người chơi đang làm gì, để hiện ở bảng online."""
+    room = room_manager.get_room_by_player(player_id)
+    if room:
+        return "aram_room" if room.state == "lobby" else "aram"
+    fps_room = fps_rooms.room_of(player_id) if fps_rooms else None
+    if fps_room:
+        return "valorant" if fps_room.state == "playing" else "valorant_room"
+    if player_id in tx_viewers or player_id in bac_viewers or player_id in fb_viewers:
+        return "xbet"
+    return "trade" if trade_desk.trade_of(player_id) else "home"
+
+
+def _online_players() -> list:
+    """Mỗi tài khoản một dòng; mở nhiều tab thì lấy tab đang chơi."""
+    people = {}
+    for pid in list(clients):
+        acc = player_accounts.get(pid)
+        if not acc or not acc.get("displayName"):
+            continue
+        activity = _activity(pid)
+        if acc["id"] in people and activity == "home":
+            continue
+        people[acc["id"]] = {"id": acc["id"], "name": acc["displayName"],
+                             "equipped": acc.get("equipped") or {}, "activity": activity}
+    return sorted(people.values(), key=lambda p: p["name"].lower())
+
+
+async def _send_lobby_boards(player_id: str, conn):
+    global _lobby_rich
+    if not _player_name(player_id):
+        return
+    if time.monotonic() - _lobby_rich[0] > LOBBY_RICH_TTL:
+        rich = await asyncio.to_thread(accounts.top_wallet_leaderboard, 10)
+        _lobby_rich = (time.monotonic(), rich)
+    conn.send({
+        "type": "lobby_boards", "online": _online_players(),
+        "rich": [{k: r[k] for k in ("rank", "id", "name", "balance")} for r in _lobby_rich[1]],
+    })
 
 
 # ---------------- Trao đổi ở sảnh ----------------
