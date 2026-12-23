@@ -16,7 +16,7 @@ def add_levels(e, h, lvl):
     spend(e, h)
     h['hp'], h['mana'] = h['maxHp'], h['maxMana']
 
-ORDER = {'dang':'EQ','kien':'EQ','bach':'QE','the_anh':'QE','dung':'EQ','minh':'QE','minh_anh':'QE','dat_trinh':'QE'}
+ORDER = {'dang':'EQ','kien':'EQ','bach':'QE','the_anh':'QE','dung':'EQ','minh':'QE','minh_anh':'QE','dat_trinh':'QE','vanh':'QE','kai':'QE'}
 def spend(e, h):
     sk = e.config['heroes'][h['heroId']].get('skills') or {}
     if not sk: return
@@ -250,6 +250,24 @@ class Bot:
                 s.aim(inp, *s.predict(t, .02 if h['cueFormNext'] == 2 else .3+d/520)); inp['skillR'] = True; return
         elif s.ready('R') and d < 215: s.aim(inp, *s.predict(t, 0)); inp['skillR'] = True; return
         if s.ready('Q') and nd < 150: inp['skillQ'] = True
+    def sk_vanh(s, inp, t, d, near, nd, en, al):
+        h, T = s.h, s.e.time
+        if T < h['catUntil']:  # quay về mèo khi yếu máu, bị đông vây hoặc đã cào xong mà mục tiêu chạy mất
+            many = sum(dist(h['x'], h['y'], o['x'], o['y']) < 260 for o in en) > sum(dist(h['x'], h['y'], a['x'], a['y']) < 350 for a in al)
+            safe = dist(near['x'], near['y'], h['catX'], h['catY']) > nd+60
+            if safe and T > h['datDashUntil'] and (h['hp']/h['maxHp'] < .35 or many and h['cdQ'] > 0 and h['hp']/h['maxHp'] < .6): inp['skillE'] = True; return
+        elif s.ready('E') and 150 < d < 330: s.aim(inp, *s.predict(t, .1)); inp['skillE'] = True; return
+        if s.ready('R') and T > h['frenzyUntil'] and d < 260: inp['skillR'] = True; return
+        if s.ready('Q') and d < 195: inp['skillQ'] = True
+    def sk_kai(s, inp, t, d, near, nd, en, al):
+        h, T = s.h, s.e.time; mt = near['heroId'] not in RANGED
+        if s.ready('E') and T > h['tripleUntil'] and (mt and nd < 220 or t['hp']/t['maxHp'] < .4 and d < 330):
+            if mt and nd < 220:
+                hx, hy = s.home(); m = max(nd, 1); vx, vy = s.wall((h['x']-near['x'])/m+hx*.4, (h['y']-near['y'])/m+hy*.4)
+                inp['aimAngle'] = math.atan2(vy, vx); inp.pop('attack', None)
+            inp['skillE'] = True; return
+        if s.ready('R') and d < 480 and t['hp']/t['maxHp'] < (.75 if len(al) > 1 else .65): s.aim(inp, t['x'], t['y'], 0); inp['skillR'] = True; return
+        if s.ready('Q') and d < 470: s.aim(inp, *s.predict(t, d/760+.3)); inp['skillQ'] = True
     # ---------------------------------------------------------------- đi đường (trận đầy đủ)
     def lane(s, inp, en, al):
         e, h = s.e, s.h; k = 1 if h['team'] == 'blue' else -1

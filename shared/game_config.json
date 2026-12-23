@@ -633,12 +633,12 @@
       "heightCm": 168,
       "weightKg": 58,
       "radius": 20,
-      "baseHp": 1050,
-      "hpPerLevel": 165,
+      "baseHp": 840,
+      "hpPerLevel": 112,
       "baseMana": 280,
       "manaPerLevel": 28,
-      "baseDamage": 94,
-      "damagePerLevel": 14.5,
+      "baseDamage": 70,
+      "damagePerLevel": 9.5,
       "speed": 166,
       "attackRange": 240,
       "attackCooldown": 0.7,
@@ -653,7 +653,54 @@
         "headgear": "vanh_curly_glasses",
         "outfit": "vanh_tank_shorts_cat"
       },
-      "skills": {}
+      "skills": {
+        "Q": {
+          "name": "Cào Ba Nhát",
+          "short": "Cào liền ba nhát hình quạt phía trước. Mèo đang đợi (E) cũng cào quanh chỗ nó.",
+          "type": "vanh_triple_claw",
+          "cooldown": 7.0,
+          "mana": 40,
+          "damage": 28,
+          "damagePerLevel": 2.5,
+          "hits": 3,
+          "windup": 0.08,
+          "interval": 0.15,
+          "range": 200,
+          "angle": 100,
+          "catRadius": 110,
+          "catRatio": 0.5,
+          "desc": "Cào ba nhát liên tiếp hình quạt phía trước (tầm 200), vừa cào vừa di chuyển được. Nếu mèo đang đợi ở chỗ khác (chiêu E), mèo cũng cào ba nhát quanh nó (bán kính 110), gây 50% sát thương."
+        },
+        "E": {
+          "name": "Ở Yên Đó Nhé!",
+          "short": "Để mèo ở lại rồi lao tới; ấn lại trong 4s để quay về chỗ mèo.",
+          "type": "vanh_cat_dash",
+          "cooldown": 11.0,
+          "mana": 50,
+          "damage": 60,
+          "damagePerLevel": 5,
+          "dash": 280,
+          "dashTime": 0.18,
+          "width": 45,
+          "window": 4.0,
+          "desc": "Mèo ngồi lại tại chỗ, Vanh lao nhanh 280 về hướng con trỏ và cào mọi kẻ địch trên đường. Trong 4s, ấn E lần nữa để phóng về chỗ mèo, dù đang ở xa bao nhiêu. Bị khóa chân thì không lao và không quay về được. Hồi chiêu tính từ lúc quay về hoặc hết 4s."
+        },
+        "R": {
+          "name": "Lên Cơn",
+          "short": "6s đánh nhanh, chạy nhanh, đánh thường hút máu; hết giờ thì đuối sức.",
+          "type": "vanh_frenzy",
+          "cooldown": 26.0,
+          "mana": 100,
+          "duration": 6.0,
+          "attackSpeed": 0.4,
+          "speedBoost": 0.2,
+          "lifesteal": 0.18,
+          "lifestealPerRank": 0.04,
+          "tiredSlow": 0.2,
+          "tiredDuration": 1.0,
+          "desc": "Vanh và mèo cùng hăng trong 6s: tăng 40% tốc độ đánh, 20% tốc độ chạy, đòn đánh thường vào tướng hồi máu bằng 18% sát thương (thêm 4% mỗi cấp chiêu). Hết giờ thì đuối sức, bị chậm 20% trong 1s."
+        }
+      }
     },
     "kai": {
       "id": "kai",
@@ -664,11 +711,11 @@
       "weightKg": 65,
       "radius": 20,
       "baseHp": 570,
-      "hpPerLevel": 72,
+      "hpPerLevel": 68,
       "baseMana": 310,
       "manaPerLevel": 32,
-      "baseDamage": 70,
-      "damagePerLevel": 12.5,
+      "baseDamage": 62,
+      "damagePerLevel": 8,
       "speed": 152,
       "attackRange": 390,
       "attackCooldown": 0.72,
@@ -683,7 +730,54 @@
         "headgear": "kai_short_glasses",
         "outfit": "kai_black_suit"
       },
-      "skills": {}
+      "skills": {
+        "Q": {
+          "name": "Đổ Xúc Xắc",
+          "short": "Ném xúc xắc rồi nổ. 4-5: làm chậm. 6: đau hơn 50% và choáng.",
+          "type": "kai_dice",
+          "cooldown": 9.0,
+          "mana": 55,
+          "damage": 55,
+          "damagePerLevel": 5,
+          "range": 450,
+          "speed": 760,
+          "radius": 100,
+          "delay": 0.3,
+          "slow": 0.35,
+          "slowDuration": 1.5,
+          "jackpotBonus": 0.5,
+          "stun": 0.8,
+          "desc": "Ném viên xúc xắc tới con trỏ (tối đa 450). Xúc xắc lộ mặt, 0.3s sau nổ trong bán kính 100. Ra 1 đến 3: gây sát thương. Ra 4 hoặc 5: thêm làm chậm 35% trong 1.5s. Ra 6: sát thương tăng 50% và làm choáng 0.8s."
+        },
+        "E": {
+          "name": "Rút Vốn",
+          "short": "Lướt đi; đòn đánh thường kế tiếp ném ba xu cùng lúc.",
+          "type": "kai_cash_out",
+          "cooldown": 12.0,
+          "mana": 45,
+          "dash": 220,
+          "dashTime": 0.18,
+          "window": 4.0,
+          "chipRatio": 0.6,
+          "chipSpread": 0.12,
+          "desc": "Lướt 220 về hướng con trỏ. Đòn đánh thường đầu tiên trong 4s sau đó ném ba đồng xu xòe ra, mỗi xu gây 60% sát thương đánh thường. Đứng gần thì một mục tiêu có thể dính cả ba. Bị khóa chân thì không lướt được."
+        },
+        "R": {
+          "name": "Tất Tay",
+          "short": "Đặt cược 6s vào một tướng địch. Hạ được thì hồi Q, E và đánh nhanh; thua thì R hồi lâu hơn.",
+          "type": "kai_all_in",
+          "cooldown": 28.0,
+          "mana": 100,
+          "range": 520,
+          "duration": 6.0,
+          "damageBonus": 0.15,
+          "damageBonusPerRank": 0.03,
+          "winDuration": 5.0,
+          "winAttackSpeed": 0.4,
+          "losePenalty": 6.0,
+          "desc": "Đặt cược vào một tướng địch trong tầm 520 trong 6s, Kai gây thêm 15% sát thương lên người đó (thêm 3% mỗi cấp chiêu). Kai hoặc đồng đội hạ được mục tiêu thì thắng: hồi lại ngay Q và E, tăng 40% tốc độ đánh trong 5s. Không hạ được thì thua: R hồi thêm 6s."
+        }
+      }
     }
   }
 }
