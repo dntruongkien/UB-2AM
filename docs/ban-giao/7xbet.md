@@ -11,7 +11,7 @@ Màu bị ngả xanh rêu, chữ tiêu đề tối đen là do Auto Dark Mode c�
 - Bảng top 10 đại gia: server tự đẩy **mỗi 2 phút**, không đẩy ngay khi cược hay trả thưởng (chủ dự án chốt).
 
 ## Baccarat (`server/baccarat.py`, `baccarat.js`, `baccaratTable.js`)
-- 8 bộ bài, cược 20 giây, hiện kết quả 8 giây, rút lá thứ ba theo luật chuẩn. Đăng là người chia bài.
+- 8 bộ bài, cược 15 giây, hiện kết quả 8 giây, rút lá thứ ba theo luật chuẩn. Đăng là người chia bài.
 - Con 1:1, Cái 0,95:1, Hòa 8:1 (hoàn Con/Cái), Đôi 11:1. Không đặt cả Con lẫn Cái trong một ván. Tỷ lệ trả là Claude chọn.
 
 ## Bet Bóng (`server/football.py`, `football.js`, `footballPitch.js`)

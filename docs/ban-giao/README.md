@@ -10,7 +10,7 @@ Trước lần bàn giao này, `main` trên GitHub dừng ở `ca77c32` và thi�
 
 Kiểm tra lúc chụp: 112 test, 111 đạt, 1 đỏ (`test_bach`, do test cũ, lý do ghi trong `CLAUDE.md`). Trang chủ mở không lỗi, đăng ký được, 12 module lớn nạp được. Chưa đo FPS trên card đồ họa thật và chưa có trận 5v5 thật nào được ghi nhận.
 
-Sau đó (23/12): `test_bach` đã sửa theo chiêu Q mới, sau khi gộp PR 6 đến 14, 158 test đều đạt. Trận 5v5 giả lập (10 kết nối, bot điều khiển) chạy đúng ở cả ARAM và VALORANT; trận với 10 người thật vẫn chưa có.
+Sau đó (23/12): `test_bach` đã sửa theo chiêu Q mới, sau khi gộp PR 6 đến 21, 178 test đều đạt. Trận 5v5 giả lập (10 kết nối, bot điều khiển) chạy đúng ở cả ARAM và VALORANT; trận với 10 người thật vẫn chưa có.
 
 ## Đã có
 - **ARAM:** 10 tướng, cả 10 đủ Q/E/R. Map, trụ, lính, animation mới. Phòng bằng mã, tự kết nối lại, đầu hàng, thoát trận, đổi phím.

@@ -9,7 +9,7 @@ Xáo bài bằng `secrets` (CSPRNG của hệ điều hành).
 import secrets
 from typing import Dict, List, Optional
 
-BET_SECONDS = 20.0
+BET_SECONDS = 15.0
 RESULT_SECONDS = 8.0
 MIN_BET = 1_000
 MAX_BET = 1_000_000_000_000  # tối đa mỗi người mỗi ván, cộng mọi cửa
