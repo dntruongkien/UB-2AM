@@ -1,4 +1,6 @@
 import asyncio
+import gzip
+import hashlib
 import json
 import os
 import socket
@@ -1053,8 +1055,61 @@ async def on_cleanup(app: web.Application):
     app["fps_task"].cancel()
 
 
+# File chữ được nén khi gửi: cả game từ 1,7 MB còn khoảng 0,5 MB. Ghi rõ kiểu nội dung vì
+# Windows có máy đăng ký .js thành text/plain, trình duyệt sẽ từ chối chạy module.
+TEXT_TYPES = {
+    ".html": "text/html", ".js": "text/javascript", ".css": "text/css",
+    ".json": "application/json", ".svg": "image/svg+xml",
+}
+_gzip_cache = {}  # đường dẫn -> (mtime_ns, size, body đã nén, etag)
+
+
+def _static_file(url_path: str):
+    """File chữ ứng với URL, hoặc None để aiohttp tự xử lý (ảnh, âm thanh, API, 404...)."""
+    if url_path == "/":
+        return PUBLIC_DIR / "index.html"
+    if Path(url_path).suffix not in TEXT_TYPES:
+        return None
+    base, rel = (SHARED_DIR, url_path[8:]) if url_path.startswith("/shared/") else (PUBLIC_DIR, url_path[1:])
+    try:
+        path = (base / rel).resolve()
+        return path if path.is_relative_to(base.resolve()) and path.is_file() else None
+    except (OSError, ValueError):
+        return None
+
+
+def _gzip_file(path: Path):
+    st = path.stat()
+    hit = _gzip_cache.get(path)
+    if hit and hit[:2] == (st.st_mtime_ns, st.st_size):
+        return hit
+    raw = path.read_bytes()
+    hit = (st.st_mtime_ns, st.st_size, gzip.compress(raw, 6, mtime=0), hashlib.sha256(raw).hexdigest()[:20])
+    _gzip_cache[path] = hit
+    return hit
+
+
+async def _gzip_response(request: web.Request):
+    if request.method != "GET" or "gzip" not in request.headers.get("Accept-Encoding", ""):
+        return None
+    # Đọc đĩa và nén ở luồng phụ để không làm khựng trận đang chơi; mỗi file chỉ nén lại khi có sửa
+    path = await asyncio.to_thread(_static_file, request.path)
+    if not path:
+        return None
+    _, _, body, etag = await asyncio.to_thread(_gzip_file, path)
+    # no-cache: trình duyệt được giữ bản cũ nhưng lần nào cũng phải hỏi lại, nên sửa code là thấy ngay
+    headers = {"Cache-Control": "no-cache", "ETag": f'W/"{etag}"', "Vary": "Accept-Encoding"}
+    if etag in request.headers.get("If-None-Match", ""):
+        return web.Response(status=304, headers=headers)
+    headers["Content-Encoding"] = "gzip"
+    return web.Response(body=body, content_type=TEXT_TYPES[path.suffix], charset="utf-8", headers=headers)
+
+
 @web.middleware
-async def no_cache_middleware(request: web.Request, handler):
+async def static_middleware(request: web.Request, handler):
+    resp = await _gzip_response(request)
+    if resp is not None:
+        return resp
     resp = await handler(request)
     path = request.path
     if path == "/" or path.endswith((".html", ".js", ".css", ".json")):
@@ -1243,7 +1298,7 @@ async def api_wallet_leaderboard(request: web.Request):
 
 
 def create_app() -> web.Application:
-    app = web.Application(middlewares=[no_cache_middleware])
+    app = web.Application(middlewares=[static_middleware])
     app.on_startup.append(on_startup)
     app.on_cleanup.append(on_cleanup)
     app.router.add_get("/", index_handler)

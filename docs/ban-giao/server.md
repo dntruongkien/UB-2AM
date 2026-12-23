@@ -19,6 +19,11 @@
 - Cược Tài Xỉu và Baccarat đang treo nằm trong bảng `open_bets`, đổi cùng giao dịch với ví. Server tắt ngang thì lần mở sau hoàn lại. Bet Bóng dùng `data/football_open.json`.
 
 ## Mở cho bạn bè từ máy ở nhà
+Bấm đúp `mo-server.bat` (chạy `mo_server.py`): mở server, xin link Cloudflare, chép link vào clipboard và giữ máy không tự Sleep. Server lỗi thì tự mở lại. Trong cửa sổ đó gõ `R` để chạy lại server với code mới mà giữ link, `L` để xin link mới, `Q` để tắt.
+
+Server nén file chữ (js, css, html, json) khi gửi và cho trình duyệt giữ bản cũ nhưng luôn hỏi lại bằng ETag, nên F5 là thấy code mới.
+
+Mở bằng tay:
 ```powershell
 cd D:\DTK\Game
 python server/app.py
