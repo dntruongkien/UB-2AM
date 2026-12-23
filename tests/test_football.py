@@ -109,7 +109,7 @@ class OddsTest(unittest.TestCase):
     def test_house_always_has_an_edge_and_no_arbitrage(self):
         t = table()
         now = 0.0
-        for _ in range(235):
+        for _ in range(200):
             now += 1.0
             t.tick(now)
             while t.pending():
@@ -156,12 +156,12 @@ class BettingTest(unittest.TestCase):
         t = table()
         self.assertEqual(t.phase, "pre")
         now = play(t, 0.0, lambda: t.phase == "h1")
-        self.assertEqual(now, 45.0)
-        self.assertEqual(play(t, now, lambda: t.phase == "ht"), 135.0)
-        self.assertEqual(play(t, 135.0, lambda: t.phase == "h2"), 145.0)
-        self.assertEqual(play(t, 145.0, lambda: t.phase == "ft"), 235.0)
+        self.assertEqual(now, 10.0)
+        self.assertEqual(play(t, now, lambda: t.phase == "ht"), 100.0)
+        self.assertEqual(play(t, 100.0, lambda: t.phase == "h2"), 110.0)
+        self.assertEqual(play(t, 110.0, lambda: t.phase == "ft"), 200.0)
         no = t.match.no
-        self.assertEqual(play(t, 235.0, lambda: t.phase == "pre"), 249.0)
+        self.assertEqual(play(t, 200.0, lambda: t.phase == "pre"), 214.0)
         self.assertEqual(t.match.no, no + 1)
 
     def test_quote_rejects_bad_input(self):
@@ -203,7 +203,7 @@ class BettingTest(unittest.TestCase):
                 want = {"win": int(round(10_000 * b["odds"])), "push": 10_000, "lose": 0}[b["status"]]
                 self.assertEqual(b["payout"], want)
                 self.assertEqual(res[b["userId"]]["net"], want - 10_000)
-            play(t, 235.0, lambda: t.phase == "pre")
+            play(t, 200.0, lambda: t.phase == "pre")
             self.assertEqual(t.pop_results(), [])
 
     def test_next_goal_pays_right_after_the_goal(self):
