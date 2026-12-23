@@ -530,21 +530,16 @@ class AccountStore:
             )
             return self._profile(self._user_row(user_id))
 
-    def execute_trade(self, user_a: int, items_a: list, money_a: int,
-                      user_b: int, items_b: list, money_b: int) -> Tuple[dict, dict]:
-        """Đổi đồ và tiền giữa hai tài khoản: được tất cả hoặc không đổi gì.
+    def execute_trade(self, user_a: int, items_a: list, user_b: int, items_b: list) -> Tuple[dict, dict]:
+        """Đổi đồ giữa hai tài khoản: được tất cả hoặc không đổi gì. Không đụng tới ví.
 
-        Kiểm tra lại trên dữ liệu mới nhất, vì đồ và tiền có thể đã thay đổi từ lúc đặt lên bàn.
+        Kiểm tra lại trên dữ liệu mới nhất, vì kho đồ có thể đã thay đổi từ lúc đặt lên bàn.
         """
-        money_a, money_b = int(money_a), int(money_b)
-        if user_a == user_b or money_a < 0 or money_b < 0:
+        if user_a == user_b:
             raise AccountError("Trao đổi không hợp lệ.")
         with self._lock, self._db:
             sides = []
-            for user_id, give, get, pay, earn in (
-                (user_a, items_a, items_b, money_a, money_b),
-                (user_b, items_b, items_a, money_b, money_a),
-            ):
+            for user_id, give, get in ((user_a, items_a, items_b), (user_b, items_b, items_a)):
                 row = self._user_row(user_id)
                 if row is None:
                     raise AccountError("Tài khoản không tồn tại.")
@@ -554,24 +549,20 @@ class AccountStore:
                     raise AccountError(f"{name} không còn sở hữu vật phẩm đã đặt.")
                 if any(i in prof["inventory"] for i in get):
                     raise AccountError(f"{name} đã có vật phẩm này rồi.")
-                if prof["walletBalance"] < pay:
-                    raise AccountError(f"{name} không đủ số dư VNĐ.")
-                balance = prof["walletBalance"] - pay + earn
-                if balance > MAX_WALLET_BALANCE:
-                    raise AccountError(f"Số dư ví của {name} vượt giới hạn cho phép.")
                 inventory = [i for i in prof["inventory"] if i not in give] + list(get)
                 equipped = {slot: i for slot, i in prof["equipped"].items() if i not in give}
-                sides.append((balance, inventory, equipped, user_id))
-            for balance, inventory, equipped, user_id in sides:
+                sides.append((inventory, equipped, user_id))
+            for inventory, equipped, user_id in sides:
                 self._db.execute(
-                    "UPDATE users SET wallet_balance = ?, inventory = ?, equipped = ? WHERE id = ?",
-                    (balance, json.dumps(inventory, separators=(",", ":")),
+                    "UPDATE users SET inventory = ?, equipped = ? WHERE id = ?",
+                    (json.dumps(inventory, separators=(",", ":")),
                      json.dumps(equipped, separators=(",", ":")), user_id),
                 )
+            # Hai cột money là của bản đầu còn cho đổi VNĐ; bảng đã có trên máy thật nên giữ nguyên, luôn ghi 0
             self._db.execute(
                 "INSERT INTO trades (traded_at, user_a, items_a, money_a, user_b, items_b, money_b)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (time.time(), user_a, json.dumps(items_a), money_a, user_b, json.dumps(items_b), money_b),
+                " VALUES (?, ?, ?, 0, ?, ?, 0)",
+                (time.time(), user_a, json.dumps(items_a), user_b, json.dumps(items_b)),
             )
             return self._profile(self._user_row(user_a)), self._profile(self._user_row(user_b))
 

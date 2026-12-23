@@ -1,7 +1,7 @@
-"""Trao đổi vật phẩm và tiền VNĐ giữa hai người chơi ở sảnh.
+"""Trao đổi vật phẩm giữa hai người chơi ở sảnh. Không trao đổi VNĐ (chủ dự án chốt 23/12).
 
 File này chỉ giữ trạng thái bàn trao đổi (lời mời, món đang đặt, khóa, xác nhận).
-Đồ và tiền vẫn nằm trong tài khoản cho tới khi cả hai xác nhận; lúc đó
+Đồ vẫn nằm trong tài khoản cho tới khi cả hai xác nhận; lúc đó
 AccountStore.execute_trade đổi tất cả trong một giao dịch SQLite. Vì vậy hủy hay
 rớt mạng giữa chừng không làm mất gì.
 
@@ -15,7 +15,6 @@ from typing import Dict, List, Optional, Tuple
 
 INVITE_SECONDS = 30.0
 DECLINE_COOLDOWN = 10.0  # bị từ chối thì chờ bấy nhiêu giây mới mời lại người đó
-MAX_MONEY = 9_000_000_000_000_000
 
 
 class TradeError(Exception):
@@ -28,7 +27,6 @@ class Side:
     user_id: int
     name: str
     items: List[str] = field(default_factory=list)
-    money: int = 0
     locked: bool = False
     confirmed: bool = False
     seq: int = 0  # số thứ tự lệnh đặt đồ gần nhất client gửi, trả lại để client biết đã tới nơi
@@ -111,7 +109,7 @@ class TradeDesk:
             raise TradeError("Đang hoàn tất trao đổi.")
         return trade
 
-    def set_offer(self, player_id: str, items, money, account: dict, partner: dict, catalog: dict) -> Trade:
+    def set_offer(self, player_id: str, items, account: dict, partner: dict, catalog: dict) -> Trade:
         """Đặt lại toàn bộ phần của mình. `account`, `partner` là hồ sơ hiện tại của hai bên."""
         trade = self._open_trade(player_id)
         side = trade.sides[player_id]
@@ -128,12 +126,8 @@ class TradeDesk:
             if item_id in partner["inventory"]:
                 raise TradeError("Người kia đã có vật phẩm này rồi.")
             clean.append(item_id)
-        if isinstance(money, bool) or not isinstance(money, int) or not 0 <= money <= MAX_MONEY:
-            raise TradeError("Số tiền không hợp lệ.")
-        if money > account["walletBalance"]:
-            raise TradeError("Số dư VNĐ không đủ.")
-        if clean != side.items or money != side.money:
-            side.items, side.money = clean, money
+        if clean != side.items:
+            side.items = clean
             trade.rev += 1
             trade.unlock()
         return trade
@@ -145,7 +139,7 @@ class TradeDesk:
     def lock(self, player_id: str, rev) -> Trade:
         trade = self._open_trade(player_id)
         self._check_rev(trade, rev)
-        if not any(s.items or s.money for s in trade.sides.values()):
+        if not any(s.items for s in trade.sides.values()):
             raise TradeError("Chưa có món nào trên bàn.")
         trade.sides[player_id].locked = True
         return trade

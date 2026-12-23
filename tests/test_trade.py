@@ -1,4 +1,4 @@
-"""Trao đổi đồ và tiền: không nhân đôi, không mất, không tráo đồ phút chót."""
+"""Trao đổi đồ: không nhân đôi, không mất, không tráo đồ phút chót."""
 import asyncio
 import json
 import os
@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from server.accounts import INITIAL_WALLET_BALANCE as START, MAX_WALLET_BALANCE, AccountError, AccountStore
+from server.accounts import INITIAL_WALLET_BALANCE as START, AccountError, AccountStore
 from server.trade import DECLINE_COOLDOWN, INVITE_SECONDS, Side, TradeDesk, TradeError
 
 try:
@@ -36,24 +36,23 @@ class ExecuteTradeTest(unittest.TestCase):
     def prof(self, uid):
         return self.s._profile(self.s._user_row(uid))
 
-    def test_swaps_items_and_money(self):
-        a, b = self.s.execute_trade(self.a, ["x"], 1_000, self.b, ["z"], 300)
+    def test_swaps_items_not_money(self):
+        self.s.adjust_wallet(self.a, 700)
+        a, b = self.s.execute_trade(self.a, ["x"], self.b, ["z"])
         self.assertEqual((a["inventory"], b["inventory"]), (["y", "z"], ["x"]))
-        self.assertEqual((a["walletBalance"], b["walletBalance"]), (START - 700, START + 700))
+        self.assertEqual((a["walletBalance"], b["walletBalance"]), (START + 700, START))
         self.assertEqual(a["equipped"], {"nameColor": "y"}, "món đang đeo mà đưa đi thì tự tháo")
         self.assertEqual(b["equipped"], {})
         self.assertEqual(self.s._db.execute("SELECT COUNT(*) FROM trades").fetchone()[0], 1)
 
     def test_any_problem_changes_nothing(self):
         before = (self.prof(self.a), self.prof(self.b))
-        give_same = lambda: self.s.execute_trade(self.a, ["x"], 0, self.b, ["x"], 0)
         bad = [
-            lambda: self.s.execute_trade(self.a, ["q"], 0, self.b, [], 0),
-            lambda: self.s.execute_trade(self.a, ["x", "x"], 0, self.b, [], 0),
-            lambda: self.s.execute_trade(self.a, ["x"], 0, self.b, ["z"], START + 1),
-            lambda: self.s.execute_trade(self.a, ["x"], -5, self.b, [], 0),
-            lambda: self.s.execute_trade(self.a, ["x"], 0, self.a, [], 0),
-            give_same,
+            lambda: self.s.execute_trade(self.a, ["q"], self.b, []),
+            lambda: self.s.execute_trade(self.a, ["x", "x"], self.b, []),
+            lambda: self.s.execute_trade(self.a, ["x"], self.b, ["z", "q"]),
+            lambda: self.s.execute_trade(self.a, ["x"], self.a, []),
+            lambda: self.s.execute_trade(self.a, ["x"], self.b, ["x"]),
         ]
         for i, go in enumerate(bad):
             with self.subTest(i), self.assertRaises(AccountError):
@@ -63,21 +62,14 @@ class ExecuteTradeTest(unittest.TestCase):
     def test_receiver_already_owns(self):
         give(self.s, self.b, ["x"])
         with self.assertRaises(AccountError):
-            self.s.execute_trade(self.a, ["x"], 0, self.b, [], 0)
-
-    def test_wallet_limit(self):
-        with self.s._db:
-            self.s._db.execute("UPDATE users SET wallet_balance = ? WHERE id = ?", (MAX_WALLET_BALANCE, self.b))
-        with self.assertRaises(AccountError):
-            self.s.execute_trade(self.a, [], 1, self.b, [], 0)
-        self.assertEqual(self.prof(self.a)["walletBalance"], START)
+            self.s.execute_trade(self.a, ["x"], self.b, [])
 
 
 class DeskTest(unittest.TestCase):
     def setUp(self):
         self.d = TradeDesk()
-        self.acc = {"inventory": ["vandal_oni"], "walletBalance": 100}
-        self.none = {"inventory": [], "walletBalance": 100}
+        self.acc = {"inventory": ["vandal_oni"]}
+        self.none = {"inventory": []}
 
     def sit(self):
         self.d.invite("a", "b", 0.0)
@@ -85,10 +77,10 @@ class DeskTest(unittest.TestCase):
 
     def test_change_after_lock_needs_new_agreement(self):
         t = self.sit()
-        self.d.set_offer("a", ["vandal_oni"], 0, self.acc, self.none, CATALOG)
+        self.d.set_offer("a", ["vandal_oni"], self.acc, self.none, CATALOG)
         old = t.rev
         self.d.lock("b", old)
-        self.d.set_offer("a", [], 0, self.acc, self.none, CATALOG)  # tráo đồ
+        self.d.set_offer("a", [], self.acc, self.none, CATALOG)  # tráo đồ
         self.assertFalse(t.sides["b"].locked)
         with self.assertRaises(TradeError):
             self.d.lock("b", old)
@@ -97,12 +89,12 @@ class DeskTest(unittest.TestCase):
 
     def test_lock_then_confirm(self):
         t = self.sit()
-        self.d.set_offer("a", [], 50, self.acc, self.none, CATALOG)
+        self.d.set_offer("a", ["vandal_oni"], self.acc, self.none, CATALOG)
         self.d.lock("a", t.rev)
         with self.assertRaises(TradeError):
             self.d.confirm("a", t.rev)
         with self.assertRaises(TradeError):
-            self.d.set_offer("a", [], 1, self.acc, self.none, CATALOG)
+            self.d.set_offer("a", [], self.acc, self.none, CATALOG)
         self.d.lock("b", t.rev)
         self.assertFalse(self.d.confirm("a", t.rev))
         self.assertTrue(self.d.confirm("b", t.rev))
@@ -112,12 +104,11 @@ class DeskTest(unittest.TestCase):
 
     def test_bad_offers(self):
         self.sit()
-        for items, money in ((["name_rainbow"], 0), (["vandal_oni"] * 2, 0), ([["x"]], 0), ("x", 0), (["la"], 0),
-                             ([], 101), ([], -1), ([], 1.5), ([], True), ([], None)):
-            with self.subTest(items=items, money=money), self.assertRaises(TradeError):
-                self.d.set_offer("a", items, money, self.acc, self.none, CATALOG)
+        for items in (["name_rainbow"], ["vandal_oni"] * 2, [["x"]], "x", None, ["la"]):
+            with self.subTest(items=items), self.assertRaises(TradeError):
+                self.d.set_offer("a", items, self.acc, self.none, CATALOG)
         with self.assertRaises(TradeError):
-            self.d.set_offer("a", ["vandal_oni"], 0, self.acc, self.acc, CATALOG)
+            self.d.set_offer("a", ["vandal_oni"], self.acc, self.acc, CATALOG)
 
     def test_invites(self):
         self.d.invite("a", "b", 0.0)
@@ -183,9 +174,11 @@ class TradeWsTest(unittest.IsolatedAsyncioTestCase):
         return self.store._profile(self.store._user_row(self.uid[who]))
 
     async def both_lock(self):
+        # Client cũ hoặc người nghịch gửi kèm tiền: server bỏ qua
         await self.tell("an", "offer", items=["frame_neon_cyan"], money=5_000_000)
-        rev = (await self.until("bo", "trade_state", lambda m: m["them"]["money"] == 5_000_000))["rev"]
-        await self.tell("bo", "offer", items=["name_rainbow"], money=0)
+        st = await self.until("bo", "trade_state", lambda m: m["them"]["items"])
+        self.assertNotIn("money", st["them"])
+        await self.tell("bo", "offer", items=["name_rainbow"])
         rev = (await self.until("an", "trade_state", lambda m: m["them"]["items"]))["rev"]
         await self.tell("an", "lock", rev=rev)
         await self.tell("bo", "lock", rev=rev)
@@ -198,19 +191,27 @@ class TradeWsTest(unittest.IsolatedAsyncioTestCase):
         await self.tell("an", "confirm", rev=rev)
         await self.tell("bo", "confirm", rev=rev)
         acc = (await self.until("an", "account"))["account"]
-        self.assertEqual((acc["inventory"], acc["walletBalance"]), (["name_rainbow"], START - 5_000_000))
+        self.assertEqual((acc["inventory"], acc["walletBalance"]), (["name_rainbow"], START))
         done = await self.until("bo", "trade_done")
-        self.assertEqual((done["gotItems"], done["gotMoney"]), (["frame_neon_cyan"], 5_000_000))
+        self.assertEqual(done["gotItems"], ["frame_neon_cyan"])
+        self.assertEqual(self.prof("bo")["walletBalance"], START)
         self.assertEqual(self.prof("bo")["inventory"], ["frame_neon_cyan"])
         self.assertFalse(self.m.trade_desk.trades)
 
-    async def test_spent_money_blocks_trade(self):
+    async def test_money_only_offer_is_empty(self):
+        await self.sit()
+        await self.tell("an", "offer", items=[], money=5_000_000)
+        rev = (await self.until("an", "trade_state"))["rev"]
+        await self.tell("an", "lock", rev=rev)
+        self.assertIn("Chưa có món", (await self.until("an", "trade_error"))["message"])
+
+    async def test_lost_item_blocks_trade(self):
         await self.sit()
         rev = await self.both_lock()
-        self.store.adjust_wallet(self.uid["an"], -START + 1)  # tiêu hết tiền sau khi khóa
+        give(self.store, self.uid["an"], [])  # món đã khóa không còn trong kho
         await self.tell("an", "confirm", rev=rev)
         await self.tell("bo", "confirm", rev=rev)
-        self.assertIn("không đủ", (await self.until("bo", "trade_error"))["message"])
+        self.assertIn("không còn sở hữu", (await self.until("bo", "trade_error"))["message"])
         st = await self.until("bo", "trade_state")
         self.assertFalse(st["me"]["locked"])
         self.assertEqual(self.prof("bo")["inventory"], ["name_rainbow"])

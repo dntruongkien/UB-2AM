@@ -11,7 +11,6 @@ const RARITY = {
   legendary: ['Huyền thoại', '#f5955b'],
 };
 const FILTERS = [['all', 'Tất cả'], ['weaponSkin', 'Skin súng'], ['avatar', 'Avatar'], ['nameColor', 'Tên'], ['nameplate', 'Bảng tên']];
-const QUICK = [[1e6, '+1M'], [1e7, '+10M'], [1e8, '+100M']];
 const QUIET_SCREENS = ['select', 'game', 'fps']; // đang chọn tướng hoặc trong trận: không hiện gì
 
 let send = () => false;
@@ -22,10 +21,9 @@ let state = null; // trade_state mới nhất, null = chưa ngồi vào bàn
 let result = null; // trade_done vừa xong
 let sentTo = null; // {id, until}
 let invites = new Map(); // người mời -> {name, username, until}
-let draft = { items: [], money: 0 }; // phần của mình đang hiện trên màn hình
+let draft = []; // vật phẩm phần của mình đang hiện trên màn hình
 let dirty = false; // đã đổi nhưng server chưa xác nhận
 let seq = 0; // số thứ tự lệnh đặt đồ đã gửi
-let moneyTimer = null;
 let filter = 'all';
 let query = '';
 let screen = 'home';
@@ -34,10 +32,8 @@ let noticeTimer = null;
 
 const $ = (sel) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const vnd = (n) => Math.max(0, Math.floor(Number(n) || 0)).toLocaleString('en-US');
 const plain = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 const isOpen = () => !root.classList.contains('hidden');
-const balance = () => Math.max(0, Math.floor(Number(getAccount()?.walletBalance) || 0));
 
 function notice(text, kind = 'info') {
   const el = $('.trade-notice');
@@ -149,14 +145,10 @@ function tableShell() {
   const side = (who) => `<section class="trade-side" data-side="${who}">
       <header><span class="trade-who"></span><span class="trade-lock-tag"></span></header>
       <div class="trade-slots"></div>
-      <div class="trade-money">${who === 'me' ? `
-        <label>VNĐ bạn đưa <input type="text" inputmode="numeric" data-in="money" value="0" autocomplete="off" /></label>
-        <div class="trade-quick">${QUICK.map(([n, t]) => `<button type="button" data-add="${n}">${t}</button>`).join('')}<button type="button" data-add="0">Xóa</button></div>`
-    : '<span>VNĐ bạn nhận</span><strong class="trade-their-money">0</strong>'}</div>
     </section>`;
   return `<div class="trade-table">${side('me')}<span class="trade-swap" aria-hidden="true">⇄</span>${side('them')}</div>
     <section class="trade-bag">
-      <div class="trade-filters">${FILTERS.map(([id, t]) => `<button type="button" data-filter="${id}">${t}</button>`).join('')}<span class="trade-balance"></span></div>
+      <div class="trade-filters">${FILTERS.map(([id, t]) => `<button type="button" data-filter="${id}">${t}</button>`).join('')}</div>
       <div class="trade-bag-grid"></div>
     </section>
     <footer class="trade-foot"><p class="trade-hint"></p>
@@ -176,24 +168,18 @@ function renderTable() {
       ? avatar('Bạn đưa', { frame: getAccount()?.equipped?.frame }, s.name)
       : avatar(s.name, s.equipped);
     box.querySelector('.trade-lock-tag').textContent = s.confirmed ? '✓ Đã xác nhận' : s.locked ? 'Đã khóa' : 'Đang chọn';
-    const items = who === 'me' ? draft.items : s.items;
+    const items = who === 'me' ? draft : s.items;
     box.querySelector('.trade-slots').innerHTML = items.length
       ? items.map((id) => (who === 'me' && !me.locked
         ? itemTile(id, { attrs: `data-take="${esc(id)}"`, note: 'Bấm để bỏ ra' })
         : itemTile(id, { tag: 'div' }))).join('')
       : `<p class="trade-empty">${who === 'me' ? 'Bấm vật phẩm bên dưới để đặt lên.' : 'Chưa đặt vật phẩm nào.'}</p>`;
   }
-  $('.trade-their-money').textContent = vnd(them.money);
-  const money = $('[data-in="money"]');
-  if (document.activeElement !== money || !dirty) money.value = vnd(draft.money);
-  money.disabled = me.locked;
-  root.querySelectorAll('[data-add]').forEach((b) => { b.disabled = me.locked; });
 
-  $('.trade-balance').textContent = `Số dư: ${vnd(balance())} VNĐ`;
   root.querySelectorAll('[data-filter]').forEach((b) => b.classList.toggle('active', b.dataset.filter === filter));
   const owned = new Set(getAccount()?.inventory || []);
   const theirs = new Set(themOwned);
-  const bag = Object.values(catalog).filter((it) => owned.has(it.id) && !draft.items.includes(it.id)
+  const bag = Object.values(catalog).filter((it) => owned.has(it.id) && !draft.includes(it.id)
     && (filter === 'all' || it.category === filter));
   const grid = $('.trade-bag-grid');
   const scroll = grid.scrollTop;
@@ -201,15 +187,15 @@ function renderTable() {
     ? bag.map((it) => (theirs.has(it.id)
       ? itemTile(it.id, { attrs: 'disabled', cls: 'is-off', note: 'Người kia đã có' })
       : itemTile(it.id, { attrs: `data-put="${esc(it.id)}" ${me.locked ? 'disabled' : ''}` }))).join('')
-    : `<p class="trade-empty">${owned.size ? 'Không còn vật phẩm nào ở mục này.' : 'Kho đồ của bạn đang trống. Bạn vẫn đưa VNĐ được.'}</p>`;
+    : `<p class="trade-empty">${owned.size ? 'Không còn vật phẩm nào ở mục này.' : 'Kho đồ của bạn đang trống. Bạn vẫn nhận đồ được.'}</p>`;
   grid.scrollTop = scroll;
 
-  const empty = !draft.items.length && !draft.money && !them.items.length && !them.money;
+  const empty = !draft.length && !them.items.length;
   const main = $('[data-act="main"]');
   main.textContent = both ? (me.confirmed ? 'Chờ người kia…' : 'Xác nhận đổi') : me.locked ? 'Chờ người kia khóa…' : 'Khóa phần của tôi';
   main.disabled = dirty || empty || me.confirmed || (me.locked && !both);
   $('[data-act="unlock"]').hidden = !me.locked;
-  const oneWay = !them.items.length && !them.money;
+  const oneWay = !them.items.length;
   const hint = $('.trade-hint');
   hint.classList.toggle('warn', oneWay && !empty);
   hint.textContent = oneWay && !empty ? 'Bạn đang cho mà không nhận lại gì.'
@@ -218,13 +204,12 @@ function renderTable() {
 }
 
 function renderDone() {
-  const part = (items, money) => `${items.map((id) => itemTile(id, { tag: 'div' })).join('')}
-    ${money ? `<div class="trade-cash">${vnd(money)} VNĐ</div>` : ''}${!items.length && !money ? '<p class="trade-empty">Không có gì.</p>' : ''}`;
+  const part = (items) => items.map((id) => itemTile(id, { tag: 'div' })).join('') || '<p class="trade-empty">Không có gì.</p>';
   $('.trade-body').innerHTML = `<div class="trade-done">
       <h4>Trao đổi với ${esc(result.with)} thành công</h4>
       <div class="trade-done-cols">
-        <section><h5>Bạn nhận</h5><div class="trade-slots">${part(result.gotItems, result.gotMoney)}</div></section>
-        <section><h5>Bạn đã đưa</h5><div class="trade-slots">${part(result.gaveItems, result.gaveMoney)}</div></section>
+        <section><h5>Bạn nhận</h5><div class="trade-slots">${part(result.gotItems)}</div></section>
+        <section><h5>Bạn đã đưa</h5><div class="trade-slots">${part(result.gaveItems)}</div></section>
       </div>
       <button type="button" class="trade-btn go big" data-act="again">Trao đổi tiếp</button>
     </div>`;
@@ -250,20 +235,12 @@ function tick() {
 }
 
 // ------------------------------------------------------------------ Thao tác
-function pushOffer() {
-  clearTimeout(moneyTimer);
-  moneyTimer = null;
-  seq += 1;
-  send({ type: 'trade_offer', n: seq, items: draft.items, money: draft.money });
-}
-
-function changeOffer(next, wait = 0) {
+function changeOffer(items) {
   if (!state || state.me.locked) return;
-  draft = { ...draft, ...next };
+  draft = items;
   dirty = true;
-  clearTimeout(moneyTimer);
-  if (wait) moneyTimer = setTimeout(pushOffer, wait);
-  else pushOffer();
+  seq += 1;
+  send({ type: 'trade_offer', n: seq, items });
   render();
 }
 
@@ -271,9 +248,8 @@ function onClick(e) {
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
   const { act, id } = b.dataset;
-  if (b.dataset.put) changeOffer({ items: [...draft.items, b.dataset.put] });
-  else if (b.dataset.take) changeOffer({ items: draft.items.filter((x) => x !== b.dataset.take) });
-  else if (b.dataset.add) changeOffer({ money: +b.dataset.add ? Math.min(balance(), draft.money + +b.dataset.add) : 0 });
+  if (b.dataset.put) changeOffer([...draft, b.dataset.put]);
+  else if (b.dataset.take) changeOffer(draft.filter((x) => x !== b.dataset.take));
   else if (b.dataset.filter) { filter = b.dataset.filter; render(); }
   else if (act === 'close') close();
   else if (act === 'invite') send({ type: 'trade_invite', to: id });
@@ -285,11 +261,9 @@ function onClick(e) {
 }
 
 function onInput(e) {
-  if (e.target.dataset.in === 'query') { query = e.target.value; renderList(); return; }
-  if (e.target.dataset.in !== 'money') return;
-  const n = Math.min(balance(), Number(e.target.value.replace(/\D/g, '').slice(0, 16)) || 0);
-  e.target.value = vnd(n);
-  changeOffer({ money: n }, 350);
+  if (e.target.dataset.in !== 'query') return;
+  query = e.target.value;
+  renderList();
 }
 
 // ------------------------------------------------------------------ Nối với main.js
@@ -318,12 +292,12 @@ export function onTradeMessage(msg) {
     state = msg;
     result = null;
     sentTo = null;
-    // Còn lệnh đặt đồ chưa được trả lời hoặc đang gõ dở số tiền thì giữ bản nháp
-    if (fresh || (!moneyTimer && msg.me.seq === seq)) {
-      draft = { items: [...msg.me.items], money: msg.me.money };
+    // Còn lệnh đặt đồ chưa được trả lời thì giữ bản nháp
+    if (fresh || msg.me.seq === seq) {
+      draft = [...msg.me.items];
       dirty = false;
     }
-    if (fresh) { clearTimeout(moneyTimer); moneyTimer = null; notice(''); renderToasts(); }
+    if (fresh) { notice(''); renderToasts(); }
     if (isOpen()) render(); else open();
   } else if (msg.type === 'trade_done') {
     state = null;
@@ -339,7 +313,7 @@ export function onTradeMessage(msg) {
   }
 }
 
-// Mất kết nối: server đã hủy bàn, đồ và tiền vẫn nguyên
+// Mất kết nối: server đã hủy bàn, đồ vẫn nguyên
 export function onTradeReconnect() {
   invites = new Map();
   sentTo = null;

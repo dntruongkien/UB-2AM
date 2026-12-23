@@ -25,11 +25,12 @@
 
 ## Trao đổi (TRADE) ở sảnh
 - `server/trade.py` giữ lời mời và bàn trao đổi, `public/js/trade.js` vẽ giao diện, tin WebSocket bắt đầu bằng `trade_`.
-- Mời, nhận lời, đặt đồ và VNĐ, cả hai khóa, cả hai xác nhận. Đổi đồ thì cả hai bị mở khóa; lệnh khóa và xác nhận kèm `rev` để không tráo đồ phút chót.
-- Đồ và tiền chỉ rời tài khoản trong `AccountStore.execute_trade`, một giao dịch SQLite. Hủy hay rớt mạng trước đó thì không mất gì. Mỗi lần đổi ghi một dòng vào bảng `trades`.
+- Chỉ đổi vật phẩm. Chủ dự án chốt 23/12: không cho đổi VNĐ, và server không có đường nào chuyển tiền giữa hai tài khoản.
+- Mời, nhận lời, đặt đồ, cả hai khóa, cả hai xác nhận. Đổi đồ thì cả hai bị mở khóa; lệnh khóa và xác nhận kèm `rev` để không tráo đồ phút chót.
+- Đồ chỉ rời tài khoản trong `AccountStore.execute_trade`, một giao dịch SQLite. Hủy hay rớt mạng trước đó thì không mất gì. Mỗi lần đổi ghi một dòng vào bảng `trades` (hai cột `money_a`, `money_b` là của bản đầu, giờ luôn bằng 0).
 - Kho đồ không chứa hai món giống nhau, nên không đưa được món người kia đã có. Món đang đeo mà đưa đi thì tự tháo.
 - Đang chọn tướng, trong trận ARAM hoặc trong phòng VALORANT thì không mời được.
-- Số tự chọn: lời mời hết hạn sau 30 giây, bị từ chối thì chờ 10 giây mới mời lại người đó. Không giới hạn số tiền, không thu phí.
+- Số tự chọn: lời mời hết hạn sau 30 giây, bị từ chối thì chờ 10 giây mới mời lại người đó.
 
 ## Mở cho bạn bè từ máy ở nhà
 Bấm đúp `mo-server.bat` (chạy `mo_server.py`): mở server, xin link Cloudflare, chép link vào clipboard và giữ máy không tự Sleep. Server lỗi thì tự mở lại. Trong cửa sổ đó gõ `R` để chạy lại server với code mới mà giữ link, `L` để xin link mới, `Q` để tắt.

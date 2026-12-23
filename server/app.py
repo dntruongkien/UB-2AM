@@ -520,8 +520,8 @@ def _trade_push(trade):
     for pid, me in trade.sides.items():
         them = trade.other(pid)
         acc = player_accounts.get(them.player_id) or {}
-        view = lambda s: {"name": s.name, "items": s.items, "money": s.money,
-                          "locked": s.locked, "confirmed": s.confirmed}
+        view = lambda s: {"name": s.name, "items": s.items, "locked": s.locked,
+                          "confirmed": s.confirmed}
         _trade_send(pid, {
             "type": "trade_state", "rev": trade.rev, "me": {**view(me), "seq": me.seq},
             "them": {**view(them), "equipped": acc.get("equipped") or {}},
@@ -548,7 +548,7 @@ async def _trade_execute(trade):
     a, b = trade.sides.values()
     try:
         prof_a, prof_b = await asyncio.to_thread(
-            accounts.execute_trade, a.user_id, a.items, a.money, b.user_id, b.items, b.money
+            accounts.execute_trade, a.user_id, a.items, b.user_id, b.items
         )
     except Exception as exc:
         trade_desk.failed(trade)
@@ -570,7 +570,7 @@ async def _trade_execute(trade):
     for me, them in ((a, b), (b, a)):
         _trade_send(me.player_id, {
             "type": "trade_done", "with": them.name,
-            "gotItems": them.items, "gotMoney": them.money, "gaveItems": me.items, "gaveMoney": me.money,
+            "gotItems": them.items, "gaveItems": me.items,
         })
         room = room_manager.get_room_by_player(me.player_id)
         if room:
@@ -637,7 +637,7 @@ async def _handle_trade(player_id: str, conn, mtype: str, data: dict):
             partner = player_accounts.get(trade.other(player_id).player_id) if trade else None
             if trade and type(data.get("n")) is int:
                 trade.sides[player_id].seq = data["n"]
-            _trade_push(trade_desk.set_offer(player_id, data.get("items"), data.get("money"),
+            _trade_push(trade_desk.set_offer(player_id, data.get("items"),
                                              acc, partner or {"inventory": []}, SHOP_BY_ID))
         elif mtype == "trade_lock":
             _trade_push(trade_desk.lock(player_id, data.get("rev")))
