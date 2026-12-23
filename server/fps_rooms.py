@@ -17,7 +17,7 @@ class FpsRoom:
     def __init__(self, code: str, host: str):
         self.code = code
         self.host = host
-        self.members = {}  # pid -> {"name", "squad", "hero", "locked"}
+        self.members = {}  # pid -> {"name", "squad", "hero", "locked", "online"}
         self.order = []
         self.state = "lobby"  # lobby | select | playing
         self.select_end = 0.0
@@ -81,7 +81,7 @@ class FpsRooms:
 
     def _add(self, room, pid, name):
         squad = 1 if room.squad_count(1) <= room.squad_count(2) else 2
-        room.members[pid] = {"name": name, "squad": squad, "hero": None, "locked": False}
+        room.members[pid] = {"name": name, "squad": squad, "hero": None, "locked": False, "online": True}
         room.order.append(pid)
         self.by_player[pid] = room.code
 
@@ -107,6 +107,14 @@ class FpsRooms:
             for m in room.members.values():
                 m["hero"], m["locked"] = None, False
         return room, events
+
+    def set_online(self, pid: str, online: bool, now: float):
+        """Rớt mạng (chỗ vẫn được giữ) hoặc đã vào lại. Trả về (phòng, sự kiện trận)."""
+        room = self.room_of(pid)
+        if not room:
+            return None, []
+        room.members[pid]["online"] = online
+        return room, room.match.set_online(pid, online) if room.match else []
 
     def rename(self, pid: str, name: str):
         room = self.room_of(pid)
@@ -186,6 +194,7 @@ class FpsRooms:
         for pid in room.order:
             m = room.members[pid]
             room.match.join(pid, m["name"], now, squad=m["squad"], hero=m["hero"])
+            room.match.players[pid]["online"] = m["online"]
         return room.match.start(now)
 
     # ------------------------------------------------------------------ vòng lặp

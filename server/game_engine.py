@@ -253,6 +253,24 @@ class GameEngine:
                 "dangPunch": 0,
                 "dangPunchUntil": 0.0,
                 "dangPrison": None,
+                # Vanh: Q cào ba nhát, E để mèo ở lại rồi quay về, R lên cơn
+                "clawLeft": 0,
+                "clawNext": 0.0,
+                "clawDamage": 0.0,
+                "catUntil": 0.0,
+                "catMax": 4.0,
+                "catCd": 0.0,
+                "catX": 0.0,
+                "catY": 0.0,
+                "catPrison": None,
+                "frenzyUntil": 0.0,
+                "frenzyLifesteal": 0.0,
+                # Kai: E ném ba xu, R tất tay
+                "tripleUntil": 0.0,
+                "betTarget": None,
+                "betUntil": 0.0,
+                "betBonus": 0.0,
+                "betWinUntil": 0.0,
                 "susanooUntil": 0.0,
                 "susanooShootUntil": 0.0,
                 "indraReady": False,
@@ -463,6 +481,8 @@ class GameEngine:
 
         if attacker_id in self.heroes:
             amount *= 1.0 + self._prison_power(self.heroes[attacker_id])
+            if self.heroes[attacker_id]["betTarget"] == target["id"]:  # Tất Tay của Kai
+                amount *= 1.0 + self.heroes[attacker_id]["betBonus"]
 
         if self.time < target["susanooUntil"]:
             r_skill = self.config["heroes"].get(target["heroId"], {}).get("skills", {}).get("R", {})
@@ -490,6 +510,8 @@ class GameEngine:
             attacker = self.heroes[attacker_id]
             if attacker["team"] != target["team"]:
                 self._rage_on_hit(target, rage_amount, attacker_id)
+            if is_basic and attacker["alive"] and self.time < attacker["frenzyUntil"]:
+                attacker["hp"] = min(attacker["maxHp"], attacker["hp"] + amount * attacker["frenzyLifesteal"])
             if is_basic and self.time < attacker["susanooUntil"]:
                 self._apply_amaterasu(target, attacker_id, can_spread=True)
             # Kích hoạt aggro trụ nếu đánh tướng đồng minh trong tầm trụ
@@ -514,6 +536,7 @@ class GameEngine:
             killer_id = attacker_id if attacker_id in self.heroes else (
                 target["lastHitBy"] if (self.time - target["lastHitTime"] <= 6.0) else None
             )
+            self._kai_settle_bets(target, killer_id)
             if killer_id and killer_id in self.heroes:
                 self.heroes[killer_id]["kills"] += 1
                 self.grant_exp(killer_id, 140 + target["level"] * 25)
@@ -708,6 +731,11 @@ class GameEngine:
                 self._bach_dash(h, ang)
             return
 
+        # Vanh E (lần 2): quay về chỗ mèo đang đợi
+        if stype == "vanh_cat_dash" and self.time < h["catUntil"]:
+            self._vanh_return(h)
+            return
+
         # Đạt Trịnh E (lần 2): dịch chuyển tới viên bi số 8 và nổ sát thương quanh mình
         if stype == "eight_ball_teleport" and self.time < h["eightBallUntil"]:
             self._dat_eight_ball_recast(h)
@@ -737,18 +765,23 @@ class GameEngine:
         if h[cd_field] > 0 or h["mana"] < skill["mana"]:
             return
 
-        # Đăng E / R là chiêu lao tới: bị khoá chân thì không dùng được; R cần có mục tiêu trong tầm
+        # Chiêu lao tới của Đăng, Vanh, Kai: bị khoá chân thì không dùng được; R của Đăng, Kai cần có mục tiêu trong tầm
         flurry_target = None
-        if stype in ("dang_dash_punch", "dang_flurry") and self.time < h["rootUntil"]:
+        bet_target = None
+        if stype in ("dang_dash_punch", "dang_flurry", "vanh_cat_dash", "kai_cash_out") and self.time < h["rootUntil"]:
             return
         if stype == "dang_flurry":
             flurry_target = self._dang_pick_target(h, float(skill.get("range", 280.0)), ang)
             if flurry_target is None:
                 return
+        if stype == "kai_all_in":
+            bet_target = self._dang_pick_target(h, float(skill.get("range", 520.0)), ang)
+            if bet_target is None:
+                return
 
         self._break_stealth_on_action(h)
         h["mana"] -= skill["mana"]
-        if stype not in ("shunshin_counter", "susanoo_form", "cue_three_forms", "wind_dash"):
+        if stype not in ("shunshin_counter", "susanoo_form", "cue_three_forms", "wind_dash", "vanh_cat_dash"):
             h[cd_field] = skill_cd
         h["lastAttackTime"] = self.time
         h["animState"] = "skill"
@@ -800,6 +833,33 @@ class GameEngine:
             h["benchSlowDuration"] = float(skill.get("slowDuration", 0.75))
             h["animState"] = "skill"
             h["animActionUntil"] = self.time + charge_t + 0.1
+        elif stype == "vanh_triple_claw":
+            h["clawLeft"] = int(skill.get("hits", 3))
+            h["clawNext"] = self.time + float(skill.get("windup", 0.08))
+            h["clawDamage"] = dmg
+            h["animActionUntil"] = h["clawNext"] + float(skill.get("interval", 0.15)) * (h["clawLeft"] - 1) + 0.12
+        elif stype == "vanh_cat_dash":
+            self._vanh_cat_dash(h, skill, ang, dmg, skill_cd)
+        elif stype == "vanh_frenzy":
+            dur = float(skill.get("duration", 6.0))
+            h["frenzyUntil"] = self.time + dur
+            h["frenzyLifesteal"] = float(skill.get("lifesteal", 0.18)) + float(skill.get("lifestealPerRank", 0.0)) * (rank - 1)
+            h["speedBoostFactor"] = float(skill.get("speedBoost", 0.2))
+            h["speedBoostUntil"] = h["frenzyUntil"]
+            h["animActionUntil"] = self.time + 0.35
+            self.effects.append({"type": "vanh_frenzy", "x": h["x"], "y": h["y"], "radius": 70, "color": "#c2410c", "ttl": 0.5, "maxTtl": 0.5})
+        elif stype == "kai_dice":
+            self._kai_throw_dice(h, skill, inp, ang, dmg)
+        elif stype == "kai_cash_out":
+            self._start_dash(h, ang, float(skill.get("dash", 220.0)), float(skill.get("dashTime", 0.18)))
+            h["tripleUntil"] = self.time + float(skill.get("window", 4.0))
+            self.effects.append({"type": "kai_dash", "x": h["x"], "y": h["y"], "angle": ang, "radius": 40, "color": "#b45309", "ttl": 0.35, "maxTtl": 0.35})
+        elif stype == "kai_all_in":
+            h["betTarget"] = bet_target["id"]
+            h["betUntil"] = self.time + float(skill.get("duration", 6.0))
+            h["betBonus"] = float(skill.get("damageBonus", 0.15)) + float(skill.get("damageBonusPerRank", 0.0)) * (rank - 1)
+            h["animActionUntil"] = self.time + 0.35
+            self.effects.append({"type": "kai_bet", "x": bet_target["x"], "y": bet_target["y"], "radius": 46, "color": "#b45309", "ttl": 0.5, "maxTtl": 0.5})
         elif stype == "root_splash":
             # Minh Anh Q: vòng tròn tại con trỏ, 0.7s sau nổ dung dịch trắng khóa chặt địch
             rng = float(skill.get("range", 650.0))
@@ -1716,6 +1776,170 @@ class GameEngine:
         h["dangStaggerUntil"] = 0.0
         h["dangPunchUntil"] = 0.0
 
+    # ------------------------------------------------------------------
+    # Vanh - Cào Ba Nhát (Q), Ở Yên Đó Nhé (E), Lên Cơn (R)
+    # ------------------------------------------------------------------
+    def _start_dash(self, h: dict, ang: float, length: float, duration: float):
+        dest = {"x": h["x"] + math.cos(ang) * length, "y": h["y"] + math.sin(ang) * length, "radius": h["radius"], "prisonId": h.get("prisonId")}
+        self._clamp_to_map(dest)
+        h["aimAngle"] = ang
+        h["datDashStartX"], h["datDashStartY"] = h["x"], h["y"]
+        h["datDashEndX"], h["datDashEndY"] = dest["x"], dest["y"]
+        h["datDashStartTime"] = self.time
+        h["datDashDuration"] = max(0.05, duration)
+        h["datDashUntil"] = self.time + h["datDashDuration"]
+        h["animActionUntil"] = h["datDashUntil"] + 0.1
+
+    def _hit_enemies(self, h: dict, inside, dmg: float):
+        """Gây sát thương lên mọi tướng và lính địch cùng không gian mà inside(x, y, bán kính) trả về True."""
+        for o in self.heroes.values():
+            if o["team"] != h["team"] and o["alive"] and o.get("prisonId") == h.get("prisonId") and inside(o["x"], o["y"], o["radius"]):
+                self._apply_damage_to_hero(o, dmg, h["id"])
+        if not h.get("prisonId"):
+            for m in list(self.minions.values()):
+                if m["team"] != h["team"] and inside(m["x"], m["y"], m["radius"]):
+                    self._hit_minion(m, dmg, h["id"])
+
+    def _vanh_cat_dash(self, h: dict, skill: dict, ang: float, dmg: float, skill_cd: float):
+        sx, sy = h["x"], h["y"]
+        h["catX"], h["catY"] = sx, sy
+        h["catPrison"] = h.get("prisonId")
+        h["catMax"] = float(skill.get("window", 4.0))
+        h["catUntil"] = self.time + h["catMax"]
+        h["catCd"] = skill_cd
+        self._start_dash(h, ang, float(skill.get("dash", 280.0)), float(skill.get("dashTime", 0.18)))
+        ex, ey = h["datDashEndX"], h["datDashEndY"]
+        half = float(skill.get("width", 45.0))
+        dx, dy = ex - sx, ey - sy
+        len2 = dx * dx + dy * dy
+
+        def on_path(x, y, r):
+            t = 0.0 if len2 <= 0 else max(0.0, min(1.0, ((x - sx) * dx + (y - sy) * dy) / len2))
+            return dist(sx + dx * t, sy + dy * t, x, y) <= half + r
+        self.effects.append({"type": "vanh_dash", "x": sx, "y": sy, "angle": ang, "radius": math.sqrt(len2), "color": "#c2410c", "ttl": 0.35, "maxTtl": 0.35})
+        self._hit_enemies(h, on_path, dmg)
+
+    def _vanh_return(self, h: dict):
+        if self.time < h["rootUntil"] or h["datDashUntil"] > 0.0 or h["catPrison"] != h.get("prisonId"):
+            return
+        d = dist(h["x"], h["y"], h["catX"], h["catY"])
+        ang = math.atan2(h["catY"] - h["y"], h["catX"] - h["x"])
+        self._break_stealth_on_action(h)
+        self.effects.append({"type": "vanh_dash", "x": h["x"], "y": h["y"], "angle": ang, "radius": d, "color": "#c2410c", "ttl": 0.35, "maxTtl": 0.35})
+        self._start_dash(h, ang, d, max(0.12, min(0.35, d / 1800.0)))
+        h["catUntil"] = 0.0
+        h["cdE"] = max(h["cdE"], h["catCd"])
+        h["lastAttackTime"] = self.time
+        h["animState"] = "skill"
+        h["attackCombo"] = (h["attackCombo"] + 1) % 2
+
+    def _vanh_tick(self, h: dict):
+        """Từng nhát của Cào Ba Nhát; mèo đang đợi (E) cũng cào quanh chỗ nó."""
+        if h["frenzyUntil"] and self.time >= h["frenzyUntil"]:
+            h["frenzyUntil"] = 0.0  # hết Lên Cơn thì đuối sức
+            skill = self.config["heroes"][h["heroId"]]["skills"]["R"]
+            now_slow = h["slowFactor"] if self.time < h["slowUntil"] else 0.0
+            h["slowFactor"] = max(now_slow, float(skill.get("tiredSlow", 0.2)))
+            h["slowUntil"] = max(h["slowUntil"], self.time + float(skill.get("tiredDuration", 1.0)))
+        if not h["clawLeft"]:
+            return
+        if self.time < h["stunUntil"] or h["knockbackUntil"] > 0.0:
+            h["clawLeft"] = 0
+            return
+        if self.time < h["clawNext"]:
+            return
+        skill = self.config["heroes"][h["heroId"]]["skills"]["Q"]
+        n = int(skill.get("hits", 3)) - h["clawLeft"]
+        h["clawLeft"] -= 1
+        h["clawNext"] += float(skill.get("interval", 0.15))
+        rng, half = float(skill.get("range", 200.0)), math.radians(float(skill.get("angle", 100.0))) / 2.0
+        hx, hy, ang = h["x"], h["y"], h["aimAngle"]
+
+        def in_fan(x, y, r):
+            d = dist(hx, hy, x, y)
+            if d > rng + r:
+                return False
+            diff = abs((math.atan2(y - hy, x - hx) - ang + math.pi) % (2.0 * math.pi) - math.pi)
+            return diff <= half + math.asin(min(1.0, r / max(d, r)))
+        self.effects.append({"type": "vanh_claw", "x": hx, "y": hy, "angle": ang, "radius": rng, "color": "#c2410c", "ttl": 0.28, "maxTtl": 0.28, "n": n})
+        self._hit_enemies(h, in_fan, h["clawDamage"])
+        if self.time < h["catUntil"] and h["catPrison"] == h.get("prisonId"):
+            cx, cy, cr = h["catX"], h["catY"], float(skill.get("catRadius", 110.0))
+            self.effects.append({"type": "vanh_cat_claw", "x": cx, "y": cy, "radius": cr, "color": "#c2410c", "ttl": 0.28, "maxTtl": 0.28, "n": n})
+            self._hit_enemies(h, lambda x, y, r: dist(cx, cy, x, y) <= cr + r, h["clawDamage"] * float(skill.get("catRatio", 0.5)))
+
+    # ------------------------------------------------------------------
+    # Kai - Đổ Xúc Xắc (Q), Rút Vốn (E), Tất Tay (R)
+    # ------------------------------------------------------------------
+    def _kai_throw_dice(self, h: dict, skill: dict, inp: dict, ang: float, dmg: float):
+        tx, ty = self._ma_aim_point(h, inp, ang, float(skill.get("range", 450.0)))
+        d = max(1.0, dist(h["x"], h["y"], tx, ty))
+        speed = float(skill.get("speed", 760.0))
+        self.projectiles.append({
+            "ownerId": h["id"], "team": h["team"], "prisonId": h.get("prisonId"), "x": h["x"], "y": h["y"],
+            "vx": (tx - h["x"]) / d * speed, "vy": (ty - h["y"]) / d * speed, "radius": 14, "damage": dmg, "rangeLeft": d,
+            "color": "#b91c1c", "shape": "kai_dice", "angle": round(ang, 3), "isSkill": True, "kind": "kai_dice", "tx": tx, "ty": ty,
+        })
+
+    def _kai_dice_land(self, p: dict):
+        """Xúc xắc dừng: lộ mặt một nhịp ngắn rồi mới nổ, để địch kịp né."""
+        skill = self.config["heroes"][self.heroes[p["ownerId"]]["heroId"]]["skills"]["Q"]
+        face = random.randint(1, 6)
+        delay, rad = float(skill.get("delay", 0.3)), float(skill.get("radius", 100.0))
+        self.effects.append({"type": "kai_dice_land", "x": p["tx"], "y": p["ty"], "radius": rad, "color": "#b45309", "ttl": delay, "maxTtl": delay, "n": face})
+        self.delayed_strikes.append({"triggerAt": self.time + delay, "ownerId": p["ownerId"], "team": p["team"], "prisonId": p.get("prisonId"),
+                                     "x": p["tx"], "y": p["ty"], "radius": rad, "damage": p["damage"], "kind": "kai_dice", "face": face})
+
+    def _kai_dice_burst(self, s: dict):
+        skill = self.config["heroes"][self.heroes[s["ownerId"]]["heroId"]]["skills"]["Q"]
+        x, y, rad, face = s["x"], s["y"], s["radius"], s["face"]
+        dmg = s["damage"] * (1.0 + (float(skill.get("jackpotBonus", 0.5)) if face == 6 else 0.0))
+        self.effects.append({"type": "kai_dice_burst", "x": x, "y": y, "radius": rad, "color": "#b45309", "ttl": 0.45, "maxTtl": 0.45, "n": face})
+        for o in self.heroes.values():
+            if o["team"] == s["team"] or not o["alive"] or o.get("prisonId") != s.get("prisonId") or dist(x, y, o["x"], o["y"]) > rad + o["radius"]:
+                continue
+            self._apply_damage_to_hero(o, dmg, s["ownerId"])
+            if self._cc_immune(o):
+                continue
+            if face == 6:
+                o["stunUntil"] = max(o["stunUntil"], self.time + float(skill.get("stun", 0.8)))
+            elif face >= 4:
+                o["slowFactor"] = max(o["slowFactor"] if self.time < o["slowUntil"] else 0.0, float(skill.get("slow", 0.35)))
+                o["slowUntil"] = max(o["slowUntil"], self.time + float(skill.get("slowDuration", 1.5)))
+        if not s.get("prisonId"):
+            for m in list(self.minions.values()):
+                if m["team"] != s["team"] and dist(x, y, m["x"], m["y"]) <= rad + m["radius"]:
+                    self._hit_minion(m, dmg, s["ownerId"])
+
+    def _kai_settle_bets(self, dead: dict, killer_id: Optional[str]):
+        """Mục tiêu Tất Tay vừa chết: đội Kai hạ được thì thắng cược, chết vì lý do khác thì coi như thua."""
+        for k in self.heroes.values():
+            if k["betTarget"] != dead["id"]:
+                continue
+            killer = self.heroes.get(killer_id) if killer_id else None
+            if not killer or killer["team"] != k["team"]:
+                self._kai_lose_bet(k)
+                continue
+            skill = self.config["heroes"][k["heroId"]]["skills"]["R"]
+            k["betTarget"] = None
+            k["betUntil"] = 0.0
+            k["cdQ"] = k["cdE"] = 0.0
+            if k["alive"]:
+                k["betWinUntil"] = self.time + float(skill.get("winDuration", 5.0))
+                self.effects.append({"type": "kai_win", "x": k["x"], "y": k["y"], "radius": 60, "color": "#b45309", "ttl": 0.8, "maxTtl": 0.8})
+
+    def _kai_lose_bet(self, k: dict):
+        skill = self.config["heroes"][k["heroId"]]["skills"]["R"]
+        k["betTarget"] = None
+        k["betUntil"] = 0.0
+        k["cdR"] += float(skill.get("losePenalty", 6.0))
+        if k["alive"]:
+            self.effects.append({"type": "kai_lose", "x": k["x"], "y": k["y"], "radius": 40, "color": "#64748b", "ttl": 0.8, "maxTtl": 0.8})
+
+    def _bet_on(self, target: dict) -> float:
+        """Số giây còn lại của ván Tất Tay đặt lên tướng này (0 = không có)."""
+        return round(max([k["betUntil"] - self.time for k in self.heroes.values() if k["betTarget"] == target["id"]] + [0.0]), 2)
+
     def _dat_launch_balls(self, h: dict):
         """R thức 3: chọc ra 5 viên bi xòe đều góc phủ vùng tứ giác. Mỗi địch chỉ dính 1 lần/chiêu."""
         ang = h["cueQuadAngle"]
@@ -1766,6 +1990,12 @@ class GameEngine:
             h["windUntil"] = 0.0
             h["windPrepUntil"] = 0.0
             h["cdE"] = max(h["cdE"], h["windCd"])
+        if h["catUntil"] and (not h["alive"] or self.time >= h["catUntil"]):
+            # E của Vanh: hết giờ (hoặc chết) thì mèo tự chạy về, không quay lại được nữa
+            h["catUntil"] = 0.0
+            h["cdE"] = max(h["cdE"], h["catCd"])
+        if h["betTarget"] and self.time >= h["betUntil"]:
+            self._kai_lose_bet(h)
 
     def _step(self, dt: float):
         if self.winner:
@@ -1775,6 +2005,8 @@ class GameEngine:
         # Cập nhật hiệu ứng hình ảnh
         self.effects = [e for e in self.effects if e["ttl"] > dt]
         for e in self.effects:
+            # Giữ thời gian sống gốc: thiếu maxTtl thì client tưởng mỗi snapshot là một hiệu ứng mới và vẽ chồng
+            e.setdefault("maxTtl", e["ttl"])
             e["ttl"] -= dt
             if e.get("type") == "healing_aura":
                 owner = self.heroes.get(e.get("ownerId"))
@@ -1822,6 +2054,9 @@ class GameEngine:
         for s in self.delayed_strikes:
             if self.time >= s["triggerAt"] and s.get("kind") == "ma_root":
                 self._ma_root_burst(s)
+                continue
+            if self.time >= s["triggerAt"] and s.get("kind") == "kai_dice":
+                self._kai_dice_burst(s)
                 continue
             if self.time >= s["triggerAt"]:
                 tx, ty, rad, indra_dmg = s["x"], s["y"], s["radius"], s["damage"]
@@ -1898,6 +2133,11 @@ class GameEngine:
                     h["rage"] = 0.0
                     h["bloodUntil"] = 0.0
                     h["tauntUntil"] = 0.0
+                    h["clawLeft"] = 0
+                    h["frenzyUntil"] = 0.0
+                    h["tripleUntil"] = 0.0
+                    h["betWinUntil"] = 0.0
+                    h["datDashUntil"] = 0.0
                     self._dang_cancel(h)
                     f = self.config["fountains"][h["team"]]
                     h["x"] = float(f["x"])
@@ -1908,6 +2148,7 @@ class GameEngine:
             h["atkTimer"] = max(0.0, h["atkTimer"] - dt)
 
             self._tick_rage(h, dt)
+            self._vanh_tick(h)
 
             if h["qPendingCd"]:
                 q_sk = self.config["heroes"][h["heroId"]]["skills"]["Q"]
@@ -2284,6 +2525,10 @@ class GameEngine:
                 atk_spd_mult = (1.0 + float(h.get("batonAttackSpeedBoost", 0.25))) if is_baton else 1.0
                 if self.time < h["bloodUntil"]:
                     atk_spd_mult += float((self._hot_blood(h) or {}).get("attackSpeed", 0.2))
+                if self.time < h["frenzyUntil"]:  # Vanh: Lên Cơn
+                    atk_spd_mult += float(self.config["heroes"][h["heroId"]]["skills"]["R"].get("attackSpeed", 0.4))
+                if self.time < h["betWinUntil"]:  # Kai: thắng Tất Tay
+                    atk_spd_mult += float(self.config["heroes"][h["heroId"]]["skills"]["R"].get("winAttackSpeed", 0.4))
                 h["atkTimer"] = h["attackCooldown"] / atk_spd_mult
                 h["lastAttackTime"] = self.time
                 self._break_stealth_on_action(h)
@@ -2336,22 +2581,30 @@ class GameEngine:
                     self._bach_throw_kunai(h, ang)
                 else:
                     atk_color = "#a855f7" if (tpl.get("attackShape") == "slash_arc" and self.time < h["susanooUntil"]) else tpl.get("attackColor", "#f8fafc")
-                    self.projectiles.append({
-                        "ownerId": h["id"],
-                        "team": h["team"],
-                        "prisonId": h.get("prisonId"),
-                        "x": h["x"] + math.cos(ang) * (h["radius"] + 6),
-                        "y": h["y"] + math.sin(ang) * (h["radius"] + 6),
-                        "vx": math.cos(ang) * h["projectileSpeed"],
-                        "vy": math.sin(ang) * h["projectileSpeed"],
-                        "radius": 12 if tpl.get("attackShape") == "slash_arc" else (11 if tpl.get("attackShape") == "boxing_glove" else (10 if tpl.get("attackShape") == "basketball" else (9 if tpl.get("attackShape") == "billiard_ball" else (8 if tpl.get("attackShape") == "shuttlecock" else 7)))),
-                        "damage": h["damage"] * self._blood_mult(h),
-                        "rangeLeft": h["attackRange"] + 25,
-                        "color": atk_color,
-                        "shape": tpl.get("attackShape", "orb"),
-                        "angle": round(ang, 3),
-                        "isSkill": False,
-                    })
+                    shots, ratio = (ang,), 1.0
+                    if self.time < h["tripleUntil"]:  # Kai: đòn đầu tiên sau Rút Vốn ném ba xu cùng lúc
+                        h["tripleUntil"] = 0.0
+                        e_skill = tpl["skills"]["E"]
+                        ratio = float(e_skill.get("chipRatio", 0.6))
+                        spread = float(e_skill.get("chipSpread", 0.12))
+                        shots = (ang - spread, ang, ang + spread)
+                    for a in shots:
+                        self.projectiles.append({
+                            "ownerId": h["id"],
+                            "team": h["team"],
+                            "prisonId": h.get("prisonId"),
+                            "x": h["x"] + math.cos(a) * (h["radius"] + 6),
+                            "y": h["y"] + math.sin(a) * (h["radius"] + 6),
+                            "vx": math.cos(a) * h["projectileSpeed"],
+                            "vy": math.sin(a) * h["projectileSpeed"],
+                            "radius": 12 if tpl.get("attackShape") == "slash_arc" else (11 if tpl.get("attackShape") == "boxing_glove" else (10 if tpl.get("attackShape") == "basketball" else (9 if tpl.get("attackShape") == "billiard_ball" else (8 if tpl.get("attackShape") == "shuttlecock" else 7)))),
+                            "damage": h["damage"] * self._blood_mult(h) * ratio,
+                            "rangeLeft": h["attackRange"] + 25,
+                            "color": atk_color,
+                            "shape": tpl.get("attackShape", "orb"),
+                            "angle": round(a, 3),
+                            "isSkill": False,
+                        })
 
         # Lực tách mềm giữa các tướng cùng không gian tránh chồng đè
         hero_list = [h for h in self.heroes.values() if h["alive"]]
@@ -2534,8 +2787,10 @@ class GameEngine:
                 alive_proj.append(p)
                 continue
             if p["rangeLeft"] <= 0:
+                if kind_pre == "kai_dice":
+                    self._kai_dice_land(p)
                 continue
-            if kind_pre == "decor":
+            if kind_pre in ("decor", "kai_dice"):
                 alive_proj.append(p)
                 continue
             if kind_pre in ("cue_ball", "kunai"):
@@ -2820,8 +3075,8 @@ class GameEngine:
                 "lockR": round(max(0.0, h["cueFormLock"] - self.time), 2) if (h["cueFormNext"] and self.time < h["cueFormUntil"]) else 0.0,
                 "rForm": h["cueFormNext"] if self.time < h["cueFormUntil"] else 0,
                 "recastE": round(max(0.0, h["eightBallUntil"] - self.time), 2) if self.time < h["eightBallUntil"]
-                else (round(max(0.0, h["windUntil"] - self.time), 2) if self.time < h["windUntil"] else 0.0),
-                "recastEMax": h["eightBallMax"] if self.time < h["eightBallUntil"] else h["windMax"],
+                else round(max(0.0, h["windUntil"] - self.time, h["catUntil"] - self.time), 2),
+                "recastEMax": h["eightBallMax"] if self.time < h["eightBallUntil"] else (h["catMax"] if self.time < h["catUntil"] else h["windMax"]),
                 "cueSpin": self.time < h["cueSpinUntil"],
                 "cueGiant": self.time < h["cueGiantUntil"],
                 "cueThrust": self.time < h["cueThrustUntil"],
@@ -2838,6 +3093,13 @@ class GameEngine:
                 "dangStagger": self.time < h["dangStaggerUntil"],
                 "dangWind": h["dangRStage"] == 1 and self.time < h["dangRNext"],
                 "dangPunch": h["dangPunch"] if self.time < h["dangPunchUntil"] else 0,
+                # Vanh: chỗ mèo đang đợi (None = đi cạnh chủ), còn bao lâu hết Lên Cơn
+                "cat": [round(h["catX"], 1), round(h["catY"], 1)] if self.time < h["catUntil"] and h["catPrison"] == h.get("prisonId") else None,
+                "frenzy": round(max(0.0, h["frenzyUntil"] - self.time), 2),
+                # Kai: sắp ném ba xu, đang thắng cược; bet = ván Tất Tay đang đặt lên tướng này
+                "triple": self.time < h["tripleUntil"],
+                "betWin": round(max(0.0, h["betWinUntil"] - self.time), 2),
+                "bet": self._bet_on(h),
                 "windState": (1 if self.time < h["windPrepUntil"] else 2) if self.time < h["windUntil"] else 0,
                 "kunai": h["kunaiCharges"] if self.time < h["kunaiUntil"] else 0,
                 "recastRMax": h["cueFormWindow"] if h["cueFormNext"] else (h["maZoneMax"] if self.time < h["maZoneUntil"] else 8.0),
@@ -2900,6 +3162,7 @@ class GameEngine:
                     "color": e.get("color", "#fff"),
                     "ttl": round(e["ttl"], 2),
                     "maxTtl": round(e.get("maxTtl", e["ttl"]), 2),
+                    **({"n": e["n"]} if "n" in e else {}),  # mặt xúc xắc / nhát cào thứ mấy
                 }
                 for e in self.effects
             ],

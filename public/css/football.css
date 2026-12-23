@@ -120,7 +120,25 @@
 .fb-mine .lose em { color: #fca5a5; }
 .fb-mine .empty { margin: 24px 12px; text-align: center; color: #cbb68f; line-height: 1.5; }
 
+.fb-mine .cash { border-color: #dfa94f; }
+.fb-mine .cash em { color: #fde68a; }
+.fb-mine article ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.fb-mine article li { display: flex; justify-content: space-between; gap: 10px; padding: 1.5px 0; color: #d6c3a0; }
+.fb-mine li.win b { color: #86efac; }
+.fb-mine li.lose b { color: #fca5a5; }
+.fb-cash { width: 100%; margin-top: 8px; padding: 8px; cursor: pointer; font: 800 13.5px/1.2 inherit; font-family: inherit; color: #1c1006; background: #f3cf85; border: 0; border-radius: 7px; font-variant-numeric: tabular-nums; }
+.fb-cash:disabled { cursor: default; color: #cbb68f; background: #3d2917; }
+.fb-cash:focus-visible, .fb-mode button:focus-visible, .fb-legs button:focus-visible { outline: 2px solid #fde68a; outline-offset: 1px; }
+
 /* phiếu cược */
+.fb-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-bottom: 8px; padding: 3px; border-radius: 8px; background: #2c1b10; }
+.fb-mode button { padding: 5px; cursor: pointer; font: 700 13px/1.2 inherit; font-family: inherit; color: #cbb68f; background: none; border: 0; border-radius: 6px; }
+.fb-mode button.active { color: #1c1006; background: #f3cf85; }
+.fb-legs { margin: 0 0 6px; padding: 0; list-style: none; font-size: 13px; }
+.fb-legs li { display: flex; align-items: center; gap: 8px; padding: 1px 0; color: #e9dcc0; }
+.fb-legs li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-legs li b { font-variant-numeric: tabular-nums; color: #cbb68f; }
+.fb-legs button { width: 24px; height: 24px; cursor: pointer; color: #fca5a5; background: none; border: 0; border-radius: 5px; }
 .fb-slip { flex: none; padding: 9px 12px 11px; background: #100906; border-top: 1.5px solid rgba(217, 160, 74, .45); }
 .fb-slip-head { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; font-size: 14px; }
 .fb-slip-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

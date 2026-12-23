@@ -1006,6 +1006,11 @@
         <div id="fb-odds" class="fb-odds"></div>
         <div id="fb-mine" class="fb-mine hidden"></div>
         <div class="fb-slip">
+          <div class="fb-mode" role="group" aria-label="Loại phiếu">
+            <button type="button" class="active" data-mode="single" aria-pressed="true">Cược đơn</button>
+            <button type="button" data-mode="parlay" aria-pressed="false">Cược xiên</button>
+          </div>
+          <ul id="fb-legs" class="fb-legs hidden"></ul>
           <div class="fb-slip-head"><span id="fb-slip-name">Chọn một cửa ở bảng kèo để cược</span><b id="fb-slip-odds"></b></div>
           <div class="fb-slip-money"><span>Tiền cược <b id="fb-stake">0</b></span><span>Thắng nhận <b id="fb-win">0</b></span></div>
           <div class="bac-chips" role="group" aria-label="Cộng thêm tiền cược">

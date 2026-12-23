@@ -35,6 +35,7 @@ const PROJ_THEME = {
   boxing_glove_v2: { color: 0xf472b6, color2: 0xfce7f3, kind: 'spark' }, // Đăng v2: đấm găng boxing hồng
   cat_claw_slash: { color: 0xfb923c, color2: 0xfffbeb, kind: 'spark' }, // Vanh: vết xước mèo cào
   casino_chip: { color: 0xf59e0b, color2: 0xdc2626, kind: 'spark' },    // Kai: xu bet casino
+  kai_dice: { color: 0x7f1d1d, color2: 0xb45309, kind: 'spark' },       // Kai Q: xúc xắc
   handcuffs: { color: 0xe2e8f0, color2: 0x93c5fd, kind: 'spark' },      // Dũng R: còng tay
   eight_ball: { color: 0x4c1d95, color2: 0x1e1b4b, kind: 'spark' },
   void_eye: { color: 0x7e22ce, color2: 0x1e1b4b, kind: 'spark' },      // Bách Q: mắt hư không
@@ -43,6 +44,16 @@ const PROJ_THEME = {
 const GOLD = 0xfde68a;
 const HEAL = 0x4ade80;
 const CHEST_Y = 28;
+
+// Vòng sóng và cột sáng cộng thẳng vào nền nên màu nhạt (vàng, trắng, xanh trời) dễ cháy trắng.
+// Hạ các màu đó về chung một mức sáng; màu vốn đã tối giữ nguyên.
+const MAX_GLOW = 0.22; // độ sáng chung
+const MAX_CHANNEL = 0.62; // kênh màu mạnh nhất (tím, cam ít sáng chung nhưng vẫn gắt)
+function softGlow(hex) {
+  const c = new THREE.Color(hex);
+  const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  return c.multiplyScalar(Math.min(1, MAX_GLOW / Math.max(lum, 1e-4), MAX_CHANNEL / Math.max(c.r, c.g, c.b, 1e-4)));
+}
 
 const _c = new THREE.Color();
 const _c2 = new THREE.Color();
@@ -469,11 +480,11 @@ export class HeroFX {
   }
 
   ring(x, z, color, r0, r1, life, y = 2) {
-    this.rings.add({ x, z, y, color, r0, r1, life });
+    this.rings.add({ x, z, y, color: softGlow(color), r0, r1, life });
   }
 
   beam(x, z, color, radius, height, life) {
-    this.beams.add({ x, z, color, radius, height, life });
+    this.beams.add({ x, z, color: softGlow(color), radius, height, life });
   }
 
   swipe(x, z, angle, color, radius, dir = 1, life = 0.2, y = CHEST_Y) {
@@ -608,10 +619,7 @@ export class HeroFX {
       this.particles.spawn(h.x + Math.cos(a) * r, 6 + rnd() * 30, h.y + Math.sin(a) * r, 0, 70 + rnd() * 60, 0,
         rnd() < 0.7 ? 0x9333ea : 0x60a5fa, 7 + rnd() * 5, 0.6 + rnd() * 0.3, -30, 1.0, -0.4);
     }
-    if (!p.susanoo && h.susanoo) {
-      this.beam(h.x, h.y, 0x9333ea, 46, 220, 0.7);
-      this.ring(h.x, h.y, 0xa855f7, 20, 130, 0.6);
-    }
+    // (lúc bật: vòng và cột tím do hiệu ứng 'indra' server gửi, không vẽ thêm lần nữa ở đây)
     // Amaterasu: lửa đen đỏ cháy trên người bị dính
     if (h.amaterasu && rnd() < 0.8 * rate) {
       const a = rnd() * Math.PI * 2;
@@ -717,9 +725,8 @@ export class HeroFX {
             this.number(h.x, h.y, '+' + Math.round(-dmg), '#4ade80', false);
           }
           if (h.level > p.level) {
-            this.beam(h.x, h.y, GOLD, 22, 260, 1.0);
+            // cột sáng và hạt do hiệu ứng 'levelup' server gửi
             this.ring(h.x, h.y, GOLD, 8, 100, 0.7);
-            this.rise(h.x, h.y, 30, GOLD, 40, 190, 8, 1.2);
             if (mesh) flashHero(mesh, 0.9, GOLD);
             this.number(h.x, h.y, 'LEVEL UP!', '#fde68a', true);
           }
@@ -729,8 +736,9 @@ export class HeroFX {
             this.lastAttack.set(h.id, this.now);
             this._attackFx(h, heroCol);
           }
-          // Đạt Trịnh, Minh Anh, Đăng có hiệu ứng riêng cho từng chiêu -> bỏ vầng sáng chung khi tung chiêu
-          if (h.anim === 'skill' && p.anim !== 'skill' && h.heroId !== 'dat_trinh' && h.heroId !== 'minh_anh' && h.heroId !== 'dang') {
+          // Đạt Trịnh, Minh Anh, Đăng, Vanh, Kai có hiệu ứng riêng cho từng chiêu -> bỏ vầng sáng chung khi tung chiêu
+          // Lúc bật Susanoo cũng bỏ, vì chiêu đã có vòng và cột tím riêng
+          if (h.anim === 'skill' && p.anim !== 'skill' && !(h.susanoo && !p.susanoo) && h.heroId !== 'dat_trinh' && h.heroId !== 'minh_anh' && h.heroId !== 'dang' && h.heroId !== 'vanh' && h.heroId !== 'kai') {
             this.ring(h.x, h.y, heroCol, 12, 75, 0.45);
             this.rise(h.x, h.y, 26, heroCol, 16, 170, 6, 0.6);
             this.beam(h.x, h.y, heroCol, 24, 110, 0.35);
@@ -888,8 +896,10 @@ export class HeroFX {
       const maxTtl = e.maxTtl || e.ttl;
       if (e.ttl < maxTtl - 0.15) continue; // chỉ hiệu ứng mới sinh
       const key = `${e.type}|${Math.round(e.x)}|${Math.round(e.y)}|${maxTtl}`;
-      if (this.seenEffects.has(key)) continue;
-      this.seenEffects.set(key, now + maxTtl + 0.5);
+      // Gia hạn khi còn thấy hiệu ứng; hết hạn thì lần sau cùng chỗ (vd. nhịp hồi máu mỗi giây) vẫn được vẽ
+      const known = this.seenEffects.get(key) > now;
+      this.seenEffects.set(key, now + 0.25);
+      if (known) continue;
       this._spawnServerEffect(e);
     }
     if (this.seenEffects.size > 64) {
@@ -898,7 +908,8 @@ export class HeroFX {
   }
 
   _spawnServerEffect(e) {
-    if (e.type && (e.type.startsWith('ma_') || e.type.startsWith('dang_'))) return; // chiêu Minh Anh, Đăng do minhAnhAssets.js, dangAssets.js vẽ
+    // chiêu Minh Anh, Đăng, Vanh, Kai do minhAnhAssets.js, dangAssets.js, vanhAssets.js, kaiAssets.js vẽ
+    if (e.type && /^(ma|dang|vanh|kai)_/.test(e.type)) return;
     let col = 0xffffff;
     if (e.color && e.color[0] === '#') col = parseInt(e.color.slice(1, 7), 16);
     _c2.setHex(col);
@@ -1015,7 +1026,7 @@ export class HeroFX {
         this.burst(e.x, 26, e.y, 0xcbd5e1, 6, 140, 4, 0.25, { up: 0.3, grav: 200, color2: 0x64748b });
         break;
       case 'bach_kunai_ready':
-        this.ring(e.x, e.y, 0x94a3b8, 10, 55, 0.35);
+        this.ring(e.x, e.y, 0x334155, 10, 55, 0.35);
         break;
       case 'eight_tp':
         this.burst(e.x, 24, e.y, 0x3b0764, 8, 90, 6, 0.35, { up: 0.5, grav: 0 });

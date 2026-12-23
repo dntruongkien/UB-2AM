@@ -1,4 +1,6 @@
 import asyncio
+import gzip
+import hashlib
 import json
 import os
 import socket
@@ -37,6 +39,8 @@ SNAPSHOT_HZ = int(os.environ.get("SNAPSHOT_HZ", 60))
 # Thời gian giữ chỗ khi rớt mạng (giây)
 GRACE_PLAYING = 60.0
 GRACE_LOBBY = 15.0
+# Nối lại bằng token mà kết nối cũ chưa đóng: chờ kết nối cũ trả lời bao lâu (giây)
+PROBE_TIMEOUT = 1.5
 
 
 class Conn:
@@ -52,6 +56,7 @@ class Conn:
         self.ctrl = []
         self.latest_state = None
         self.event = asyncio.Event()
+        self.probe_id = None  # mã đang hỏi thăm, xoá khi client trả lời
         self.task = asyncio.create_task(self._writer())
 
     def send(self, payload: dict):
@@ -94,6 +99,7 @@ bac_table = None  # bàn Baccarat 7xbet dùng chung
 bac_viewers = set()  # player_id đang ngồi bàn Baccarat
 fb_table = None  # trận Bet Bóng 7xbet dùng chung
 fb_viewers = set()  # player_id đang xem trận
+fb_slips = {}  # player_id -> các cửa đang chọn trên phiếu xiên, để server báo giá theo từng giây
 fps_rooms = None  # các phòng đấu Valorant (UB Tactical), tạo khi server khởi động
 SERVER_START_BONUS = 1_000_000
 LOGIN_FAIL_WINDOW = 300.0
@@ -190,6 +196,8 @@ async def _leave_after(player_id: str, delay: float):
     if player_id in clients:
         return  # đã kết nối lại
     _forget_player(player_id)
+    if fps_rooms and fps_rooms.room_of(player_id):
+        _fps_leave(player_id, time.monotonic())
     room = room_manager.leave_room(player_id)
     if room:
         await broadcast_room(room)
@@ -210,9 +218,42 @@ async def _leave_now(player_id: str):
         await broadcast_room(room)
 
 
-def _resolve_identity(token: str):
+async def _close_ws(ws):
+    try:
+        await ws.close()
+    except Exception:
+        pass
+
+
+async def _probe_alive(conn: Conn) -> bool:
+    """Kết nối cũ còn sống không? Hỏi một câu rồi chờ client trả lời đúng mã đó."""
+    if conn.probe_id is None:
+        conn.probe_id = uuid.uuid4().hex[:8]
+        conn.send({"type": "probe", "n": conn.probe_id})
+    end = time.monotonic() + PROBE_TIMEOUT
+    while time.monotonic() < end:
+        if conn.probe_id is None:
+            return True
+        if conn.ws.closed:
+            return False
+        await asyncio.sleep(0.05)
+    return conn.probe_id is None
+
+
+async def _resolve_identity(token: str):
     """Trả về (player_id, token, resumed)."""
     pid = sessions.get(token) if token else None
+    old = clients.get(pid) if pid else None
+    if old:
+        # Đổi Wi-Fi sang 4G: client đã nối lại nhưng server chưa biết kết nối cũ đứt.
+        # Còn sống thật (nhân đôi tab, tab mới mang theo token cũ) thì tab mới là người chơi khác.
+        alive = await _probe_alive(old)
+        if clients.get(pid) is old and not alive:
+            clients.pop(pid)
+            old.close()
+            asyncio.create_task(_close_ws(old.ws))
+        # Trong lúc chờ, kết nối cũ có thể đã tự đóng và hết hạn giữ chỗ
+        pid = sessions.get(token)
     if pid and pid not in clients:
         task = pending_leave.pop(pid, None)
         if task:
@@ -228,14 +269,18 @@ def _resolve_identity(token: str):
 async def ws_handler(request: web.Request):
     ws = web.WebSocketResponse(heartbeat=10.0, compress=True)
     await ws.prepare(request)
-    player_id, token, resumed = _resolve_identity(request.query.get("token", ""))
+    player_id, token, resumed = await _resolve_identity(request.query.get("token", ""))
     conn = Conn(ws)
     clients[player_id] = conn
     profile = await _attach_account(player_id, request.query.get("auth", ""))
     conn.send({
         "type": "welcome", "playerId": player_id, "token": token, "resumed": resumed,
         "account": _public_account(profile),
+        "fpsRoom": bool(fps_rooms and fps_rooms.room_of(player_id)),
     })
+    if fps_rooms and fps_rooms.room_of(player_id):
+        conn.send({"type": "fps_joined", "id": player_id})
+        _fps_set_online(player_id, True, time.monotonic())
 
     room = room_manager.get_room_by_player(player_id)
     if room and player_id in room.players:
@@ -254,7 +299,10 @@ async def ws_handler(request: web.Request):
                 continue
 
             mtype = data.get("type")
-            if mtype == "auth":
+            if mtype == "alive":
+                if data.get("n") == conn.probe_id:
+                    conn.probe_id = None
+            elif mtype == "auth":
                 # Đăng nhập / đăng xuất ngay trên kết nối hiện tại
                 profile = await _attach_account(player_id, str(data.get("token", "")))
                 await send_json(conn, {"type": "account", "account": _public_account(profile)})
@@ -262,7 +310,7 @@ async def ws_handler(request: web.Request):
                 await _handle_taixiu(player_id, conn, mtype, data)
             elif mtype in ("bac_join", "bac_leave", "bac_bet"):
                 await _handle_baccarat(player_id, conn, mtype, data)
-            elif mtype in ("fb_join", "fb_leave", "fb_bet"):
+            elif mtype in ("fb_join", "fb_leave", "fb_bet", "fb_slip", "fb_cash"):
                 await _handle_football(player_id, conn, mtype, data)
             elif isinstance(mtype, str) and mtype.startswith("fps_"):
                 await _handle_fps(player_id, conn, mtype, data)
@@ -369,22 +417,27 @@ async def ws_handler(request: web.Request):
                         for pid in list(room.players.keys()):
                             await send_json(clients.get(pid), payload)
     finally:
-        tx_viewers.discard(player_id)
-        bac_viewers.discard(player_id)
-        fb_viewers.discard(player_id)
-        if fps_rooms and fps_rooms.room_of(player_id):
-            _fps_leave(player_id, time.monotonic())
         conn.close()
+        # Kết nối mới đã thế chỗ thì kết nối cũ không được đụng vào trạng thái của người chơi nữa
         if clients.get(player_id) is conn:
             clients.pop(player_id, None)
+            tx_viewers.discard(player_id)
+            bac_viewers.discard(player_id)
+            fb_viewers.discard(player_id)
+            fb_slips.pop(player_id, None)
             room = room_manager.get_room_by_player(player_id)
-            if room and player_id in room.players:
-                room.players[player_id].online = False
-                if room.engine:
-                    room.engine.clear_input(player_id)
-                grace = GRACE_PLAYING if room.state == "playing" else GRACE_LOBBY
+            fps_room = fps_rooms.room_of(player_id) if fps_rooms else None
+            if room or fps_room:
+                playing = "playing" in (room and room.state, fps_room and fps_room.state)
+                grace = GRACE_PLAYING if playing else GRACE_LOBBY
                 pending_leave[player_id] = asyncio.create_task(_leave_after(player_id, grace))
-                await broadcast_room(room)
+                if fps_room:
+                    _fps_set_online(player_id, False, time.monotonic())
+                if room and player_id in room.players:
+                    room.players[player_id].online = False
+                    if room.engine:
+                        room.engine.clear_input(player_id)
+                    await broadcast_room(room)
             else:
                 _forget_player(player_id)
 
@@ -446,14 +499,21 @@ async def _tx_broadcast_leaderboard(target_conn=None, only_if_changed=False):
             tx_viewers.discard(pid)
 
 
+# Tin kết quả -> tên ván trong bảng cược đang treo (Bet Bóng ghi riêng ra football_open.json)
+HOLD_GAMES = {"tx_result": "taixiu", "bac_result": "baccarat"}
+
+
 async def _tx_pay(results, msg_type="tx_result"):
-    paid_any = False
+    game = HOLD_GAMES.get(msg_type)
     for res in results:
         profile = None
-        if res["payout"] > 0:
+        if res["payout"] > 0 or game:
             try:
-                profile = await asyncio.to_thread(accounts.adjust_wallet, res["userId"], res["payout"])
-                paid_any = True
+                paid = await asyncio.to_thread(
+                    accounts.adjust_wallet, res["userId"], res["payout"], game, -res["bet"] if game else 0
+                )
+                if res["payout"] > 0:
+                    profile = paid
             except Exception as exc:
                 print(f"[7xbet] trả thưởng lỗi: {exc}", flush=True)
         res["balance"] = profile["walletBalance"] if profile else None
@@ -488,11 +548,11 @@ async def _handle_taixiu(player_id: str, conn, mtype: str, data: dict):
             conn.send({"type": "tx_error", "message": err})
             return
         session = tx_table.session
-        profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, -amount)
+        profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, -amount, "taixiu", amount)
         # Trong lúc trừ tiền, phiên có thể đã khoá cược: hoàn lại
         err = tx_table.check_bet(player_id, side, amount)
         if err or tx_table.session != session:
-            profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, amount)
+            profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, amount, "taixiu", -amount)
             _push_account(user_id, profile)
             conn.send({"type": "tx_error", "message": err or "Phiên đã đổi, tiền cược đã được hoàn lại."})
             return
@@ -565,11 +625,11 @@ async def _handle_baccarat(player_id: str, conn, mtype: str, data: dict):
             return
         total = sum(bets.values())
         round_no = bac_table.round
-        profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, -total)
+        profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, -total, "baccarat", total)
         # Trong lúc trừ tiền, ván có thể đã khoá cược: hoàn lại
         err = bac_table.check_bet(player_id, bets)
         if err or bac_table.round != round_no:
-            profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, total)
+            profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, total, "baccarat", -total)
             _push_account(user_id, profile)
             conn.send({"type": "bac_error", "message": err or "Ván đã đổi, tiền cược đã được hoàn lại."})
             return
@@ -603,7 +663,12 @@ async def baccarat_loop():
 def _fb_state_for(player_id: str, state: dict) -> dict:
     acc = player_accounts.get(player_id)
     mine = fb_table.my_bets(acc["id"]) if acc else []
-    return {**state, "type": "fb_state", "myBets": mine, "viewers": len(fb_viewers)}
+    slip = None
+    if player_id in fb_slips:
+        legs = fb_slips[player_id]
+        odds, why = fb_table.price_parlay(legs)
+        slip = {"legs": legs, "odds": odds, "why": why}
+    return {**state, "type": "fb_state", "myBets": mine, "slip": slip, "viewers": len(fb_viewers)}
 
 
 def _fb_broadcast(now: float):
@@ -653,12 +718,25 @@ async def _handle_football(player_id: str, conn, mtype: str, data: dict):
         return
     if mtype == "fb_leave":
         fb_viewers.discard(player_id)
+        fb_slips.pop(player_id, None)
+        return
+    if mtype == "fb_slip":
+        legs = data.get("legs")
+        if isinstance(legs, list) and 2 <= len(legs) <= 4 and all(isinstance(x, dict) for x in legs):
+            fb_slips[player_id] = [{k: x.get(k) for k in ("market", "sel", "line")} for x in legs]
+        else:
+            fb_slips.pop(player_id, None)
+        conn.send(_fb_state_for(player_id, fb_table.public_state(time.monotonic())))
         return
     acc = player_accounts.get(player_id)
     if not acc:
         conn.send({"type": "fb_error", "message": "Bạn cần đăng nhập để chơi 7xbet."})
         return
     user_id = acc["id"]
+    if mtype == "fb_cash":
+        err = fb_table.cash_out(user_id, data)  # football_loop trả tiền ngay ở nhịp kế tiếp
+        conn.send({"type": "fb_error", "message": err} if err else _fb_state_for(player_id, fb_table.public_state(time.monotonic())))
+        return
     try:
         _, err = fb_table.quote(user_id, data)
         if err:
@@ -803,6 +881,15 @@ def _fps_leave(player_id: str, now: float):
         _fps_room_broadcast(room, now)
 
 
+def _fps_set_online(player_id: str, online: bool, now: float):
+    """Rớt mạng / vào lại: giữ nguyên chỗ trong phòng, báo cho mọi người."""
+    room, events = fps_rooms.set_online(player_id, online, now)
+    if room:
+        _fps_emit(room, events)
+        _fps_room_broadcast(room, now)
+        _fps_match_broadcast(room, now)
+
+
 def _owned_skin(player_id: str, weapon, skin):
     """Skin súng client báo đang cầm. None nếu không phải của súng này hoặc tài khoản chưa sở hữu."""
     item = SHOP_BY_ID.get(skin) if isinstance(skin, str) else None
@@ -913,8 +1000,28 @@ async def fps_loop():
             print(f"[fps_loop error] {exc}", flush=True)
 
 
+async def backup_loop():
+    """Mỗi ngày một bản sao lưu tài khoản. Kiểm tra mỗi giờ để server mở nhiều ngày vẫn có bản mới."""
+    while True:
+        await asyncio.sleep(3600)
+        await _backup_accounts()
+
+
+async def _backup_accounts():
+    try:
+        path = await asyncio.to_thread(accounts.backup_daily)
+        if path:
+            print(f"[accounts] đã sao lưu tài khoản vào {path}", flush=True)
+    except Exception as exc:  # không sao lưu được (hết đĩa...) thì game vẫn phải chạy
+        print(f"[accounts] sao lưu lỗi: {exc}", flush=True)
+
+
 async def on_startup(app: web.Application):
     _enable_high_res_timer()
+    await _backup_accounts()
+    app["backup_task"] = asyncio.create_task(backup_loop())
+    for user_id, game, amount in await asyncio.to_thread(accounts.refund_open_bets):
+        print(f"[7xbet] hoàn {amount:,} VND cược {game} đang treo cho tài khoản {user_id}.", flush=True)
     credited_accounts = await asyncio.to_thread(accounts.credit_all_wallets, SERVER_START_BONUS)
     print(
         f"[accounts] Added {SERVER_START_BONUS:,} VND to {credited_accounts} accounts at server startup.",
@@ -940,6 +1047,7 @@ async def on_startup(app: web.Application):
 
 
 async def on_cleanup(app: web.Application):
+    app["backup_task"].cancel()
     app["game_loop_task"].cancel()
     app["taixiu_task"].cancel()
     app["baccarat_task"].cancel()
@@ -947,8 +1055,61 @@ async def on_cleanup(app: web.Application):
     app["fps_task"].cancel()
 
 
+# File chữ được nén khi gửi: cả game từ 1,7 MB còn khoảng 0,5 MB. Ghi rõ kiểu nội dung vì
+# Windows có máy đăng ký .js thành text/plain, trình duyệt sẽ từ chối chạy module.
+TEXT_TYPES = {
+    ".html": "text/html", ".js": "text/javascript", ".css": "text/css",
+    ".json": "application/json", ".svg": "image/svg+xml",
+}
+_gzip_cache = {}  # đường dẫn -> (mtime_ns, size, body đã nén, etag)
+
+
+def _static_file(url_path: str):
+    """File chữ ứng với URL, hoặc None để aiohttp tự xử lý (ảnh, âm thanh, API, 404...)."""
+    if url_path == "/":
+        return PUBLIC_DIR / "index.html"
+    if Path(url_path).suffix not in TEXT_TYPES:
+        return None
+    base, rel = (SHARED_DIR, url_path[8:]) if url_path.startswith("/shared/") else (PUBLIC_DIR, url_path[1:])
+    try:
+        path = (base / rel).resolve()
+        return path if path.is_relative_to(base.resolve()) and path.is_file() else None
+    except (OSError, ValueError):
+        return None
+
+
+def _gzip_file(path: Path):
+    st = path.stat()
+    hit = _gzip_cache.get(path)
+    if hit and hit[:2] == (st.st_mtime_ns, st.st_size):
+        return hit
+    raw = path.read_bytes()
+    hit = (st.st_mtime_ns, st.st_size, gzip.compress(raw, 6, mtime=0), hashlib.sha256(raw).hexdigest()[:20])
+    _gzip_cache[path] = hit
+    return hit
+
+
+async def _gzip_response(request: web.Request):
+    if request.method != "GET" or "gzip" not in request.headers.get("Accept-Encoding", ""):
+        return None
+    # Đọc đĩa và nén ở luồng phụ để không làm khựng trận đang chơi; mỗi file chỉ nén lại khi có sửa
+    path = await asyncio.to_thread(_static_file, request.path)
+    if not path:
+        return None
+    _, _, body, etag = await asyncio.to_thread(_gzip_file, path)
+    # no-cache: trình duyệt được giữ bản cũ nhưng lần nào cũng phải hỏi lại, nên sửa code là thấy ngay
+    headers = {"Cache-Control": "no-cache", "ETag": f'W/"{etag}"', "Vary": "Accept-Encoding"}
+    if etag in request.headers.get("If-None-Match", ""):
+        return web.Response(status=304, headers=headers)
+    headers["Content-Encoding"] = "gzip"
+    return web.Response(body=body, content_type=TEXT_TYPES[path.suffix], charset="utf-8", headers=headers)
+
+
 @web.middleware
-async def no_cache_middleware(request: web.Request, handler):
+async def static_middleware(request: web.Request, handler):
+    resp = await _gzip_response(request)
+    if resp is not None:
+        return resp
     resp = await handler(request)
     path = request.path
     if path == "/" or path.endswith((".html", ".js", ".css", ".json")):
@@ -1137,7 +1298,7 @@ async def api_wallet_leaderboard(request: web.Request):
 
 
 def create_app() -> web.Application:
-    app = web.Application(middlewares=[no_cache_middleware])
+    app = web.Application(middlewares=[static_middleware])
     app.on_startup.append(on_startup)
     app.on_cleanup.append(on_cleanup)
     app.router.add_get("/", index_handler)

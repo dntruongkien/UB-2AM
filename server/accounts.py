@@ -25,6 +25,8 @@ DISPLAY_MAX = 16
 SESSION_DAYS = 30
 INITIAL_WALLET_BALANCE = 50_000_000
 MAX_WALLET_BALANCE = 9_000_000_000_000_000
+BACKUP_KEEP = 14  # số bản sao lưu gần nhất được giữ (mỗi ngày một bản)
+BACKUP_RE = re.compile(r"^accounts-\d{4}-\d{2}-\d{2}\.db$")
 
 # scrypt: n=2^14, r=8, p=1 (~16MB RAM, ~50ms) - đủ chậm để chống dò mật khẩu
 SCRYPT_N = 1 << 14
@@ -104,6 +106,12 @@ class AccountStore:
                     assists INTEGER NOT NULL,
                     level INTEGER NOT NULL,
                     duration REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS open_bets (
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    game TEXT NOT NULL,
+                    amount INTEGER NOT NULL,
+                    PRIMARY KEY (user_id, game)
                 );
                 CREATE INDEX IF NOT EXISTS idx_history_user ON match_history(user_id, played_at);
                 """
@@ -290,8 +298,13 @@ class AccountStore:
             )
             return len(rows)
 
-    def adjust_wallet(self, user_id: int, delta: int) -> dict:
-        """Cộng/trừ ví một cách nguyên tử. Báo lỗi nếu số dư không đủ."""
+    def adjust_wallet(self, user_id: int, delta: int, game: Optional[str] = None, hold: int = 0) -> dict:
+        """Cộng/trừ ví một cách nguyên tử. Báo lỗi nếu số dư không đủ.
+
+        game/hold: đổi luôn số tiền cược đang treo của ván đó (dương khi đặt, âm khi ván
+        xong hoặc hoàn cược) trong cùng một giao dịch, để server tắt ngang lúc nào cũng
+        biết còn nợ ai bao nhiêu.
+        """
         delta = int(delta)
         with self._lock, self._db:
             row = self._user_row(user_id)
@@ -303,7 +316,66 @@ class AccountStore:
             if new_balance > MAX_WALLET_BALANCE:
                 raise AccountError("Số dư ví vượt giới hạn cho phép.")
             self._db.execute("UPDATE users SET wallet_balance = ? WHERE id = ?", (new_balance, user_id))
+            if game and hold:
+                self._db.execute(
+                    "INSERT INTO open_bets (user_id, game, amount) VALUES (?, ?, ?)"
+                    " ON CONFLICT (user_id, game) DO UPDATE SET amount = amount + excluded.amount",
+                    (user_id, game, int(hold)),
+                )
+                self._db.execute("DELETE FROM open_bets WHERE amount <= 0")
             return self._profile(self._user_row(user_id))
+
+    def refund_open_bets(self) -> list:
+        """Lúc khởi động: trả lại tiền cược của các ván bị bỏ dở. Trả về [(user_id, game, số tiền)]."""
+        done = []
+        with self._lock, self._db:
+            for row in self._db.execute("SELECT user_id, game, amount FROM open_bets").fetchall():
+                self._db.execute(
+                    "UPDATE users SET wallet_balance = MIN(?, wallet_balance + ?) WHERE id = ?",
+                    (MAX_WALLET_BALANCE, row["amount"], row["user_id"]),
+                )
+                done.append((row["user_id"], row["game"], row["amount"]))
+            self._db.execute("DELETE FROM open_bets")
+        return done
+
+    # ---------- sao lưu ----------
+    def backup_daily(self, keep: int = BACKUP_KEEP) -> Optional[Path]:
+        """Chép dữ liệu ra backups/accounts-<ngày>.db cạnh file gốc, mỗi ngày một bản.
+
+        Trả về file vừa tạo, hoặc None nếu hôm nay đã có hoặc chưa có tài khoản nào.
+        Dùng kết nối riêng nên người chơi vẫn đăng nhập, đặt cược được trong lúc chép.
+        """
+        if self.path == ":memory:":
+            return None
+        folder = Path(self.path).with_name("backups")
+        target = folder / f"accounts-{time.strftime('%Y-%m-%d')}.db"
+        if target.exists():
+            return None
+        src = sqlite3.connect(self.path)
+        try:
+            # Dữ liệu trống (lỡ xoá file gốc) thì không để bản trống đẩy dần các bản tốt ra ngoài
+            if not src.execute("SELECT EXISTS (SELECT 1 FROM users)").fetchone()[0]:
+                return None
+            folder.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_suffix(".tmp")
+            tmp.unlink(missing_ok=True)
+            dst = sqlite3.connect(tmp)
+            try:
+                src.backup(dst)
+                dst.execute("PRAGMA journal_mode=DELETE")  # gói gọn trong một file, không kèm -wal
+                check = dst.execute("PRAGMA quick_check").fetchone()[0]
+            finally:
+                dst.close()
+        finally:
+            src.close()
+        if check != "ok":
+            tmp.unlink(missing_ok=True)
+            raise RuntimeError(f"bản sao lưu bị hỏng: {check}")
+        tmp.replace(target)
+        backups = sorted(p for p in folder.iterdir() if BACKUP_RE.match(p.name))
+        for old in backups[:-keep]:
+            old.unlink()
+        return target
 
     def buy_shop_item(self, user_id: int, item_id: str, catalog: dict) -> dict:
         """Mua vật phẩm trong SHOP bằng số dư VNĐ của tài khoản."""

@@ -6,6 +6,8 @@ import { HeroFX } from './fx.js';
 import { createVoidEye, createKunai } from './bachAssets.js';
 import { MinhAnhFX } from './minhAnhAssets.js';
 import { DangFX } from './dangAssets.js';
+import { VanhFX } from './vanhAssets.js';
+import { KaiFX, createDice } from './kaiAssets.js';
 import { buildAramWorld } from './aramWorld.js';
 import { buildStructures, updateStructures, buildRelic, MinionArmy } from './aramUnits.js';
 import { pointScale } from './aramKit.js';
@@ -95,6 +97,8 @@ export class GameRenderer {
     this.fx = new HeroFX(this.scene, config);
     this.maFx = new MinhAnhFX(this.scene, this.fx);
     this.dangFx = new DangFX(this.scene, this.fx);
+    this.vanhFx = new VanhFX(this.scene, this.fx);
+    this.kaiFx = new KaiFX(this.scene, this.fx);
     this._fxDt = 0;
     this.applyGraphics();
     onGfxChange(() => this.applyGraphics());
@@ -684,10 +688,13 @@ export class GameRenderer {
       voidEye.visible = false;
       const kunaiGroup = createKunai(72);
       kunaiGroup.visible = false;
-      grp.add(voidEye, kunaiGroup);
+      const kaiDice = createDice(); // Kai Q
+      kaiDice.visible = false;
+      grp.add(voidEye, kunaiGroup, kaiDice);
       grp.userData = { orb, arcGroup, arcMain, arcRim, flaskGroup, ballGroup, billiardBallGroup, eightBallGroup, shuttlecockGroup, syringeGroup, boxingGloveGroup, boxingGloveV2Group, catClawSlashGroup, casinoChipGroup, bulletGroup, chainGroup, chainLine, chainHook, cuffsGroup };
       grp.userData.voidEye = voidEye;
       grp.userData.kunaiGroup = kunaiGroup;
+      grp.userData.kaiDice = kaiDice;
       this.scene.add(grp);
       this.projMeshes.push(grp);
     }
@@ -706,6 +713,7 @@ export class GameRenderer {
         orb.visible = false;
         grp.userData.voidEye.visible = false;
         grp.userData.kunaiGroup.visible = false;
+        grp.userData.kaiDice.visible = false;
         arcGroup.visible = false;
         flaskGroup.visible = false;
         ballGroup.visible = false;
@@ -790,6 +798,9 @@ export class GameRenderer {
           casinoChipGroup.rotation.y = timeSec * 22 + (p.x || 0) * 0.08;
           casinoChipGroup.rotation.x = 0.22;
           casinoChipGroup.rotation.z = Math.sin(timeSec * 14 + (p.y || 0) * 0.05) * 0.14;
+        } else if (p.shape === 'kai_dice') {
+          grp.userData.kaiDice.visible = true;
+          grp.userData.kaiDice.rotation.set(timeSec * 13, timeSec * 5, timeSec * 9);
         } else if (p.shape === 'bullet') {
           bulletGroup.visible = true;
           bulletGroup.rotation.y = -(p.angle || 0);
@@ -899,7 +910,7 @@ export class GameRenderer {
       if (i < state.effects.length) {
         const e = state.effects[i];
         // Hiệu ứng chiêu Đạt Trịnh do fx.js vẽ (quạt, chọc thẳng, tứ giác, xoay vòng)
-        if (e.type && (e.type.startsWith('cue_') || e.type.startsWith('eight_') || e.type.startsWith('bach_') || e.type.startsWith('ma_') || e.type.startsWith('dang_'))) {
+        if (e.type && (e.type.startsWith('cue_') || e.type.startsWith('eight_') || e.type.startsWith('bach_') || e.type.startsWith('ma_') || e.type.startsWith('dang_') || e.type.startsWith('vanh_') || e.type.startsWith('kai_'))) {
           grp.visible = false;
           continue;
         }
@@ -1052,6 +1063,8 @@ export class GameRenderer {
     this.fx.update(state, myId, this.heroMeshes, this._fxDt, this.camera, this.renderer);
     this.maFx.update(state, this._fxDt);
     this.dangFx.update(state, this.heroMeshes, this._fxDt);
+    this.vanhFx.update(state, this._fxDt);
+    this.kaiFx.update(state, this._fxDt);
     this.renderer.render(this.scene, this.camera);
 
     // Vẽ thanh máu 2D sắc nét & Minimap lên hudCanvas
@@ -1117,6 +1130,7 @@ export class GameRenderer {
     if (!this._w2s) this._w2s = (x, y, z) => this._worldToScreen(x, y, z);
     this.fx.drawHud(ctx, this._w2s);
     this.dangFx.drawHud(ctx, this._w2s, state);
+    this.kaiFx.drawHud(ctx, this._w2s, state);
 
     // Minimap vuông góc dưới phải
     this._drawMinimap(ctx, state, myId, vw, vh);

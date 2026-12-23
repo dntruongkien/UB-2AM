@@ -1026,13 +1026,15 @@ export function createHeroMesh(hero, heroCfg, isSelf) {
 
     // Dây dắt mèo nối từ vòng cổ lên tay trái của Vanh
     const leashMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.55 });
-    const catLeash = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 17.5, 6), leashMat);
-    catLeash.position.set(3.2, 16.0, 5.4);
-    catLeash.rotation.set(0.62, 0, 0.16);
+    const leashMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 17.5, 6), leashMat);
+    leashMesh.position.set(3.2, 16.0, 5.4);
+    leashMesh.rotation.set(0.62, 0, 0.16);
+    const catLeash = new THREE.Group(); // nhóm riêng để ẩn dây khi mèo ở xa chủ (chiêu E)
+    catLeash.add(leashMesh);
 
     catGroup.add(catBody, catChest, catStripe1, catStripe2, catHead, catCollar, catBell, catLegFL, catLegFR, catLegBL, catLegBR, catTail, catLeash);
     bodyGroup.add(chestSkin, neckTrim, strapL, strapR, shoulderSkinL, shoulderSkinR, shortsHip, waistCord, catGroup);
-    vanhCat = { group: catGroup, head: catHead, tail: catTail, legs: [catLegFL, catLegFR, catLegBL, catLegBR] };
+    vanhCat = { group: catGroup, head: catHead, tail: catTail, leash: catLeash, legs: [catLegFL, catLegFR, catLegBL, catLegBR] };
   }
 
   let kaiLeftArm = null;

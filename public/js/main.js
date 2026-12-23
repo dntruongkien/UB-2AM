@@ -47,6 +47,7 @@ let taiXiuGame = null;
 let baccaratGame = null;
 let footballGame = null;
 let tacticalGame = null;
+let openTactical = null; // gán trong bindUI
 window.addEventListener('beforeunload', (event) => {
   if (currentRoom?.state !== 'playing') return;
   // Chrome owns Ctrl+W, so ask for confirmation instead of trying to cancel the shortcut.
@@ -251,6 +252,7 @@ function connectWS() {
   sock.onclose = () => {
     if (ws !== sock) return;
     ws = null;
+    tacticalGame?.onDisconnect();
     setNetBanner('Mất kết nối tới server, đang kết nối lại...');
     setTimeout(connectWS, reconnectDelay);
     reconnectDelay = Math.min(5000, reconnectDelay * 2);
@@ -265,7 +267,9 @@ function connectWS() {
       taiXiuGame?.onReconnect();
       baccaratGame?.onReconnect();
       footballGame?.onReconnect();
-      tacticalGame?.onReconnect();
+      if (msg.fpsRoom && !tacticalGame) openTactical?.(); // tải lại trang giữa trận: vào lại phòng cũ
+      else if (msg.fpsRoom && !tacticalGame.active) send({ type: 'fps_room_leave' }); // đã bấm thoát lúc mất mạng
+      else tacticalGame?.onReconnect(!!msg.fpsRoom);
       if (net) net.reset();
       currSnap = null;
       if (!msg.resumed && currentRoom) {
@@ -274,6 +278,8 @@ function connectWS() {
         showScreen('home');
         document.getElementById('home-error').textContent = 'Đã mất chỗ trong phòng do mất kết nối quá lâu.';
       }
+    } else if (msg.type === 'probe') {
+      send({ type: 'alive', n: msg.n });
     } else if (msg.type === 'account') {
       setAccountFromServer(msg.account);
     } else if (msg.type === 'left_room') {
@@ -527,6 +533,8 @@ function bindUI() {
       tacticalGame.open();
     }
   };
+
+  openTactical = () => selectGameMode('tactical');
 
   const enterShop = (initialCategory = null) => {
     document.getElementById('home-error').textContent = '';

@@ -10,26 +10,23 @@ Trước lần bàn giao này, `main` trên GitHub dừng ở `ca77c32` và thi�
 
 Kiểm tra lúc chụp: 112 test, 111 đạt, 1 đỏ (`test_bach`, do test cũ, lý do ghi trong `CLAUDE.md`). Trang chủ mở không lỗi, đăng ký được, 12 module lớn nạp được. Chưa đo FPS trên card đồ họa thật và chưa có trận 5v5 thật nào được ghi nhận.
 
-Sau đó (23/12): `test_bach` đã sửa theo chiêu Q mới, 112 test đều đạt. Trận 5v5 giả lập (10 kết nối, bot điều khiển) chạy đúng ở cả ARAM và VALORANT; trận với 10 người thật vẫn chưa có.
+Sau đó (23/12): `test_bach` đã sửa theo chiêu Q mới, sau khi gộp PR 6 đến 14, 158 test đều đạt. Trận 5v5 giả lập (10 kết nối, bot điều khiển) chạy đúng ở cả ARAM và VALORANT; trận với 10 người thật vẫn chưa có.
 
 ## Đã có
-- **ARAM:** 10 tướng, 8 tướng đủ Q/E/R. Map, trụ, lính, animation mới. Phòng bằng mã, tự kết nối lại, đầu hàng, thoát trận, đổi phím.
-- **VALORANT:** phòng 2 đội tối đa 10 người, thắng 8 hiệp, mua súng/giáp/lựu đạn, hoàn đồ, map THPT Uông Bí, bãi tập The Range, chế độ khám phá map.
-- **7xbet:** Tài Xỉu, Baccarat (Đăng chia bài), Bet Bóng 3 phút có kèo đổi theo trận.
+- **ARAM:** 10 tướng, cả 10 đủ Q/E/R. Map, trụ, lính, animation mới. Phòng bằng mã, tự kết nối lại, đầu hàng, thoát trận, đổi phím.
+- **VALORANT:** phòng 2 đội tối đa 10 người, thắng 8 hiệp, mua súng/giáp/lựu đạn, hoàn đồ, gỡ bom một nửa, xem đồng đội sau khi chết, tiếng bước chân, map THPT Uông Bí, bãi tập The Range, chế độ khám phá map.
+- **7xbet:** Tài Xỉu, Baccarat (Đăng chia bài), Bet Bóng 3 phút có kèo đổi theo trận, cược xiên, rút tiền sớm.
 - **Chung:** bắt buộc đăng nhập, ví tiền ảo, shop, hòm súng, kho đồ kiểu VALORANT, ba mức đồ họa.
 
 ## Đang chờ chủ dự án
 1. Chơi thử rồi nhận xét **Đăng** và ba chiêu R mới của **Minh Anh, Đạt Trịnh, Dũng**. Bot cho thấy Dũng giảm từ khoảng 50% xuống 43% thắng ở 5v5.
-2. **Kiên** chết khi đang bật Susanoo mà chưa bắn Mũi Tên Indra thì sống lại có R ngay. Có cho hồi chiêu như tướng khác không?
-3. Vài hiệu ứng cũ bị vẽ chồng nên quá sáng (Bách sẵn sàng R, cột hồi máu). Có sửa không?
-4. Khói mù từ Q của Bách hiện cả hai đội đều thấy. Có chỉ cho đội Bách thấy không?
-5. Xe đỗ ở map trường từng được báo mất khi để đồ họa Thấp; chưa tái hiện được. Nếu còn, cần ảnh và tên card đồ họa.
-6. Đăng ký Oracle Cloud miễn phí bị lỗi, đang chờ hỗ trợ trả lời. Tạm thời tự mở server ở nhà.
+2. Xe đỗ ở map trường từng được báo mất khi để đồ họa Thấp; chưa tái hiện được. Nếu còn, cần ảnh và tên card đồ họa.
+3. Đăng ký Oracle Cloud miễn phí bị lỗi, đang chờ hỗ trợ trả lời. Tạm thời tự mở server ở nhà.
+
+Đã chốt 23/12: giữ nguyên R của Kiên (sống lại có R ngay nếu chưa bắn Mũi Tên Indra) và khói Q của Bách (cả hai đội đều thấy).
 
 ## Chưa làm
-- **Vanh** và **Kai** chưa có chiêu, nên chỉ số gốc đang được nâng để bù.
-- VALORANT: xem đồng đội sau khi chết, tiếng bước chân địch, gỡ bom một nửa.
-- Bet Bóng: cược xiên, rút tiền sớm.
+- Chủ dự án chưa chơi thử chiêu mới của **Vanh** và **Kai**; mọi con số là Claude chọn.
 - Chế độ FC Online.
 - Cập nhật `README.md`, `specs/`.
 
@@ -38,7 +35,7 @@ Sau đó (23/12): `test_bach` đã sửa theo chiêu Q mới, 112 test đều đ
 
 | Thư mục | Dùng để |
 |---|---|
-| `valorant-kiem-thu/` | Thử VALORANT bằng Playwright. `mk.sh` dựng bản sao game với giờ ngắn; `full.js` trận 2 người 9 hiệp, `solo.js` bãi tập, `re.js` thoát và vào lại, `arm.js` giáp, `ref.js` hoàn đồ, `ch.js` vùng trúng đạn |
+| `valorant-kiem-thu/` | Thử VALORANT bằng Playwright. `mk.sh` dựng bản sao game với giờ ngắn; `full.js` trận 2 người 9 hiệp, `solo.js` bãi tập, `re.js` thoát và vào lại, `arm.js` giáp, `ref.js` hoàn đồ, `spec.js` trận 4 người thử bước chân, xem đồng đội, gỡ nửa bom, `ch.js` vùng trúng đạn |
 | `kiem-tra-5v5/mang.py` | Bật server thật, cho 10 kết nối vào ARAM và VALORANT: luật phòng, nhịp gửi, rớt mạng, lưu kết quả |
 | `can-bang-bot/` | Bot đấu bằng chính `GameEngine` để đo cân bằng. Biến `GAME` trỏ tới thư mục game |
 | `map-truong/sight.py` | Tính lúc hai đội sớm nhất nhìn thấy nhau; chạy lại sau khi dời xe hoặc điểm xuất phát |

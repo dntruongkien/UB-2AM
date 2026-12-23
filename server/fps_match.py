@@ -36,6 +36,7 @@ END_TIME = 5.0
 GAMEOVER_TIME = 10.0
 PLANT_TIME = 4.0
 DEFUSE_TIME = 7.0
+DEFUSE_HALF = DEFUSE_TIME / 2  # gỡ tới mốc này thì bom giữ tiến độ: lần sau gỡ tiếp từ đây
 DEFUSE_RANGE = 1.8
 ACT_GRACE = 0.35  # vừa chạy vừa giữ F: cho trượt thêm chút rồi mới tính là di chuyển
 PICKUP_RANGE = 1.4
@@ -146,7 +147,7 @@ class FpsMatch:
             "weapon": DEFAULT_PISTOL, "primary": None, "secondary": DEFAULT_PISTOL, "skins": {},
             "utils": {"frag": 0, "smoke": 0, "flash": 0}, "bought": [],
             "credits": START_CREDITS, "kills": 0, "deaths": 0,
-            "lastShot": -10.0, "rl": 0, "act": None, "actStart": 0.0, "lastMove": 0.0, "spawnSeq": 0,
+            "lastShot": -10.0, "rl": 0, "sc": 0, "ln": 0, "act": None, "actStart": 0.0, "actBase": 0.0, "lastMove": 0.0, "spawnSeq": 0, "online": True,
         }
         self.players[pid] = p
         if self.phase == "warmup":
@@ -174,6 +175,22 @@ class FpsMatch:
             events.append({"type": "feed", "text": "Một phe không còn ai — quay về khởi động"})
         elif self.phase in ("live", "planted"):
             events += self._check_round_end(now)
+        return events
+
+    def set_online(self, pid: str, online: bool):
+        """Rớt mạng: nhân vật đứng yên tại chỗ chờ vào lại, bom đang cầm rơi ra cho đồng đội nhặt."""
+        p = self.players.get(pid)
+        if not p or p["online"] == online:
+            return []
+        p["online"] = online
+        if online:
+            return [{"type": "feed", "text": f"{p['name']} đã kết nối lại"}]
+        p["act"] = None
+        p["rl"] = p["sc"] = 0
+        events = [{"type": "feed", "text": f"{p['name']} mất kết nối, đang giữ chỗ"}]
+        if self.bomb and self.bomb.get("carrier") == pid:
+            self._drop_bomb(p)
+            events.append({"type": "feed", "text": f"{p['name']} đã đánh rơi bom"})
         return events
 
     # ------------------------------------------------------------------ hồi sinh / hiệp
@@ -237,8 +254,10 @@ class FpsMatch:
         for p in self.players.values():
             self._spawn(p, now)
         attackers = self._side_players("atk")
+        # Không giao bom cho người đang rớt mạng nếu còn đồng đội khác
+        attackers = [p for p in attackers if p["online"]] or attackers
         carrier = random.choice(attackers)["id"] if attackers else None
-        self.bomb = {"state": "carried", "carrier": carrier, "x": 0.0, "y": 0.0, "z": 0.0, "site": None,
+        self.bomb = {"state": "carried", "carrier": carrier, "x": 0.0, "y": 0.0, "z": 0.0, "site": None, "half": False,
                      "explodeAt": 0.0, "plantedAt": 0.0}
         return [{"type": "round_start", "round": self.round}]
 
@@ -292,6 +311,9 @@ class FpsMatch:
         p["pitch"] = max(-1.6, min(1.6, pitch)) if math.isfinite(pitch) else p["pitch"]
         p["crouch"] = max(0.0, min(1.0, crouch)) if math.isfinite(crouch) else 0.0
         p["rl"] = 1 if d.get("rl") else 0  # đang nạp đạn (chỉ để hiện động tác)
+        p["sc"] = 1 if d.get("sc") else 0  # đang ngắm (chỉ để đồng đội đã chết xem đúng góc nhìn)
+        if isinstance(d.get("ln"), int):
+            p["ln"] = d["ln"] % 1000  # số lần tiếp đất, để người khác nghe tiếng
         w = d.get("weapon")
         if w in (p["primary"], p["secondary"], "knife") or w in UTILS:
             p["weapon"] = w
@@ -519,6 +541,7 @@ class FpsMatch:
             return None
         p["act"] = act
         p["actStart"] = now
+        p["actBase"] = DEFUSE_HALF if act == "defuse" and self.bomb.get("half") else 0.0
         return None
 
     def _update_actions(self, now: float):
@@ -548,7 +571,11 @@ class FpsMatch:
                 if self.phase != "planted" or _dist2d(p["x"], p["z"], self.bomb["x"], self.bomb["z"]) > DEFUSE_RANGE:
                     p["act"] = None
                     continue
-                if now - p["actStart"] >= DEFUSE_TIME:
+                done = now - p["actStart"] + p["actBase"]
+                if done >= DEFUSE_HALF and not self.bomb.get("half"):
+                    self.bomb["half"] = True
+                    events.append({"type": "defuse_half", "by": p["id"]})
+                if done >= DEFUSE_TIME:
                     p["act"] = None
                     self.bomb["state"] = "defused"
                     events.append({"type": "defused", "by": p["id"], "text": f"{p['name']} đã gỡ bom!"})
@@ -716,7 +743,7 @@ class FpsMatch:
         elif self.phase == "live":
             if self.bomb and self.bomb["state"] == "dropped":
                 for p in self._alive("atk"):
-                    if _dist2d(p["x"], p["z"], self.bomb["x"], self.bomb["z"]) <= PICKUP_RANGE and abs(p["y"] - self.bomb.get("y", 0)) < 2.0:
+                    if p["online"] and _dist2d(p["x"], p["z"], self.bomb["x"], self.bomb["z"]) <= PICKUP_RANGE and abs(p["y"] - self.bomb.get("y", 0)) < 2.0:
                         self.bomb.update({"state": "carried", "carrier": p["id"]})
                         events.append({"type": "feed", "text": f"{p['name']} đã nhặt bom"})
                         break
@@ -754,16 +781,16 @@ class FpsMatch:
                 "id": p["id"], "name": p["name"], "squad": p["squad"], "side": self.side_of(p["squad"]),
                 "x": round(p["x"], 3), "y": round(p["y"], 3), "z": round(p["z"], 3),
                 "yaw": round(p["yaw"], 4), "pitch": round(p["pitch"], 4), "crouch": round(p["crouch"], 2),
-                "hp": p["hp"], "alive": p["alive"], "weapon": p["weapon"], "skin": p["skins"].get(p["weapon"]), "rl": p["rl"], "hero": p.get("hero"),
+                "hp": p["hp"], "alive": p["alive"], "weapon": p["weapon"], "skin": p["skins"].get(p["weapon"]), "rl": p["rl"], "sc": p["sc"], "ln": p["ln"], "hero": p.get("hero"),
                 "kills": p["kills"], "deaths": p["deaths"],
                 "bomb": bool(self.bomb and self.bomb.get("carrier") == p["id"]),
-                "act": p["act"], "actT": round(now - p["actStart"], 2) if p["act"] else 0,
+                "act": p["act"], "actT": round(now - p["actStart"] + p["actBase"], 2) if p["act"] else 0,
             })
         bomb = None
         if self.bomb:
             bomb = {"state": self.bomb["state"], "carrier": self.bomb.get("carrier"),
                     "x": round(self.bomb["x"], 2), "y": round(self.bomb.get("y", 0), 2), "z": round(self.bomb["z"], 2),
-                    "site": self.bomb.get("site"),
+                    "site": self.bomb.get("site"), "half": bool(self.bomb.get("half")),
                     "left": round(max(0.0, self.bomb["explodeAt"] - now), 2) if self.bomb["state"] == "planted" else 0}
         return {
             "phase": self.phase, "left": round(max(0.0, self.phase_end - now), 2), "round": self.round,
@@ -784,5 +811,5 @@ class FpsMatch:
                 "primary": p["primary"], "secondary": p["secondary"], "utils": dict(p["utils"]),
                 "refund": {b["item"]: b["paid"] for b in p["bought"]} if self.phase in ("warmup", "buy") else {},
                 "spawnSeq": p["spawnSeq"], "alive": p["alive"], "hp": p["hp"], "armor": p["armor"], "armorMax": p["armorMax"],
-                "x": p["x"], "z": p["z"], "yaw": p["yaw"],
+                "x": p["x"], "y": p["y"], "z": p["z"], "yaw": p["yaw"],
                 "respawnIn": round(max(0.0, p["respawnAt"] - self.now), 1) if not p["alive"] else 0}

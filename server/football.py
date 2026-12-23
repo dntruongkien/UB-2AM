@@ -24,7 +24,9 @@ MAX_BETS_PER_MATCH = 40
 SLIPPAGE = 0.95  # tỷ lệ tụt quá 5% so với lúc người chơi bấm thì hỏi lại
 
 # Phần lời của nhà cái theo từng loại kèo
-MARGIN = {"1x2": 0.05, "hcap": 0.04, "total": 0.04, "next": 0.06, "score": 0.12}
+MARGIN = {"1x2": 0.05, "hcap": 0.04, "total": 0.04, "next": 0.06, "score": 0.12, "parlay": 0.08}
+CASH_MARGIN = 0.05  # rút tiền sớm nhận 95% giá trị thật của phiếu lúc đó
+PARLAY_MARKETS = ("1x2", "hcap", "total", "next")  # tỷ số chính xác đã quyết định luôn các kèo kia nên không cho xiên
 MARKETS = {
     "1x2": ("home", "draw", "away"),
     "hcap": ("home", "away"),
@@ -168,35 +170,42 @@ class Model:
         nxt = [None] * (TOTAL_STEPS + 1)
         dist[TOTAL_STEPS] = [done] * n
         nxt[TOTAL_STEPS] = [(0.0, 0.0)] * n
+        # như dist nhưng chỉ tính các diễn biến mà đội nhà ghi bàn kế tiếp; cần cho cược xiên có kèo "next"
+        first = [None] * (TOTAL_STEPS + 1)
+        first[TOTAL_STEPS] = [[0.0] * size] * n
         for t in range(TOTAL_STEPS - 1, -1, -1):
-            d2, n2 = dist[t + 1], nxt[t + 1]
+            d2, n2, f2 = dist[t + 1], nxt[t + 1], first[t + 1]
             if t == HALF_STEPS - 1:  # hết hiệp 1: hiệp sau giao bóng lại từ giữa sân
-                d2, n2 = [d2[KICKOFF[1]]] * n, [n2[KICKOFF[1]]] * n
+                d2, n2, f2 = [d2[KICKOFF[1]]] * n, [n2[KICKOFF[1]]] * n, [f2[KICKOFF[1]]] * n
             shifted = {}
-            d1, n1 = [], []
+            d1, n1, f1 = [], [], []
             for row in self.rows(t):
-                acc, nh, na = None, 0.0, 0.0
+                acc, facc, nh, na = None, [0.0] * size, 0.0, 0.0
                 for s2, p, g in row:
                     if p <= 0:
                         continue
-                    src = d2[s2]
+                    src, fsrc = d2[s2], f2[s2]
                     if g:
                         key = (s2, g)
                         if key not in shifted:
                             shifted[key] = _shift(src, g)
                         src = shifted[key]
+                        fsrc = src if g == 1 else None
                         nh += p * (g == 1)
                         na += p * (g == 2)
                     else:
                         nh += p * n2[s2][0]
                         na += p * n2[s2][1]
                     acc = [p * x for x in src] if acc is None else [y + p * x for x, y in zip(src, acc)]
+                    if fsrc:
+                        facc = [y + p * x for x, y in zip(fsrc, facc)]
                 d1.append(acc)
                 n1.append((nh, na))
-            dist[t], nxt[t] = d1, n1
+                f1.append(facc)
+            dist[t], nxt[t], first[t] = d1, n1, f1
             if pause:
                 pause()  # nhường CPU cho vòng lặp game khi chạy ở luồng phụ
-        self.dist, self.next = dist, nxt
+        self.dist, self.next, self.first = dist, nxt, first
 
 
 def _shift(src, g):
@@ -256,6 +265,14 @@ def _outcome(market, sel, line, home, away, last_side=None):
     return "win" if ok else "lose"
 
 
+def _combine(results):
+    """Kết quả một phiếu từ các cửa của nó: trượt một cửa là thua, hòa kèo một cửa là hoàn tiền cả phiếu."""
+    for status in ("lose", "open", "push"):
+        if status in results:
+            return status
+    return "win"
+
+
 # ---------------------------------------------------------------- một trận
 class Match:
     def __init__(self, no, home, away, rng):
@@ -281,10 +298,30 @@ class Match:
         return self.names[side][self.rng.choice((10, 10, 9, 9, 8, 7, 6, 5))]
 
     # ---- tỷ lệ ----
-    def final_dist(self):
+    def final_dist(self, scorer=None):
+        """Phân phối tỷ số cuối. scorer: chỉ tính các diễn biến mà bàn kế tiếp là của "home", "away" hoặc "none"."""
         d = self.model.dist[self.t][self.state]
+        if scorer:
+            none = [d[0]] + [0.0] * (len(d) - 1)
+            home = self.model.first[self.t][self.state]
+            d = {"none": none, "home": home}.get(scorer) or [max(0.0, x - y - z) for x, y, z in zip(d, home, none)]
         h0, a0 = self.score
         return {(h0 + i // GN, a0 + i % GN): p for i, p in enumerate(d) if p > 0}
+
+    def ticket_probs(self, legs):
+        """Xác suất (thắng, hoàn tiền) của cả phiếu tại giây này. Các cửa cùng một trận phụ thuộc nhau nên phải
+        cộng trên từng tỷ số cuối, không được nhân tỷ lệ từng cửa."""
+        live = [g for g in legs if g["status"] == "open"]
+        scorer = next((g["sel"] for g in live if g["market"] == "next"), None)
+        rest = [g for g in live if g["market"] != "next"]
+        win = push = 0.0
+        for (h, a), p in self.final_dist(scorer).items():
+            status = _combine([_outcome(g["market"], g["sel"], g["line"], h, a) for g in rest])
+            if status == "win":
+                win += p
+            elif status == "push":
+                push += p
+        return min(1.0, win), push
 
     def _pick_line(self, market, candidates, probs, bump):
         """Mốc kèo cân nhất, giữ nguyên mốc cũ chừng nào hai cửa chưa lệch quá để kèo không nhảy liên tục."""
@@ -435,6 +472,7 @@ class FootballTable:
 
     def _reprice(self):
         m = self.match
+        self._probs = {}  # xác suất phiếu đã tính trong giây này
         stale = m.model is None or m.model.lam != tuple(m.lam)
         self.suspended = (stale or self.phase == "ft" or m.state in SUSPEND or m.t >= TOTAL_STEPS - CLOSE_STEPS)
         if m.model is None or stale:
@@ -501,7 +539,7 @@ class FootballTable:
         self.fx = {"type": "goal", "side": side}
         self._say("goal", side, f"VÀO! {m.shooter} ({m.teams[side][1]}){' trên chấm phạt đền' if penalty else ''}. "
                                 f"Tỷ số {m.score[0]} - {m.score[1]}.")
-        self._settle(lambda b: b["market"] == "next", "home" if side == 0 else "away")
+        self._settle(("next",), "home" if side == 0 else "away")
 
     def _foul(self, side):
         """Đội vừa mất bóng phạm lỗi: thẻ vàng, hiếm khi thẻ đỏ. Thẻ đỏ làm đội đó yếu hẳn đi."""
@@ -550,7 +588,7 @@ class FootballTable:
             self.form[t[0]] = self.form[t[0]][-5:]
         self.history.insert(0, {"no": m.no, "home": m.teams[0][1], "away": m.teams[1][1], "score": [h, a]})
         del self.history[12:]
-        self._settle(lambda b: True)
+        self._settle(MARKETS)
         self.next_match = self._draw_match()
 
     def minute(self):
@@ -582,25 +620,64 @@ class FootballTable:
             return f"Không có bàn thứ {line:g}" if sel == "none" else f"Bàn thứ {line:g}: {team[sel]}"
         return "Tỷ số khác" if sel == "other" else f"Tỷ số {sel.replace('-', ' - ')}"
 
+    def _legs(self, picks):
+        """Kiểm tra các cửa khách gửi lên theo bảng kèo hiện tại: (danh sách cửa, None) hoặc (None, lý do từ chối)."""
+        legs = []
+        for pick in picks:
+            market, sel = pick.get("market"), pick.get("sel")
+            if not isinstance(market, str) or sel not in MARKETS.get(market, ()):
+                return None, "Cửa cược không hợp lệ."
+            if self.suspended or self.market is None:
+                return None, "Kèo đang tạm khoá, đợi tình huống này qua đã nhé."
+            book = self.market[market]
+            line = book.get("line")
+            if market in ("hcap", "total", "next") and pick.get("line") != line:
+                return None, "Kèo vừa đổi mốc, bạn chọn lại nhé."
+            if book[sel] is None:
+                return None, "Cửa này đang khoá."
+            legs.append({"market": market, "sel": sel, "line": line, "label": self.label(market, sel, line),
+                         "odds": book[sel], "status": "open"})
+        return legs, None
+
+    def _ticket_probs(self, legs):
+        key = tuple((g["market"], g["sel"], g["line"]) for g in legs if g["status"] == "open")
+        if key not in self._probs:
+            self._probs[key] = self.match.ticket_probs(legs)
+        return self._probs[key]
+
+    def price_parlay(self, picks):
+        """Tỷ lệ của phiếu xiên tại giây này: (tỷ lệ, None) hoặc (None, lý do từ chối)."""
+        if not isinstance(picks, list) or not 2 <= len(picks) <= len(PARLAY_MARKETS) or not all(isinstance(x, dict) for x in picks):
+            return None, f"Cược xiên cần từ 2 đến {len(PARLAY_MARKETS)} cửa."
+        markets = [x.get("market") for x in picks]
+        if any(x not in PARLAY_MARKETS for x in markets) or any(markets.count(x) > 1 for x in markets):
+            return None, "Mỗi loại kèo chỉ xiên được một cửa, không xiên tỷ số chính xác."
+        legs, err = self._legs(picks)
+        if err:
+            return None, err
+        odds = _price(*self._ticket_probs(legs), "parlay", 150.0)
+        if odds is None:
+            return None, "Các cửa này gần như không thể cùng thắng."
+        if odds <= max(g["odds"] for g in legs):
+            return None, "Các cửa này gần như là một, cược đơn lợi hơn."
+        return odds, None
+
     def quote(self, user_id, data):
-        """Báo giá một cửa tại giây này: (tỷ lệ, None) hoặc (None, lý do từ chối)."""
-        market, sel, amount, seen = data.get("market"), data.get("sel"), data.get("amount"), data.get("odds")
-        if not isinstance(market, str) or sel not in MARKETS.get(market, ()):
-            return None, "Cửa cược không hợp lệ."
+        """Báo giá một phiếu (đơn, hoặc xiên khi có "legs") tại giây này: (tỷ lệ, None) hoặc (None, lý do từ chối)."""
+        amount, seen = data.get("amount"), data.get("odds")
         if isinstance(amount, bool) or not isinstance(amount, int) or not MIN_BET <= amount <= MAX_BET:
             return None, f"Tiền cược phải từ {MIN_BET:,} VNĐ."
         if data.get("no") != self.match.no:
             return None, "Trận này đã kết thúc, mời bạn cược trận mới."
         if self.phase == "ft" or self.match.t >= TOTAL_STEPS - CLOSE_STEPS:
             return None, "Trận đã khoá cược."
-        if self.suspended or self.market is None:
-            return None, "Kèo đang tạm khoá, đợi tình huống này qua đã nhé."
-        book = self.market[market]
-        if market in ("hcap", "total", "next") and data.get("line") != book["line"]:
-            return None, "Kèo vừa đổi mốc, bạn chọn lại nhé."
-        odds = book[sel]
-        if odds is None:
-            return None, "Cửa này đang khoá."
+        if "legs" in data:
+            odds, err = self.price_parlay(data["legs"])
+        else:
+            legs, err = self._legs([data])
+            odds = legs[0]["odds"] if legs else None
+        if err:
+            return None, err
         if isinstance(seen, bool) or not isinstance(seen, (int, float)) or odds < seen * SLIPPAGE:
             return None, f"Tỷ lệ vừa đổi thành {odds:g}. Bấm đặt lại nếu bạn đồng ý."
         if amount * odds > MAX_PAYOUT:
@@ -610,11 +687,12 @@ class FootballTable:
         return odds, None
 
     def add_bet(self, player_id, user_id, name, data, odds):
-        market, sel = data["market"], data["sel"]
-        line = self.market[market].get("line")
+        legs, _ = self._legs(data.get("legs") or [data])
+        one = legs[0] if len(legs) == 1 else {"market": "parlay", "sel": None, "line": None,
+                                              "label": f"Xiên {len(legs)}: " + " + ".join(g["label"] for g in legs)}
         bet = {
             "id": secrets.token_hex(4), "playerId": player_id, "userId": user_id, "name": name,
-            "market": market, "sel": sel, "line": line, "label": self.label(market, sel, line),
+            "market": one["market"], "sel": one["sel"], "line": one["line"], "label": one["label"], "legs": legs,
             "stake": data["amount"], "odds": odds, "status": "open", "payout": 0,
             "at": self.minute() if self.match.t else None, "score": list(self.match.score),
         }
@@ -622,17 +700,43 @@ class FootballTable:
         self._say("bet", None, f"{name} cược {_short(bet['stake'])} vào {bet['label']} @{odds:g}")
         return bet
 
-    def _settle(self, which, last_side=None):
-        """Chốt các cược khớp điều kiện, gom theo người chơi vào self.results."""
+    def _settle(self, markets, last_side=None):
+        """Chốt các cửa thuộc những loại kèo này; phiếu nào đã rõ kết quả thì gom theo người chơi vào self.results."""
         m, groups = self.match, {}
         for b in self.bets:
-            if b["status"] != "open" or not which(b):
+            if b["status"] != "open":
                 continue
-            b["status"] = _outcome(b["market"], b["sel"], b["line"], m.score[0], m.score[1], last_side)
-            b["payout"] = (b["stake"] * round(b["odds"] * 100) // 100 if b["status"] == "win"
-                           else b["stake"] if b["status"] == "push" else 0)
+            for g in b["legs"]:
+                if g["status"] == "open" and g["market"] in markets:
+                    g["status"] = _outcome(g["market"], g["sel"], g["line"], m.score[0], m.score[1], last_side)
+            b["status"] = _combine([g["status"] for g in b["legs"]])
+            if b["status"] == "open":
+                continue
+            b["payout"] = _win_amount(b) if b["status"] == "win" else b["stake"] if b["status"] == "push" else 0
             groups.setdefault(b["userId"], []).append(b)
         self._queue(groups, self.phase != "ft")
+
+    # ---- rút tiền sớm ----
+    def cash_value(self, b):
+        """Tiền nhận nếu rút phiếu này ngay bây giờ, None khi đang khoá hoặc phiếu không còn giá trị."""
+        if b["status"] != "open" or self.suspended or self.market is None:
+            return None
+        win, push = self._ticket_probs(b["legs"])
+        return math.floor((win * _win_amount(b) + push * b["stake"]) * (1 - CASH_MARGIN)) or None
+
+    def cash_out(self, user_id, data):
+        """Rút sớm một phiếu. Trả về lý do từ chối, hoặc None khi xong (tiền đi qua self.results như lúc trả thưởng)."""
+        b = next((x for x in self.bets if x["id"] == data.get("id") and x["userId"] == user_id), None)
+        if b is None or b["status"] != "open":
+            return "Phiếu này đã chốt rồi."
+        value, seen = self.cash_value(b), data.get("value")
+        if value is None:
+            return "Đang tạm khoá, chưa rút được lúc này."
+        if isinstance(seen, bool) or not isinstance(seen, (int, float)) or value < seen * SLIPPAGE:
+            return f"Tiền rút vừa đổi thành {value:,} VNĐ. Bấm lại nếu bạn đồng ý."
+        b["status"], b["payout"] = "cash", value
+        self._queue({user_id: [b]}, True)
+        return None
 
     def open_stakes(self):
         """Tiền đang treo của từng người, để app.py ghi ra đĩa phòng khi server tắt giữa trận."""
@@ -658,7 +762,7 @@ class FootballTable:
         return out
 
     def my_bets(self, user_id):
-        return [_public_bet(b) for b in self.bets if b["userId"] == user_id]
+        return [{**_public_bet(b), "cash": self.cash_value(b)} for b in self.bets if b["userId"] == user_id]
 
     # ---- trạng thái gửi cho người xem ----
     def public_state(self, now: float) -> dict:
@@ -677,8 +781,15 @@ class FootballTable:
         }
 
 
+def _win_amount(b):
+    return b["stake"] * round(b["odds"] * 100) // 100
+
+
 def _public_bet(b):
-    return {k: b[k] for k in ("id", "market", "sel", "line", "label", "stake", "odds", "status", "payout", "at", "score")}
+    out = {k: b[k] for k in ("id", "market", "sel", "line", "label", "stake", "odds", "status", "payout", "at", "score")}
+    if len(b["legs"]) > 1:
+        out["legs"] = [{"label": g["label"], "status": g["status"]} for g in b["legs"]]
+    return out
 
 
 def _short(n):

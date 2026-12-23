@@ -4,16 +4,26 @@
 - ARAM mô phỏng 120 tick/giây, gửi 60 snapshot/giây. Mỗi kết nối có hàng đợi gửi riêng. Trên Windows server bật timer 1 ms.
 - VALORANT gửi trạng thái 20 lần/giây. Vòng `fps_loop` ngủ 1/40 giây để chia hết khoảng gửi 0,05 giây; để 1/30 thì chỉ còn 15 lần/giây.
 - `public/js/netcode.js`: nội suy có độ trễ tự chỉnh, dự đoán tướng của mình bằng `seq`/`ack`.
-- Rớt mạng: giữ chỗ 60 giây trong trận, 15 giây ở sảnh, token trong `sessionStorage`. Tự bấm thoát trận (`leave_room`) thì rời hẳn, không giữ chỗ.
+- Rớt mạng: giữ chỗ 60 giây trong trận, 15 giây ở sảnh, token trong `sessionStorage`. Áp dụng cho cả ARAM và VALORANT. Tự bấm thoát trận (`leave_room`, `fps_room_leave`) thì rời hẳn, không giữ chỗ.
+- VALORANT lúc rớt mạng: nhân vật đứng yên và vẫn bị bắn được, bom đang cầm rơi ra. Vào lại (kể cả tải lại trang) thì client bám theo vị trí server đang giữ (`net.resync` trong `tactical.js`).
+- Nối lại khi kết nối cũ chưa đóng (đổi Wi-Fi sang 4G): server gửi `probe`, client còn sống phải trả `alive` trong 1,5 giây (`PROBE_TIMEOUT`). Không trả lời thì kết nối mới thế chỗ; có trả lời (nhân đôi tab) thì tab mới là người chơi khác.
 
 ## Tài khoản
 - `server/accounts.py`: SQLite `data/accounts.db`, mật khẩu băm scrypt, phiên 30 ngày, API `/api/*`, WebSocket nhận `?auth=`.
 - Chủ dự án chốt: **bắt buộc đăng nhập**, không có khách. Tên trong game khác tên tài khoản, chọn ngay sau khi đăng ký.
 - Kết quả trận lưu khi nhà chính sập hoặc đầu hàng.
 - Mỗi lần khởi động, server cộng 1.000.000 VNĐ ảo cho mọi tài khoản (`SERVER_START_BONUS` trong `app.py`).
-- Sao lưu: tắt server rồi chép cả thư mục `data/`. Chép riêng `accounts.db` lúc server đang chạy có thể thiếu dữ liệu còn nằm trong file `-wal`.
+- Sao lưu tự động: lúc khởi động và mỗi ngày một lần, vào `data/backups/accounts-<ngày>.db`, giữ 14 bản mới nhất. Bản này nằm cùng ổ đĩa; muốn phòng hỏng máy thì thỉnh thoảng chép thư mục đó đi nơi khác.
+- Khôi phục: tắt server, xoá `data/accounts.db-wal` và `data/accounts.db-shm` nếu có, chép bản sao lưu đè lên `data/accounts.db`, rồi mở lại.
+- Sao lưu tay: tắt server rồi chép cả thư mục `data/`. Chép riêng `accounts.db` lúc server đang chạy có thể thiếu dữ liệu còn nằm trong file `-wal`.
+- Cược Tài Xỉu và Baccarat đang treo nằm trong bảng `open_bets`, đổi cùng giao dịch với ví. Server tắt ngang thì lần mở sau hoàn lại. Bet Bóng dùng `data/football_open.json`.
 
 ## Mở cho bạn bè từ máy ở nhà
+Bấm đúp `mo-server.bat` (chạy `mo_server.py`): mở server, xin link Cloudflare, chép link vào clipboard và giữ máy không tự Sleep. Server lỗi thì tự mở lại. Trong cửa sổ đó gõ `R` để chạy lại server với code mới mà giữ link, `L` để xin link mới, `Q` để tắt.
+
+Server nén file chữ (js, css, html, json) khi gửi và cho trình duyệt giữ bản cũ nhưng luôn hỏi lại bằng ETag, nên F5 là thấy code mới.
+
+Mở bằng tay:
 ```powershell
 cd D:\DTK\Game
 python server/app.py

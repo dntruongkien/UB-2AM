@@ -152,7 +152,7 @@ class FpsAudio {
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     return this.ctx;
   }
-  _noise(t, f, dur, vol, type = 'lowpass') {
+  _noise(t, f, dur, vol, type = 'lowpass', out = this.master) {
     const src = this.ctx.createBufferSource();
     src.buffer = this.noise;
     const flt = this.ctx.createBiquadFilter();
@@ -161,10 +161,10 @@ class FpsAudio {
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    src.connect(flt).connect(g).connect(this.master);
+    src.connect(flt).connect(g).connect(out);
     src.start(t, Math.random() * 0.5, dur + 0.05);
   }
-  _tone(t, f0, f1, dur, vol, type = 'sine') {
+  _tone(t, f0, f1, dur, vol, type = 'sine', out = this.master) {
     const o = this.ctx.createOscillator();
     o.type = type;
     o.frequency.setValueAtTime(f0, t);
@@ -172,7 +172,7 @@ class FpsAudio {
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g).connect(this.master);
+    o.connect(g).connect(out);
     o.start(t);
     o.stop(t + dur + 0.05);
   }
@@ -215,6 +215,24 @@ class FpsAudio {
     if (ring > 0) this._tone(t, 3600, 3400, 0.4 + ring * 2.2, 0.08 * ring);
   }
   step() { if (this.ensure()) this._noise(this.ctx.currentTime, 400, 0.06, 0.08, 'bandpass'); }
+  // Bước chân của người khác. dir = hướng tới người đó theo hệ trục camera (x phải, y lên, -z trước mặt),
+  // vol 0..1 theo khoảng cách, muffled = có tường hoặc sàn chắn giữa, land = tiếng tiếp đất
+  footstep(dir, vol, muffled, land) {
+    if (vol <= 0.01 || !this.ensure()) return;
+    const t = this.ctx.currentTime;
+    const pan = this.ctx.createPanner();
+    pan.panningModel = 'HRTF'; // phân biệt được cả trước và sau lưng
+    pan.rolloffFactor = 0; // độ to đã tính sẵn trong vol
+    pan.positionX.value = dir.x; pan.positionY.value = dir.y; pan.positionZ.value = dir.z;
+    const flt = this.ctx.createBiquadFilter();
+    flt.type = 'lowpass';
+    flt.frequency.value = muffled ? 520 : 3200;
+    flt.connect(pan).connect(this.master);
+    const v = vol * (land ? 1.5 : 1), k = 0.9 + Math.random() * 0.2;
+    this._noise(t, 620 * k, land ? 0.13 : 0.08, 0.9 * v, 'bandpass', flt);
+    this._tone(t, 125 * k, 55, land ? 0.13 : 0.08, 0.45 * v, 'sine', flt);
+    setTimeout(() => pan.disconnect(), 600);
+  }
 }
 
 // ----------------------------------------------------------------------------
@@ -751,6 +769,11 @@ const ARMORS = {
   heavy: { name: 'Giáp nặng', amount: 50 },
 };
 const ARMOR_ABSORB = 0.66;
+// Nghe bước chân người khác: chạy thì nghe được trong STEP_RANGE mét, đi bộ / ngồi thì im lặng
+const STEP_RANGE = 30;
+const STEP_SPEED = 3.1; // m/s, trên mức đi bộ nhanh nhất (cầm dao 2,7)
+const STEP_FRIEND = 0.45; // tiếng đồng đội nhỏ hơn để không lẫn với địch
+const SPEC_DELAY = 1.5; // giây từ lúc chết tới lúc chuyển sang xem đồng đội
 const SHIELD_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5.2 3.4 9.2 8 11 4.6-1.8 8-5.8 8-11V5z"/></svg>';
 const SIDE_NAME = { atk: 'CÔNG', def: 'THỦ' };
 const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -913,6 +936,7 @@ export class TacticalRange {
 
   close() {
     if (!this.active) return;
+    this._stopSpectate();
     this.active = false;
     cancelAnimationFrame(this.raf);
     this._bindInput(false);
@@ -985,6 +1009,7 @@ export class TacticalRange {
       <div class="fps-actbar"><span></span><i></i></div>
       <div class="fps-credits hidden">$ 0</div>
       <div class="fps-deadmsg"></div>
+      <div class="fps-spec hidden"></div>
       <div class="fps-board hidden"></div>
       <div class="fps-rooms hidden"><div class="fps-panel fps-rooms-panel"></div></div>
       <div class="fps-overlay">
@@ -1055,7 +1080,7 @@ export class TacticalRange {
       mag: q('.fps-ammo-mag'), res: q('.fps-ammo-res'), wname: q('.fps-wname'), reload: q('.fps-reload'),
       slots: q('.fps-slots'), toast: q('.fps-toast'), overlay: q('.fps-overlay'), buy: q('.fps-buy'),
       buyGrid: q('.fps-buy-grid'), rate: q('.fps-rate'), sens: q('.fps-sens input'), sensOut: q('.fps-sens output'),
-      minimap: q('.fps-minimap'),
+      minimap: q('.fps-minimap'), spec: q('.fps-spec'),
     };
     this.el.buyGrid.innerHTML = BUY_ORDER.map((id) => {
       const w = WEAPONS[id];
@@ -1251,8 +1276,7 @@ export class TacticalRange {
     return null;
   }
 
-  _vmFor(id) {
-    const skinId = this._skinFor(id);
+  _vmFor(id, skinId = this._skinFor(id)) {
     const key = `${id}:${skinId || 'default'}`;
     if (!this.vmModels[key]) this.vmModels[key] = buildViewModel(id, skinId);
     return this.vmModels[key];
@@ -1329,13 +1353,19 @@ export class TacticalRange {
     this.equipStart = performance.now() / 1000;
     this.equipEnd = instant ? 0 : this.equipStart + eq;
     const id = c.w ? c.state.id : slot;
-    const vm = this._vmFor(id);
+    this._holdModel(id, this._skinFor(id), instant, eq);
+    this._renderHud(true);
+  }
+
+  // Đưa mô hình vũ khí lên tay (của mình, hoặc của đồng đội đang xem)
+  _holdModel(id, skinId, instant, dur) {
+    const vm = this._vmFor(id, skinId);
     this.vmMuzzle = vm.muzzle;
-    this.viewAnim.equip(vm, -vm.muzzle.position.z, instant, this._skinFor(id), eq);
+    this.viewAnim.equip(vm, -vm.muzzle.position.z, instant, skinId, dur);
     this.activeFxColor = vm.fxColor || 0xffd27a;
     this.vmFlash.material.color.setHex(this.activeFxColor);
     vm.muzzle.add(this.vmFlash);
-    this._renderHud(true);
+    return vm;
   }
 
   _giveWeapon(id) {
@@ -1487,6 +1517,7 @@ export class TacticalRange {
       return;
     }
     if (e.repeat) return;
+    if (this._isDead() && code !== 'Tab' && code !== 'KeyB') return; // đã chết: chỉ còn bảng điểm và đổi người xem
     switch (code) {
       case 'Digit1': this._equip('primary'); break;
       case 'Digit2': this._equip('secondary'); break;
@@ -1528,6 +1559,11 @@ export class TacticalRange {
     }
     if (e.target !== this.el.canvas) return;
     e.preventDefault();
+    if (this._isDead()) {
+      if (e.button === 0) this._specNext(1);
+      else if (e.button === 2) this._specNext(-1);
+      return;
+    }
     if (e.button === 0) {
       this.mouseDown = true;
       this.wantShot = true;
@@ -1550,6 +1586,7 @@ export class TacticalRange {
   _onWheel(e) {
     if (!this.locked) return;
     e.preventDefault();
+    if (this._isDead()) return;
     const order = ['primary', 'secondary', 'melee', 'frag', 'smoke', 'flash'].filter((s) => (UTILS[s] ? this.inv[s] > 0 : !!this.inv[s]));
     let i = order.indexOf(this.slot);
     i = (i + (e.deltaY > 0 ? 1 : -1) + order.length) % order.length;
@@ -1562,6 +1599,11 @@ export class TacticalRange {
       this.p.vel.y = JUMP_V;
       this.p.onGround = false;
     }
+  }
+
+  _land() {
+    this.audio.step();
+    this.landings = ((this.landings || 0) + 1) % 1000; // gửi kèm vị trí để người khác nghe tiếng tiếp đất
   }
 
   _move(dt, now) {
@@ -1609,9 +1651,9 @@ export class TacticalRange {
     p.vel.y -= GRAVITY * dt;
     p.pos.addScaledVector(p.vel, dt);
     if (this._onCampus()) {
-      p.onGround = resolveCampusPhysics(p.pos, p.vel, PLAYER_R, this.campus.colliders, this.campus.ramps, () => this.audio.step());
+      p.onGround = resolveCampusPhysics(p.pos, p.vel, PLAYER_R, this.campus.colliders, this.campus.ramps, () => this._land());
     } else {
-      p.onGround = resolveCampusPhysics(p.pos, p.vel, PLAYER_R, this.range.colliders, this.range.ramps, () => this.audio.step());
+      p.onGround = resolveCampusPhysics(p.pos, p.vel, PLAYER_R, this.range.colliders, this.range.ramps, () => this._land());
       const lim = (v, m) => Math.max(-m, Math.min(m, v));
       p.pos.x = lim(p.pos.x, ARENA.hx - PLAYER_R);
       p.pos.z = lim(p.pos.z, ARENA.hz - PLAYER_R);
@@ -1624,8 +1666,11 @@ export class TacticalRange {
     }
   }
 
+  // Người đang được nhìn qua mắt: mình, hoặc đồng đội đang xem sau khi chết
+  _viewer() { return this.spec?.p || this.p; }
+
   _eye() {
-    const p = this.p;
+    const p = this._viewer();
     return new THREE.Vector3(p.pos.x, p.pos.y + EYE - (EYE - EYE_CROUCH) * p.crouch, p.pos.z);
   }
 
@@ -2143,8 +2188,9 @@ export class TacticalRange {
     const toFlash = pos.clone().sub(eye);
     const dist = toFlash.length();
     let strength = 0;
-    if (!this.p.deadUntil && dist < 40 && this._flashVisible(pos, eye)) {
-      const view = this._dirFromAngles(this.p.yaw, this.p.pitch);
+    const viewer = this._viewer();
+    if ((this.spec || !this.p.deadUntil) && dist < 40 && this._flashVisible(pos, eye)) {
+      const view = this._dirFromAngles(viewer.yaw, viewer.pitch);
       const dot = view.dot(toFlash.normalize());
       strength = dot > 0.55 ? 1 : dot > 0.1 ? 0.65 : dot > -0.3 ? 0.25 : 0;
       strength *= dist < 25 ? 1 : 1 - (dist - 25) / 15;
@@ -2314,11 +2360,13 @@ export class TacticalRange {
   }
 
   _updateCamera(now, dt) {
-    const p = this.p;
+    const spec = this.spec;
+    const p = this._viewer();
     const eye = this._eye();
-    const c = this._cur();
+    const c = spec ? { w: WEAPONS[spec.weapon] } : this._cur();
+    const scoped = spec ? spec.scoped : this.scoped;
     let punch = 0, punchSide = 0;
-    if (c.w && !c.w.melee) {
+    if (!spec && c.w && !c.w.melee) {
       const off = this._recoilOffset(c.w, this.spray);
       punch = off.up * 0.5;
       punchSide = off.side * 0.35;
@@ -2328,18 +2376,17 @@ export class TacticalRange {
     this.camera.rotation.set(p.pitch + punch * DEG, p.yaw + punchSide * DEG, 0);
     // FOV khi ngắm
     let fov = BASE_FOV;
-    if (this.scoped && c.w?.scope) fov = BASE_FOV / c.w.scope;
-    else if (this.scoped && c.w?.ads) fov = BASE_FOV / c.w.ads;
+    if (scoped && c.w?.scope) fov = BASE_FOV / c.w.scope;
+    else if (scoped && c.w?.ads) fov = BASE_FOV / c.w.ads;
     if (Math.abs(this.camera.fov - fov) > 0.01) {
       this.camera.fov += (fov - this.camera.fov) * (c.w?.scope ? 1 : 1 - Math.exp(-24 * dt));
       this.camera.updateProjectionMatrix();
     }
     // Súng và tay: mọi chuyển động nằm trong viewAnim.js
-    const acting = this.net?.acting || null;
-    const actTime = acting === 'defuse' ? this.net.state?.defuseTime : this.net?.state?.plantTime;
-    this.viewAnim.update(now, { p, hs: this._hSpeed(), runSpeed: RUN_SPEED, scoped: this.scoped, w: c.w, reloading: !!this.reloadEnd,
-      acting, actK: acting ? Math.min(1, (now - this.net.actStart) / (actTime || 4)) : 0 });
-    this.vmRoot.visible = !(this.scoped && c.w?.scope) && !p.deadUntil;
+    const act = this._actProgress(now);
+    this.viewAnim.update(now, { p, hs: Math.hypot(p.vel.x, p.vel.z), runSpeed: RUN_SPEED, scoped, w: c.w, reloading: spec ? spec.reloading : !!this.reloadEnd,
+      acting: act?.act || null, actK: act?.k || 0 });
+    this.vmRoot.visible = !(scoped && c.w?.scope) && (spec ? !spec.lostAt : !p.deadUntil);
     this.vmFlash.visible = now < (this.muzzleUntil || 0) && !c.w?.melee && !c.w?.silenced;
     if (now < (this.muzzleUntil || 0) && !c.w?.silenced) {
       this.muzzleLight.position.copy(eye).add(this._dirFromAngles(p.yaw, p.pitch).multiplyScalar(0.8));
@@ -2378,8 +2425,9 @@ export class TacticalRange {
       this.el.res.textContent = '';
     }
     this.el.wname.textContent = c.w ? c.w.name : c.util?.name || '';
-    this.el.hp.textContent = Math.round(this.p.hp);
-    this.el.hp.parentElement.classList.toggle('low', this.p.hp <= 30);
+    const hp = this._viewer().hp;
+    this.el.hp.textContent = Math.round(hp);
+    this.el.hp.parentElement.classList.toggle('low', hp <= 30);
     this.el.armorNum.textContent = this.p.armor;
     this.el.armor.classList.toggle('hidden', !(this.p.armor > 0));
     if (full) {
@@ -2401,17 +2449,19 @@ export class TacticalRange {
   }
 
   _updateHudFrame(now) {
-    const c = this._cur();
+    const spec = this.spec;
+    const c = spec ? { w: WEAPONS[spec.weapon], util: UTILS[spec.weapon] } : this._cur();
+    const scoped = spec ? spec.scoped : this.scoped;
     // Tâm ngắm động
     let gap = 4;
-    if (c.w && !c.w.melee) {
+    if (!spec && c.w && !c.w.melee) {
       const spread = this._currentSpread(c.w);
       const focal = (this.viewH / 2) / Math.tan((this.camera.fov * DEG) / 2);
       gap = 4 + Math.min(80, Math.tan(spread * DEG) * focal);
     }
     this.el.cross.style.setProperty('--gap', `${gap.toFixed(1)}px`);
-    const scopedSniper = this.scoped && c.w?.scope;
-    this.el.cross.classList.toggle('hidden', !!scopedSniper || !!c.util || (c.w?.scope && !this.scoped));
+    const scopedSniper = scoped && c.w?.scope;
+    this.el.cross.classList.toggle('hidden', !!scopedSniper || !!c.util || !!(c.w?.scope && !scoped));
     this.el.scope.classList.toggle('show', !!scopedSniper);
     this.el.reload.classList.toggle('show', !!this.reloadEnd);
     // Tốc độ (giúp luyện counter-strafe: dưới ~1.7 m/s là bắn chuẩn)
@@ -2423,7 +2473,7 @@ export class TacticalRange {
     if (now < this.blindUntil) blind = 1;
     else if (this.blindUntil) blind = Math.max(0, 1 - (now - this.blindUntil) / this.blindFade);
     this.el.flash.style.opacity = blind.toFixed(3);
-    this.el.hurt.style.opacity = now < this.hurtUntil ? String((this.hurtUntil - now) / 0.5) : this.p.deadUntil ? '0.6' : '0';
+    this.el.hurt.style.opacity = now < this.hurtUntil ? String((this.hurtUntil - now) / 0.5) : this.p.deadUntil && !spec ? '0.6' : '0';
     // Số sát thương bay lên
     const v = new THREE.Vector3();
     for (let i = this.dmgPool.length - 1; i >= 0; i--) {
@@ -2441,7 +2491,7 @@ export class TacticalRange {
     else this.el.deadmsg.textContent = '';
     if (this._onCampus() && this.el.minimap) {
       const ctx = this.el.minimap.getContext('2d');
-      if (ctx) drawCampusMinimap(ctx, this.el.minimap.width, this.el.minimap.height, this.campus.minimapItems, this.p.pos, this.p.yaw);
+      if (ctx) drawCampusMinimap(ctx, this.el.minimap.width, this.el.minimap.height, this.campus.minimapItems, this._viewer().pos, this._viewer().yaw);
     }
     if (!this._hudTick || now - this._hudTick > 0.25) {
       this._hudTick = now;
@@ -2519,10 +2569,15 @@ export class TacticalRange {
     this._lock();
   }
 
-  /** Gọi khi WebSocket kết nối lại. */
-  onReconnect() {
-    if (this.active && this.room) {
-      // Server đã xoá ta khỏi phòng khi mất kết nối
+  /** Mất kết nối: ngừng gửi vị trí cho tới khi biết server đang để ta đứng ở đâu. */
+  onDisconnect() {
+    if (this.net) { this.net.resync = true; this.net.acting = null; }
+  }
+
+  /** Gọi khi WebSocket kết nối lại. kept = server vẫn giữ chỗ trong phòng. */
+  onReconnect(kept) {
+    if (this.active && this.room && !kept) {
+      // Quá thời gian giữ chỗ (hoặc server khởi động lại): đã bị xoá khỏi phòng
       this._roomToast('Mất kết nối tới server — bạn đã rời phòng.');
       if (this.mode === 'online') this._endRoomMatch();
       this.room = null;
@@ -2603,10 +2658,18 @@ export class TacticalRange {
       p.vel.set(0, 0, 0);
       p.yaw = me.yaw; p.pitch = 0;
       p.deadUntil = 0;
+      this._stopSpectate();
       this.inv.primary = me.primary ? { id: me.primary, ammo: WEAPONS[me.primary].mag, reserve: WEAPONS[me.primary].reserve } : null;
       this.inv.secondary = me.secondary ? { id: me.secondary, ammo: WEAPONS[me.secondary].mag, reserve: WEAPONS[me.secondary].reserve } : null;
       this.slot = null;
       this._equip(this.inv.primary ? 'primary' : 'secondary', true);
+    }
+    // Vừa vào trận hoặc kết nối lại: đứng đúng chỗ server đang giữ
+    if (net.resync) {
+      net.resync = false;
+      net.buf = [{ t: now, players: st.players }];
+      p.pos.set(me.x, me.y, me.z);
+      p.vel.set(0, 0, 0);
     }
     // Mua súng: đồng bộ súng chính / phụ
     for (const s of ['primary', 'secondary']) {
@@ -2626,7 +2689,7 @@ export class TacticalRange {
       net.acting = null;
     }
     const wasAlive = !p.deadUntil;
-    if (!me.alive && wasAlive) { p.deadUntil = Infinity; this.scoped = false; }
+    if (!me.alive && wasAlive) this._die(now);
     p.hp = me.hp;
     p.armor = me.armor ?? 0;
     p.armorMax = me.armorMax ?? 0;
@@ -2660,7 +2723,7 @@ export class TacticalRange {
     let dy = pb.yaw - pa.yaw;
     while (dy > Math.PI) dy -= Math.PI * 2;
     while (dy < -Math.PI) dy += Math.PI * 2;
-    return { ...pb, x: pa.x + (pb.x - pa.x) * k, y: pa.y + (pb.y - pa.y) * k, z: pa.z + (pb.z - pa.z) * k, yaw: pa.yaw + dy * k, crouch: pa.crouch + (pb.crouch - pa.crouch) * k };
+    return { ...pb, x: pa.x + (pb.x - pa.x) * k, y: pa.y + (pb.y - pa.y) * k, z: pa.z + (pb.z - pa.z) * k, yaw: pa.yaw + dy * k, pitch: pa.pitch + (pb.pitch - pa.pitch) * k, crouch: pa.crouch + (pb.crouch - pa.crouch) * k };
   }
 
   _frozen() {
@@ -2680,6 +2743,8 @@ export class TacticalRange {
     if (!act || !this.p.onGround) return;
     net.acting = act;
     net.actStart = performance.now() / 1000;
+    // Bom đã gỡ được một nửa thì gỡ tiếp từ đó
+    net.actBase = act === 'defuse' && net.state.bomb?.half ? net.state.defuseTime / 2 : 0;
     this.send({ type: 'fps_action', act, on: true });
   }
 
@@ -2705,6 +2770,7 @@ export class TacticalRange {
         if (e.pid === myId) break;
         const a = this.net.avatars.get(e.pid);
         const w = WEAPONS[e.weapon];
+        if (w && this.spec?.id === e.pid) { this.viewAnim.fire(w); this.muzzleUntil = now + 0.045; }
         if (a && w) {
           a.anim?.shot(w.silenced, w.melee);
           const from = a.anim && !w.melee ? a.anim.muzzleWorld(new THREE.Vector3()) : a.group.position.clone().add(new THREE.Vector3(0, 1.3, 0));
@@ -2724,7 +2790,7 @@ export class TacticalRange {
         if (fallen?.anim) fallen.anim.die(fallen.group.position, mine ? this.p.pos : this.net.avatars.get(e.killer)?.group.position);
         this._feed(`<span class="${mine ? 'me' : ''}">${escHtml(e.killerName)}</span> [${escHtml(wName)}${e.head ? ' • <b>HEADSHOT</b>' : ''}] <span class="${e.victim === myId ? 'me' : ''}">${escHtml(e.victimName)}</span>`);
         if (mine && e.victim !== myId) { this.stats.kills++; this.audio.kill(); this._hitmarker(true, e.head); }
-        if (e.victim === myId) { this.p.deadUntil = Infinity; this.scoped = false; this.killedBy = e.killerName; }
+        if (e.victim === myId) { this._die(now); this.killedBy = e.killerName; }
         break;
       }
       case 'throw':
@@ -2755,6 +2821,10 @@ export class TacticalRange {
         if (this.buyOpen) { this._closeBuy(); this._lock(); } // hết giờ mua: đóng bảng mua để không bị bắn khi đang mở
         break;
       case 'planted': this._banner('BOM ĐÃ ĐƯỢC ĐẶT', `Điểm ${e.site} • 40 giây`); this.audio.flashPop(0); break;
+      case 'defuse_half':
+        // Chỉ bên gỡ bom được báo
+        if (this.net?.me?.side === 'def') { this._toast(e.by === myId ? 'Đã gỡ được một nửa — thả ra vẫn giữ tiến độ' : 'Đồng đội đã gỡ được một nửa quả bom'); this.audio.click(); }
+        break;
       case 'defused': this._banner('BOM ĐÃ ĐƯỢC GỠ', escHtml(e.text)); break;
       case 'exploded': this._explode(new THREE.Vector3(...e.pos), now, 3); break;
       case 'round_end': {
@@ -2788,19 +2858,22 @@ export class TacticalRange {
     const net = this.net;
     if (!net) return;
     // Gửi vị trí 20 lần/giây
-    if (now - net.lastSend >= 0.05) {
+    if (!net.resync && now - net.lastSend >= 0.05) {
       net.lastSend = now;
       const p = this.p;
       const c = this._cur();
       this.send({ type: 'fps_input', x: +p.pos.x.toFixed(3), y: +p.pos.y.toFixed(3), z: +p.pos.z.toFixed(3),
-        yaw: +p.yaw.toFixed(4), pitch: +p.pitch.toFixed(4), crouch: +p.crouch.toFixed(2), weapon: c.w ? c.state.id : this.slot, skin: c.w ? this._skinFor(c.state.id) : null, rl: this.reloadEnd ? 1 : 0 });
+        yaw: +p.yaw.toFixed(4), pitch: +p.pitch.toFixed(4), crouch: +p.crouch.toFixed(2), weapon: c.w ? c.state.id : this.slot, skin: c.w ? this._skinFor(c.state.id) : null, rl: this.reloadEnd ? 1 : 0, sc: this.scoped ? 1 : 0, ln: this.landings || 0 });
     }
     // Người chơi khác: nội suy lùi 100ms
     const rt = now - 0.1;
     for (const [id, a] of net.avatars) {
       const s = this._interpPlayer(id, rt);
-      if (s) a.place(s.x, s.y, s.z, s.yaw, s.crouch || 0, now, dt, s);
+      if (!s) continue;
+      a.place(s.x, s.y, s.z, s.yaw, s.crouch || 0, now, dt, s);
+      this._trackMove(a, s, dt);
     }
+    this._updateSpectate(now, rt);
     // Bom
     const st = net.state;
     const bomb = st?.bomb;
@@ -2821,6 +2894,154 @@ export class TacticalRange {
     }
     // Đang đặt / gỡ bom: huỷ nếu không còn hợp lệ
     if (net.acting && this._possibleAction() !== net.acting) this._actionKey(false);
+  }
+
+  // Đo vận tốc người khác từ vị trí đã nội suy; chạy thì phát tiếng bước chân, tiếp đất thì phát tiếng nặng hơn
+  _trackMove(a, s, dt) {
+    const m = a.move ||= { pos: new THREE.Vector3(s.x, s.y, s.z), vel: new THREE.Vector3(), stepAcc: 0, ln: s.ln };
+    if (dt <= 0) return;
+    const dx = s.x - m.pos.x, dy = s.y - m.pos.y, dz = s.z - m.pos.z;
+    m.pos.set(s.x, s.y, s.z);
+    const landed = s.ln !== m.ln;
+    m.ln = s.ln;
+    if (!s.alive || Math.hypot(dx, dz) > 1.5 || Math.abs(dy) > 1.5) { m.vel.set(0, 0, 0); m.stepAcc = 0; return; } // chết hoặc vừa về điểm xuất phát
+    const k = 1 - Math.exp(-12 * dt), kv = 1 - Math.exp(-30 * dt);
+    m.vel.x += (dx / dt - m.vel.x) * k;
+    m.vel.z += (dz / dt - m.vel.z) * k;
+    m.vel.y += (dy / dt - m.vel.y) * kv;
+    const hs = Math.hypot(m.vel.x, m.vel.z);
+    m.onGround = Math.abs(m.vel.y) < 3.4; // dốc và cầu thang không vượt mức này
+    if (landed) { m.stepAcc = 0; this._playStep(a, true); }
+    if (m.onGround && hs > STEP_SPEED) {
+      m.stepAcc += hs * dt;
+      if (m.stepAcc > 2.4) { m.stepAcc = 0; this._playStep(a, false); } // mỗi bước 2,4 m như bước của mình
+    }
+  }
+
+  _playStep(a, land) {
+    const foot = a.group.position.clone();
+    foot.y += 0.2;
+    const eye = this._eye();
+    const dist = eye.distanceTo(foot);
+    if (dist >= STEP_RANGE) return;
+    const vol = Math.pow(1 - dist / STEP_RANGE, 1.6) * (a.friend ? STEP_FRIEND : 1);
+    const v = this._viewer();
+    const dir = foot.sub(eye).applyEuler(new THREE.Euler(0, -v.yaw, 0));
+    if (dir.lengthSq() > 1) dir.normalize();
+    this.audio.footstep(dir, vol, this._soundBlocked(eye, a.group.position), land);
+  }
+
+  // Có tường hoặc sàn chắn tiếng không: dò với khối va chạm (hộp) nên rất nhẹ
+  _soundBlocked(from, to) {
+    const o = [from.x, from.y, from.z], d = [to.x - from.x, to.y + 1.2 - from.y, to.z - from.z];
+    const list = (this._onCampus() ? this.campus : this.range).colliders;
+    return list.some((b) => {
+      const lo = [b.minX, b.minY, b.minZ], hi = [b.maxX, b.maxY, b.maxZ];
+      let t0 = 0, t1 = 1;
+      for (let i = 0; i < 3; i++) {
+        if (Math.abs(d[i]) < 1e-6) { if (o[i] < lo[i] || o[i] > hi[i]) return false; continue; }
+        const a = (lo[i] - o[i]) / d[i], c = (hi[i] - o[i]) / d[i];
+        t0 = Math.max(t0, Math.min(a, c));
+        t1 = Math.min(t1, Math.max(a, c));
+        if (t0 >= t1) return false;
+      }
+      return true;
+    });
+  }
+
+  // -------------------------------------------------------------- xem đồng đội sau khi chết
+  _isDead() { return this.mode === 'online' && !!this.p.deadUntil; }
+
+  _die(now) {
+    if (!this.p.deadUntil) this.diedAt = now;
+    this.p.deadUntil = Infinity;
+    this.scoped = false;
+    this.reloadEnd = 0;
+    this.mouseDown = this.wantShot = false;
+  }
+
+  _specTargets() {
+    const { state, me } = this.net;
+    return state.players.filter((x) => x.id !== me.id && x.squad === me.squad && x.alive);
+  }
+
+  // Chuyển sang đồng đội kế tiếp (1) hoặc trước đó (-1) còn sống
+  _specNext(step) {
+    if (!this.spec) return;
+    const all = this.net.state.players.map((x) => x.id);
+    const ok = new Set(this._specTargets().map((x) => x.id));
+    const n = all.length, i = all.indexOf(this.spec.id);
+    for (let k = 1; k <= n; k++) {
+      const id = all[(((i + step * k) % n) + n) % n];
+      if (ok.has(id)) { if (id !== this.spec.id) this._specOn(id); return; }
+    }
+  }
+
+  _specOn(id) {
+    this.spec = { id, weapon: null, scoped: false, reloading: false, lostAt: 0,
+      p: { pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, pitch: 0, crouch: 0, onGround: true, stepAcc: 0, hp: 100 } };
+    this.blindUntil = 0;
+    this.muzzleUntil = 0;
+    this.root.classList.add('fps-spectating');
+  }
+
+  _stopSpectate() {
+    if (!this.spec) return;
+    this.spec = null;
+    this.slot = null; // súng của đồng đội còn trên tay: lần cầm vũ khí tới phải dựng lại súng của mình
+    this.blindUntil = 0;
+    this.root.classList.remove('fps-spectating');
+    this.el.spec.classList.add('hidden');
+  }
+
+  _updateSpectate(now, rt) {
+    const { state: st, me, avatars } = this.net;
+    if (!st || !me) return;
+    const watching = this.p.deadUntil && !me.alive && st.phase !== 'warmup' && st.phase !== 'buy';
+    if (watching && !this.spec && now - this.diedAt >= SPEC_DELAY) {
+      const first = this._specTargets()[0];
+      if (first) this._specOn(first.id);
+    }
+    const spec = this.spec;
+    if (spec) {
+      const info = st.players.find((x) => x.id === spec.id);
+      const s = this._interpPlayer(spec.id, rt), a = avatars.get(spec.id);
+      if (info?.alive && s?.alive && a) {
+        const p = spec.p, m = a.move;
+        p.pos.set(s.x, s.y, s.z);
+        p.yaw = s.yaw; p.pitch = s.pitch; p.crouch = s.crouch || 0; p.hp = info.hp;
+        p.vel.copy(m.vel); p.onGround = m.onGround !== false; p.stepAcc = m.stepAcc;
+        spec.scoped = !!s.sc;
+        if (s.weapon !== spec.weapon) {
+          this._holdModel(s.weapon, s.skin || null, !spec.weapon, WEAPONS[s.weapon]?.equip ?? 0.45);
+          spec.weapon = s.weapon;
+          spec.reloading = false;
+        }
+        if (s.rl && !spec.reloading) this.viewAnim.reload(WEAPONS[s.weapon]?.reload || 2.3);
+        spec.reloading = !!s.rl;
+      } else if (!info || !info.alive) { // người đang xem vừa chết: dừng lại một nhịp rồi sang người khác
+        spec.lostAt ||= now;
+        spec.scoped = false;
+        spec.p.vel.set(0, 0, 0);
+        spec.p.hp = 0;
+        if (now - spec.lostAt >= SPEC_DELAY) this._specNext(1);
+      }
+    }
+    // Đang nhìn qua mắt ai thì ẩn thân người đó
+    for (const [id, a] of avatars) a.group.visible = !(this.spec && this.spec.id === id && !this.spec.lostAt);
+  }
+
+  // Tiến độ đặt / gỡ bom đang thấy trên màn hình (của mình hoặc của đồng đội đang xem)
+  _actProgress(now) {
+    const net = this.net, st = net?.state;
+    if (!st) return null;
+    let act = net.acting, t = 0;
+    if (this.spec) {
+      const info = this.spec.lostAt ? null : st.players.find((x) => x.id === this.spec.id);
+      act = info?.act;
+      t = (info?.actT || 0) + now - net.stateAt;
+    } else if (act) t = now - net.actStart + (net.actBase || 0);
+    return act ? { act, k: Math.min(1, t / (act === 'plant' ? st.plantTime : st.defuseTime)) } : null;
   }
 
   _updateOnlineHud(now) {
@@ -2852,22 +3073,30 @@ export class TacticalRange {
       dead = st.phase === 'warmup' ? `Bạn đã bị hạ — hồi sinh sau ${Math.max(0, me.respawnIn).toFixed(0)}s`
         : `Bạn đã bị hạ${this.killedBy ? ` bởi ${this.killedBy}` : ''} — chờ hiệp sau`;
     } else if (st.phase === 'buy') dead = 'Đang mua đồ — bấm B để mua súng';
-    this.el.deadmsg.textContent = dead;
+    this.el.deadmsg.textContent = this.spec ? '' : dead;
+    const seen = this.spec && st.players.find((x) => x.id === this.spec.id);
+    this.el.spec.classList.toggle('hidden', !seen);
+    if (seen) {
+      const more = this._specTargets().some((x) => x.id !== seen.id);
+      const html = `<small>${seen.alive ? 'ĐANG XEM ĐỒNG ĐỘI' : 'ĐỒNG ĐỘI ĐÃ BỊ HẠ'}</small><strong>${escHtml(seen.name)}</strong>`
+        + `<span>${this.killedBy ? `Bạn bị hạ bởi ${escHtml(this.killedBy)} • ` : ''}${more ? 'Chuột trái / phải: đổi người' : 'Chờ hiệp sau'}</span>`;
+      if (html !== this._specHtml || !this.el.spec.innerHTML) this.el.spec.innerHTML = this._specHtml = html;
+    }
     // Gợi ý đặt / gỡ bom
     let hint = '';
     const mine = st.players.find((x) => x.id === me?.id);
     const act = this._possibleAction();
     if (act === 'plant' && !net.acting) hint = 'Giữ <b>F</b> để đặt bom';
-    else if (act === 'defuse' && !net.acting) hint = 'Giữ <b>F</b> để gỡ bom';
+    else if (act === 'defuse' && !net.acting) hint = st.bomb?.half ? 'Giữ <b>F</b> để gỡ tiếp — đã xong một nửa' : 'Giữ <b>F</b> để gỡ bom';
     else if (mine?.bomb && st.phase === 'live' && !net.acting) hint = 'Bạn đang cầm bom — mang tới điểm <b>A</b> hoặc <b>B</b>';
     this.el.hint.innerHTML = hint;
     // Thanh tiến độ đặt / gỡ bom
-    if (net.acting) {
-      const total2 = net.acting === 'plant' ? st.plantTime : st.defuseTime;
-      const k = Math.min(1, (now - net.actStart) / total2);
+    const doing = this._actProgress(now);
+    if (doing) {
       this.el.actbar.classList.add('show');
-      this.el.actbar.querySelector('span').textContent = net.acting === 'plant' ? 'ĐANG ĐẶT BOM' : 'ĐANG GỠ BOM';
-      this.el.actbar.querySelector('i').style.width = `${(k * 100).toFixed(1)}%`;
+      this.el.actbar.classList.toggle('defuse', doing.act === 'defuse'); // có vạch mốc một nửa
+      this.el.actbar.querySelector('span').textContent = doing.act === 'plant' ? 'ĐANG ĐẶT BOM' : 'ĐANG GỠ BOM';
+      this.el.actbar.querySelector('i').style.width = `${(doing.k * 100).toFixed(1)}%`;
     } else this.el.actbar.classList.remove('show');
   }
 
@@ -3105,7 +3334,7 @@ export class TacticalRange {
       const col = (sq) => {
         const list = room.members.filter((m) => m.squad === sq);
         return `<div class="fps-team t${sq}"><h4>ĐỘI ${sq} <small>${sq === 1 ? 'Công trước' : 'Thủ trước'} • ${list.length}/5</small></h4>
-          ${list.map((m) => `<div class="fps-mem ${m.id === this.myId ? 'me' : ''}">${m.id === room.host ? '👑 ' : ''}${escHtml(m.name)}${m.id === this.myId ? ' (bạn)' : ''}</div>`).join('') || '<div class="fps-mem empty">Trống</div>'}
+          ${list.map((m) => `<div class="fps-mem ${m.id === this.myId ? 'me' : ''}">${m.id === room.host ? '👑 ' : ''}${escHtml(m.name)}${m.id === this.myId ? ' (bạn)' : ''}${m.online === false ? ' (mất kết nối)' : ''}</div>`).join('') || '<div class="fps-mem empty">Trống</div>'}
           ${me && me.squad !== sq ? `<button type="button" class="btn secondary" data-r="team" data-squad="${sq}">Sang đội ${sq}</button>` : ''}
         </div>`;
       };
@@ -3291,7 +3520,7 @@ export class TacticalRange {
     this.mode = 'online';
     this.matchMap = room.map || 'campus';
     this._ensureCampus();
-    this.net = { myId: this.myId, me: null, state: null, buf: [], avatars: new Map(), spawnSeq: -1, lastSend: 0, stateAt: 0, acting: null };
+    this.net = { myId: this.myId, me: null, state: null, buf: [], avatars: new Map(), spawnSeq: -1, lastSend: 0, stateAt: 0, acting: null, resync: true };
     if (!this.bombMesh) this._buildBombMesh();
     this.el.round.classList.remove('hidden');
     this.el.credits.classList.remove('hidden');
@@ -3307,6 +3536,7 @@ export class TacticalRange {
   }
 
   _endRoomMatch() {
+    this._stopSpectate();
     if (this.net) for (const a of this.net.avatars.values()) a.dispose();
     this.net = null;
     if (this.bombMesh) this.bombMesh.visible = false;
