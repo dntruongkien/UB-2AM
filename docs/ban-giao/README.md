@@ -20,10 +20,10 @@ Sau đó (23/12): `test_bach` đã sửa theo chiêu Q mới, sau khi gộp PR 6
 
 ## Đang chờ chủ dự án
 1. Chơi thử rồi nhận xét **Đăng** và ba chiêu R mới của **Minh Anh, Đạt Trịnh, Dũng**. Bot cho thấy Dũng giảm từ khoảng 50% xuống 43% thắng ở 5v5.
-2. **Kiên** chết khi đang bật Susanoo mà chưa bắn Mũi Tên Indra thì sống lại có R ngay. Có cho hồi chiêu như tướng khác không?
-3. Khói mù từ Q của Bách hiện cả hai đội đều thấy. Có chỉ cho đội Bách thấy không?
-4. Xe đỗ ở map trường từng được báo mất khi để đồ họa Thấp; chưa tái hiện được. Nếu còn, cần ảnh và tên card đồ họa.
-5. Đăng ký Oracle Cloud miễn phí bị lỗi, đang chờ hỗ trợ trả lời. Tạm thời tự mở server ở nhà.
+2. Xe đỗ ở map trường từng được báo mất khi để đồ họa Thấp; chưa tái hiện được. Nếu còn, cần ảnh và tên card đồ họa.
+3. Đăng ký Oracle Cloud miễn phí bị lỗi, đang chờ hỗ trợ trả lời. Tạm thời tự mở server ở nhà.
+
+Đã chốt 23/12: giữ nguyên R của Kiên (sống lại có R ngay nếu chưa bắn Mũi Tên Indra) và khói Q của Bách (cả hai đội đều thấy).
 
 ## Chưa làm
 - Chủ dự án chưa chơi thử chiêu mới của **Vanh** và **Kai**; mọi con số là Claude chọn.
