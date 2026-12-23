@@ -13,6 +13,7 @@ import { renderDealerPortrait } from './baccaratTable.js';
 import { TacticalRange } from './tactical.js';
 import { initShopUI, openShopView, refreshShopUI, applyCosmeticsToLobby, getCosmeticClasses } from './shop.js';
 import { initInventoryUI, openInventoryView, refreshInventoryUI, getMatchSkins, rollShuffledSkins } from './inventory.js';
+import { initTradeUI, onTradeMessage, onTradeReconnect, onTradeScreen, refreshTradeUI } from './trade.js';
 import {
   initAccountUI, openAccountModal, getAuthToken, getAccount, onAccountChange, setAccountFromServer, saveAccountSetting,
 } from './account.js';
@@ -33,6 +34,7 @@ function showScreen(name) {
   Object.entries(screens).forEach(([k, el]) => {
     el.classList.toggle('active', k === name);
   });
+  onTradeScreen(name);
 }
 
 let ws = null;
@@ -216,6 +218,7 @@ async function init() {
     getConfig: () => config,
   });
   initShopUI();
+  initTradeUI({ send });
   onAccountChange(applyAccountToUI);
   connectWS();
   bindUI();
@@ -267,6 +270,7 @@ function connectWS() {
       taiXiuGame?.onReconnect();
       baccaratGame?.onReconnect();
       footballGame?.onReconnect();
+      onTradeReconnect();
       if (msg.fpsRoom && !tacticalGame) openTactical?.(); // tải lại trang giữa trận: vào lại phòng cũ
       else if (msg.fpsRoom && !tacticalGame.active) send({ type: 'fps_room_leave' }); // đã bấm thoát lúc mất mạng
       else tacticalGame?.onReconnect(!!msg.fpsRoom);
@@ -292,6 +296,8 @@ function connectWS() {
       renderAramRoomList(msg.rooms || []);
     } else if (msg.type === 'chat') {
       appendChat(msg);
+    } else if (typeof msg.type === 'string' && msg.type.startsWith('trade_')) {
+      onTradeMessage(msg);
     } else if (typeof msg.type === 'string' && msg.type.startsWith('fps_')) {
       tacticalGame?.onServerMessage(msg);
     } else if (typeof msg.type === 'string' && msg.type.startsWith('tx_')) {
@@ -400,6 +406,7 @@ function applyAccountToUI(acc) {
   applyCosmeticsToLobby(acc);
   refreshShopUI(acc);
   refreshInventoryUI(acc);
+  refreshTradeUI(acc);
 }
 
 let aramRoomListTimer = null;

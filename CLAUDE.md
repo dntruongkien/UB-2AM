@@ -32,12 +32,12 @@ Kiểm tra 5v5 qua server thật (10 kết nối mỗi trận, tự dùng DB t�
 | HTTP, WebSocket, các vòng lặp | `server/app.py` |
 | Luật ARAM (120 tick/giây) | `server/game_engine.py`, số liệu trong `shared/game_config.json` |
 | Trận VALORANT, phòng | `server/fps_match.py`, `server/fps_rooms.py` |
-| Tài khoản, ví, shop | `server/accounts.py` (SQLite), `server/shop.py` |
+| Tài khoản, ví, shop, trao đổi | `server/accounts.py` (SQLite), `server/shop.py`, `server/trade.py` |
 | 7xbet | `server/taixiu.py`, `baccarat.py`, `football.py` |
 | Điều phối client | `public/js/main.js`, `public/index.html` |
 | Hình ARAM | `renderer.js`, `aram*.js`, `animator.js`, `heroAnim.js`, `heroPolish.js`, `fx.js` |
 | VALORANT client | `tactical.js`, `viewAnim.js`, `fpsBodyAnim.js`, `fpsHero.js`, `mapUongBi.js`, `campus*.js`, `mapTheRange.js` |
-| Kho đồ, shop | `inventory.js`, `gunShowcase.js`, `shop.js` |
+| Kho đồ, shop | `inventory.js`, `gunShowcase.js`, `shop.js`, `trade.js` |
 
 ## Dễ vấp
 - Số liệu súng, giáp và điểm xuất phát nằm ở **cả** `server/fps_match.py` và client (`tactical.js`, `mapUongBi.js`). Sửa một bên phải sửa bên kia.
