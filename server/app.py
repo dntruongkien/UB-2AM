@@ -803,6 +803,15 @@ def _fps_leave(player_id: str, now: float):
         _fps_room_broadcast(room, now)
 
 
+def _owned_skin(player_id: str, weapon, skin):
+    """Skin súng client báo đang cầm. None nếu không phải của súng này hoặc tài khoản chưa sở hữu."""
+    item = SHOP_BY_ID.get(skin) if isinstance(skin, str) else None
+    if not item or item.get("weapon") != weapon:
+        return None
+    acc = player_accounts.get(player_id)
+    return skin if acc and skin in (acc.get("inventory") or []) else None
+
+
 async def _handle_fps(player_id: str, conn, mtype: str, data: dict):
     now = time.monotonic()
     if mtype == "fps_room_list":
@@ -846,6 +855,7 @@ async def _handle_fps(player_id: str, conn, mtype: str, data: dict):
     elif room.match and player_id in room.match.players:
         m = room.match
         if mtype == "fps_input":
+            data["skin"] = _owned_skin(player_id, data.get("weapon"), data.get("skin"))
             m.input(player_id, data, now)
             return
         if mtype == "fps_shot":
@@ -879,7 +889,8 @@ async def fps_loop():
     last_room_push = 0.0
     prev = time.monotonic()
     while True:
-        await asyncio.sleep(1.0 / 30)
+        # Nhịp này phải chia hết khoảng gửi 0,05 giây bên dưới: 1/30 làm trạng thái chỉ đi 15 lần/giây thay vì 20
+        await asyncio.sleep(1.0 / 40)
         try:
             now = time.monotonic()
             dt = min(0.2, now - prev)
