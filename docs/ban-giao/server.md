@@ -11,7 +11,10 @@
 - Chủ dự án chốt: **bắt buộc đăng nhập**, không có khách. Tên trong game khác tên tài khoản, chọn ngay sau khi đăng ký.
 - Kết quả trận lưu khi nhà chính sập hoặc đầu hàng.
 - Mỗi lần khởi động, server cộng 1.000.000 VNĐ ảo cho mọi tài khoản (`SERVER_START_BONUS` trong `app.py`).
-- Sao lưu: tắt server rồi chép cả thư mục `data/`. Chép riêng `accounts.db` lúc server đang chạy có thể thiếu dữ liệu còn nằm trong file `-wal`.
+- Sao lưu tự động: lúc khởi động và mỗi ngày một lần, vào `data/backups/accounts-<ngày>.db`, giữ 14 bản mới nhất. Bản này nằm cùng ổ đĩa; muốn phòng hỏng máy thì thỉnh thoảng chép thư mục đó đi nơi khác.
+- Khôi phục: tắt server, xoá `data/accounts.db-wal` và `data/accounts.db-shm` nếu có, chép bản sao lưu đè lên `data/accounts.db`, rồi mở lại.
+- Sao lưu tay: tắt server rồi chép cả thư mục `data/`. Chép riêng `accounts.db` lúc server đang chạy có thể thiếu dữ liệu còn nằm trong file `-wal`.
+- Cược Tài Xỉu và Baccarat đang treo nằm trong bảng `open_bets`, đổi cùng giao dịch với ví. Server tắt ngang thì lần mở sau hoàn lại. Bet Bóng dùng `data/football_open.json`.
 
 ## Mở cho bạn bè từ máy ở nhà
 ```powershell

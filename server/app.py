@@ -448,14 +448,21 @@ async def _tx_broadcast_leaderboard(target_conn=None, only_if_changed=False):
             tx_viewers.discard(pid)
 
 
+# Tin kết quả -> tên ván trong bảng cược đang treo (Bet Bóng ghi riêng ra football_open.json)
+HOLD_GAMES = {"tx_result": "taixiu", "bac_result": "baccarat"}
+
+
 async def _tx_pay(results, msg_type="tx_result"):
-    paid_any = False
+    game = HOLD_GAMES.get(msg_type)
     for res in results:
         profile = None
-        if res["payout"] > 0:
+        if res["payout"] > 0 or game:
             try:
-                profile = await asyncio.to_thread(accounts.adjust_wallet, res["userId"], res["payout"])
-                paid_any = True
+                paid = await asyncio.to_thread(
+                    accounts.adjust_wallet, res["userId"], res["payout"], game, -res["bet"] if game else 0
+                )
+                if res["payout"] > 0:
+                    profile = paid
             except Exception as exc:
                 print(f"[7xbet] trả thưởng lỗi: {exc}", flush=True)
         res["balance"] = profile["walletBalance"] if profile else None
@@ -490,11 +497,11 @@ async def _handle_taixiu(player_id: str, conn, mtype: str, data: dict):
             conn.send({"type": "tx_error", "message": err})
             return
         session = tx_table.session
-        profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, -amount)
+        profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, -amount, "taixiu", amount)
         # Trong lúc trừ tiền, phiên có thể đã khoá cược: hoàn lại
         err = tx_table.check_bet(player_id, side, amount)
         if err or tx_table.session != session:
-            profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, amount)
+            profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, amount, "taixiu", -amount)
             _push_account(user_id, profile)
             conn.send({"type": "tx_error", "message": err or "Phiên đã đổi, tiền cược đã được hoàn lại."})
             return
@@ -567,11 +574,11 @@ async def _handle_baccarat(player_id: str, conn, mtype: str, data: dict):
             return
         total = sum(bets.values())
         round_no = bac_table.round
-        profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, -total)
+        profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, -total, "baccarat", total)
         # Trong lúc trừ tiền, ván có thể đã khoá cược: hoàn lại
         err = bac_table.check_bet(player_id, bets)
         if err or bac_table.round != round_no:
-            profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, total)
+            profile = await asyncio.to_thread(accounts.adjust_wallet, user_id, total, "baccarat", -total)
             _push_account(user_id, profile)
             conn.send({"type": "bac_error", "message": err or "Ván đã đổi, tiền cược đã được hoàn lại."})
             return
@@ -933,8 +940,28 @@ async def fps_loop():
             print(f"[fps_loop error] {exc}", flush=True)
 
 
+async def backup_loop():
+    """Mỗi ngày một bản sao lưu tài khoản. Kiểm tra mỗi giờ để server mở nhiều ngày vẫn có bản mới."""
+    while True:
+        await asyncio.sleep(3600)
+        await _backup_accounts()
+
+
+async def _backup_accounts():
+    try:
+        path = await asyncio.to_thread(accounts.backup_daily)
+        if path:
+            print(f"[accounts] đã sao lưu tài khoản vào {path}", flush=True)
+    except Exception as exc:  # không sao lưu được (hết đĩa...) thì game vẫn phải chạy
+        print(f"[accounts] sao lưu lỗi: {exc}", flush=True)
+
+
 async def on_startup(app: web.Application):
     _enable_high_res_timer()
+    await _backup_accounts()
+    app["backup_task"] = asyncio.create_task(backup_loop())
+    for user_id, game, amount in await asyncio.to_thread(accounts.refund_open_bets):
+        print(f"[7xbet] hoàn {amount:,} VND cược {game} đang treo cho tài khoản {user_id}.", flush=True)
     credited_accounts = await asyncio.to_thread(accounts.credit_all_wallets, SERVER_START_BONUS)
     print(
         f"[accounts] Added {SERVER_START_BONUS:,} VND to {credited_accounts} accounts at server startup.",
@@ -960,6 +987,7 @@ async def on_startup(app: web.Application):
 
 
 async def on_cleanup(app: web.Application):
+    app["backup_task"].cancel()
     app["game_loop_task"].cancel()
     app["taixiu_task"].cancel()
     app["baccarat_task"].cancel()
