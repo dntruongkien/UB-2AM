@@ -199,6 +199,9 @@ const SKINS = {
   phantom_blastx: { grip: [0, -0.052, -0.060], ads: 0.14, bolt: [-0.044, 0.035, -0.12] },
 };
 
+// Mô hình skin riêng đặt tay cầm lệch bao nhiêu so với súng gốc (người chơi khác cầm súng theo chỗ của súng gốc)
+export function skinGripShift(model, skinId) { const s = SKINS[skinId]; return s ? GUNS[model].grip.map((v, i) => v - s.grip[i]) : [0, 0, 0]; }
+
 // ============================================================================ Hoạt ảnh súng
 // Mỗi đoạn có các đường riêng, thời gian tính theo tỉ lệ 0..1 của độ dài đoạn:
 //  G: súng [t, x, y, z, ngửa, quay, lăn]   M: băng đạn (so với chỗ lắp)   B: khoá nòng 0..1   BR: bẻ tay khoá nòng (bắn tỉa)
