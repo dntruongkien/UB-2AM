@@ -36,7 +36,7 @@ export function onLobbyBoards({ online, rich }) {
   shown = sig;
   $('lobby-online-count').textContent = `${online.length} người`;
   // Mình đứng đầu, sau đó theo tên
-  const list = [...online].sort((a, b) => (b.id === myId) - (a.id === myId));
+  const list = [...online].sort((a, b) => (b.id === myId) - (a.id === myId) || a.name.localeCompare(b.name, 'vi'));
   $('lobby-online').innerHTML = list.map((p) => {
     const c = getCosmeticClasses(p.equipped);
     return `<li class="${p.id === myId ? 'is-me' : ''}">
