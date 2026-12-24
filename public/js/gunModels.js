@@ -1,38 +1,62 @@
 // Súng dựng bằng Blender (public/models/*.glb), đặt chồng lên mẫu ghép khối cũ trong tactical.js.
-// Mẫu cũ vẫn còn nguyên: đổi qua lại trong Cài đặt > Đồ họa > "Mẫu súng Vandal", thấy ngay không cần tải lại.
-// File Blender và cách xuất: docs/ban-giao/cong-cu/blender/vandal.py
+// Mẫu cũ vẫn còn nguyên và hiện ra khi file .glb chưa tải xong hoặc khi chọn "Cũ" trong
+// Cài đặt > Đồ họa > "Mẫu súng"; đổi qua lại thấy ngay, không cần tải lại trang.
+// Script Blender và cách xuất: docs/ban-giao/cong-cu/blender/.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { gfx, onGfxChange } from './graphics.js';
 
-const URL = '/models/vandal.glb';
-let source = null; // cảnh trong file .glb khi đã tải xong
-let loading = false;
+// Khoá: id súng, hoặc id skin nếu skin có mô hình riêng. dot = [cao, z, màu]: kính và chấm ngắm của ống ngắm hở.
+const MODELS = {
+  ranger: { file: 'classic' },
+  magnum: { file: 'sheriff' },
+  hornet: { file: 'spectre', dot: [0.089, -0.067, 0xff4655, 0.86] },
+  breaker: { file: 'judge' },
+  ghost: { file: 'phantom', dot: [0.086, -0.095, 0x43e8ff, 0.86] },
+  thunder: { file: 'vandal', dot: [0.097, -0.098, 0xff4655, 1] },
+  longbow: { file: 'operator' },
+  vandal_kuronami: { file: 'kuronami' },
+  vandal_gaia: { file: 'gaia' },
+  phantom_oni: { file: 'oni' },
+  phantom_blastx: { file: 'blastx' },
+};
+const keyOf = (id, skinId) => (skinId ? (MODELS[skinId] ? skinId : '') : (MODELS[id] ? id : '')); // skin chỉ đổi màu thì vẫn dùng mẫu cũ
+const ready = {}; // khoá -> cảnh trong file .glb đã tải xong
+const pending = {}; // khoá -> Promise đang tải
 const fitted = new Set(); // WeakRef tới các khẩu đang dùng, để đổi mẫu tại chỗ
 
-const wanted = (id, skinId) => id === 'thunder' && !skinId && !!gfx.newVandal;
+/** Khẩu này có mẫu Blender và người chơi đang chọn dùng mẫu mới không. */
+export const gunWanted = (id, skinId = null) => !!gfx.gunModels && !!keyOf(id, skinId);
+/** '' = đang hiện mẫu cũ, '#moi' = mẫu Blender. Nối vào khoá lưu sẵn để lưới không bị dùng lẫn. */
+export const gunVariant = (id, skinId = null) => (gunWanted(id, skinId) && ready[keyOf(id, skinId)] ? '#moi' : '');
 
-/** '' = mẫu cũ, '#moi' = mẫu Blender. Nối vào khoá lưu sẵn để ảnh và lưới không bị dùng lẫn. */
-export const gunVariant = (id, skinId = null) => (wanted(id, skinId) && source ? '#moi' : '');
-
-function load() {
-  if (loading || !gfx.newVandal) return;
-  loading = true;
-  new GLTFLoader().load(URL, (gltf) => { source = gltf.scene; refresh(); }, undefined, (err) => {
-    loading = false; // lần đổi cài đặt sau sẽ thử lại
-    console.error('Không tải được mẫu Vandal mới, dùng mẫu cũ', err);
-  });
+function load(key) {
+  return (pending[key] ||= new GLTFLoader().loadAsync(`/models/${MODELS[key].file}.glb`).then((gltf) => { ready[key] = gltf.scene; refresh(key); }, (err) => {
+    delete pending[key]; // lần cần tới sau sẽ thử lại
+    console.error('Không tải được mẫu súng mới, dùng mẫu cũ', key, err);
+  }));
 }
 
-function refresh() {
+/** Đợi tới khi mẫu cần dùng đã sẵn sàng (xong ngay nếu dùng mẫu cũ). */
+export const gunReady = (id, skinId = null) => (gunWanted(id, skinId) ? load(keyOf(id, skinId)) : Promise.resolve());
+
+// Vào trận rồi thì tải dần các súng gốc còn lại, từng khẩu một, để lúc mua là có ngay
+let warmed = false;
+async function warmUp() {
+  if (warmed) return;
+  warmed = true;
+  for (const key of Object.keys(MODELS)) if (!key.includes('_') && gfx.gunModels) await load(key);
+}
+
+function refresh(key) {
   for (const ref of fitted) {
     const vm = ref.deref();
-    if (vm) swap(vm); else fitted.delete(ref);
+    if (!vm) fitted.delete(ref);
+    else if (!key || vm.modelKey === key) swap(vm);
   }
 }
 
-onGfxChange(() => { load(); refresh(); });
-load();
+onGfxChange(() => refresh());
 
 // ------------------------------------------------------------------ Phản chiếu
 // Kim loại cần có gì đó để soi vào: một phòng chụp vẽ tay cỡ nhỏ, trần sáng, hai tấm đèn và sàn tối.
@@ -57,53 +81,70 @@ function studio() {
 }
 
 // ------------------------------------------------------------------ Lắp vào khẩu súng
-function build() {
+function convert(src) {
+  const sang = src.userData.sang; // chấm ngắm, vạch đèn: tự sáng, không cần ảnh
+  if (sang) {
+    const m = new THREE.MeshBasicMaterial({ color: sang, toneMapped: false });
+    m.userData.far = m.color;
+    return m;
+  }
+  const m = src.clone();
+  m.envMap = studio();
+  m.envMapIntensity = m.userData.soi ?? 0.8; // sơn, vải, gỗ soi ít hơn kim loại để giữ đúng màu
+  if (m.map) m.map.anisotropy = 4;
+  if (m.userData.phat) { m.emissive.set(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = m.userData.phat; }
+  m.userData.far = new THREE.Color(m.userData.xa || '#3a424d'); // người khác cầm: một màu, không dùng ảnh
+  return m;
+}
+
+function build(key) {
   const mats = new Map(), out = {};
-  for (const part of source.children) {
+  for (const part of ready[key].children) {
     const g = out[part.name] = new THREE.Group();
     part.updateMatrix();
     part.traverse((o) => {
       if (!o.isMesh) return;
-      if (!mats.has(o.material)) {
-        const m = o.material.clone();
-        m.envMap = studio();
-        m.envMapIntensity = 0.8;
-        m.userData.far = new THREE.Color(m.userData.xa || '#3a424d'); // người khác cầm: một màu, không dùng ảnh
-        mats.set(o.material, m);
-      }
+      if (!mats.has(o.material)) mats.set(o.material, convert(o.material));
       const mesh = new THREE.Mesh(o.geometry, mats.get(o.material));
       mesh.applyMatrix4(o === part ? o.matrix : new THREE.Matrix4().multiplyMatrices(part.matrix, o.matrix));
       g.add(mesh);
     });
   }
-  // mặt kính và chấm đỏ
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.032, 0.027), new THREE.MeshBasicMaterial({ color: 0x8fd6ff, transparent: true, opacity: 0.10, side: THREE.DoubleSide, depthWrite: false }));
-  glass.position.set(0, 0.0972, -0.098);
-  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0011, 16), new THREE.MeshBasicMaterial({ color: 0xff4655 }));
-  dot.position.set(0, 0.097, -0.0975);
-  out.body.add(glass, dot);
+  const dot = MODELS[key].dot;
+  if (dot) {
+    const [y, z, color, s] = dot;
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.032 * s, 0.027 * s), new THREE.MeshBasicMaterial({ color: 0x8fd6ff, transparent: true, opacity: 0.10, side: THREE.DoubleSide, depthWrite: false }));
+    glass.position.set(0, y + 0.0002, z);
+    const point = new THREE.Mesh(new THREE.CircleGeometry(0.0011, 16), new THREE.MeshBasicMaterial({ color }));
+    point.position.set(0, y, z + 0.0005);
+    out.body.add(glass, point);
+  }
   return out;
 }
 
 function swap(vm) {
-  const on = !!source && !!gfx.newVandal;
+  const on = !!gfx.gunModels && !!ready[vm.modelKey];
+  if (gfx.gunModels && !on) load(vm.modelKey);
   if (on && !vm.modern) {
-    vm.modern = build();
-    vm.group.add(vm.modern.body);
-    vm.parts.mag.add(vm.modern.mag);
-    vm.parts.slide.add(vm.modern.slide);
+    vm.modern = build(vm.modelKey);
+    // phần tháo rời gắn vào đúng nhóm của mẫu cũ để hoạt ảnh nạp đạn, giật khoá nòng chạy như trước
+    const root = vm.parts.mag?.parent || vm.group; // skin xịn nằm trong một nhóm đã đẩy ra trước
+    for (const [name, g] of Object.entries(vm.modern)) (vm.parts[name] || root).add(g);
   }
   for (const o of vm.old) o.visible = !on;
   if (vm.modern) for (const g of Object.values(vm.modern)) g.visible = on;
   vm.isModern = on;
 }
 
-/** Cho khẩu Vandal gốc khả năng đổi sang mẫu Blender. vm: kết quả của buildViewModel. */
+/** Cho khẩu súng khả năng đổi sang mẫu Blender. vm: kết quả của buildViewModel. */
 export function fitGunModel(vm, id, skinId) {
-  if (id !== 'thunder' || skinId) return vm;
+  const key = keyOf(id, skinId);
+  if (!key) return vm;
+  vm.modelKey = key;
   vm.old = [];
   vm.group.traverse((o) => { if (o.isMesh) vm.old.push(o); });
   fitted.add(new WeakRef(vm));
   swap(vm);
+  if (gfx.gunModels) pending[key]?.then(warmUp);
   return vm;
 }
