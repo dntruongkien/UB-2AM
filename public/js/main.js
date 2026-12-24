@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createHeroMesh, updateHeroMesh } from './animator.js';
 import { polishHeroMesh, updateHeroPolish } from './heroPolish.js';
 import { InputHandler } from './input.js';
+import { DeathCam, bindDeathCam } from './deathCam.js';
 import { GameRenderer } from './renderer.js';
 import { gfx, adoptAccountLevel, initGraphicsUI, FramePacer } from './graphics.js';
 import { SoundFX } from './audio.js';
@@ -70,6 +71,8 @@ const skillAudio = new SkillAudio(sound);
 const input = new InputHandler(canvas);
 const matchChat = new MatchChat(send);
 let renderer = null;
+let deathCam = null;
+let releaseDeathCam = null;
 
 const DEFAULT_KEYBINDS = {
   skillQ: 'KeyQ',
@@ -203,6 +206,8 @@ async function init() {
   initGraphicsUI((level) => saveAccountSetting('quality', level));
   applyKeybinds(loadKeybinds());
   input.onZoom = (d) => renderer.adjustZoom(d);
+  deathCam = new DeathCam(config.map);
+  releaseDeathCam = bindDeathCam(deathCam, canvas, renderer, input);
   input.onUpgradeSkill = (key) => send({ type: 'upgrade_skill', key });
   document.querySelectorAll('.skill-up').forEach((btn) => {
     btn.addEventListener('click', (e) => {
@@ -1528,8 +1533,11 @@ function renderLoop(now) {
   const interpSnap = net.buildFrame(myId, now) || currSnap;
 
   try {
-    renderer.render(interpSnap, myId, now / 1000);
-    skillAudio.update(interpSnap, myId);
+    const focus = deathCam.update(interpSnap, myId, now / 1000, input.keys);
+    if (!focus) releaseDeathCam();
+    renderer.render(interpSnap, myId, now / 1000, focus);
+    skillAudio.update(interpSnap, myId, focus);
+    updateDeathCamBar(interpSnap, focus);
     // HUD (DOM) chỉ cập nhật khi có snapshot mới, tránh layout lại mỗi khung hình
     if (currSnap !== lastHudSnap || input.showScoreboard !== lastHudScoreboard) {
       lastHudSnap = currSnap;
@@ -1542,6 +1550,21 @@ function renderLoop(now) {
     rb.classList.remove('hidden');
     rb.textContent = 'Lỗi 3D: ' + (err?.message || err);
   }
+}
+
+// Dòng dưới "Đang hồi sinh": đang xem ai và các phím dùng được
+let deathCamView = null;
+function updateDeathCamBar(snap, focus) {
+  const view = focus && `${focus.targetId}|${deathCam.mates.length > 0}`;
+  if (view === deathCamView) return;
+  deathCamView = view;
+  document.getElementById('death-cam-bar').classList.toggle('hidden', !focus);
+  if (!focus) return;
+  const mate = snap.heroes.find((h) => h.id === focus.targetId);
+  document.getElementById('death-cam-who').textContent = mate
+    ? `Đang xem: ${mate.name} · ${config.heroes?.[mate.heroId]?.name || mate.heroId}`
+    : 'Xem tự do';
+  document.getElementById('death-cam-mates').classList.toggle('hidden', !deathCam.mates.length);
 }
 
 let lastHudHeroId = null;

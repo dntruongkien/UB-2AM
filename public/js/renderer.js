@@ -216,6 +216,23 @@ export class GameRenderer {
     return { x: this.camTarget.x, z: this.camTarget.z };
   }
 
+  _minimapRect() {
+    const size = 168;
+    return { size, x: window.innerWidth - size - 14, y: window.innerHeight - size - 14 };
+  }
+
+  /** Điểm trên minimap ứng với chỗ nào trên map; ngoài minimap thì null, trừ khi `clamp` (đang kéo dở). */
+  minimapToWorld(screenX, screenY, clamp = false) {
+    const { size, x, y } = this._minimapRect();
+    let u = (screenX - x) / size;
+    let v = (screenY - y) / size;
+    if (!clamp && (u < 0 || u > 1 || v < 0 || v > 1)) return null;
+    u = Math.max(0, Math.min(1, u));
+    v = Math.max(0, Math.min(1, v));
+    if (this.viewerTeam === 'red') { u = 1 - u; v = 1 - v; } // minimap đội đỏ xoay 180 độ
+    return { x: u * this.config.map.width, y: v * this.config.map.height };
+  }
+
   _setupLights() {
     const amb = new THREE.AmbientLight(0xf1f5f9, 0.62);
     this.scene.add(amb);
@@ -423,11 +440,11 @@ export class GameRenderer {
     }
 
     // Bụi cỏ mờ mượt khi người chơi đứng trong + hiệu ứng đung đưa theo gió
-    const myHero = state.heroes.find((h) => h.id === myId);
+    const viewed = state.heroes.find((h) => h.id === (this.focus?.targetId ?? myId));
     for (const bm of this.bushMeshes) {
-      const inside = myHero && myHero.alive &&
-        myHero.x >= bm.cfg.x && myHero.x <= bm.cfg.x + bm.cfg.w &&
-        myHero.y >= bm.cfg.y && myHero.y <= bm.cfg.y + bm.cfg.h;
+      const inside = viewed && viewed.alive &&
+        viewed.x >= bm.cfg.x && viewed.x <= bm.cfg.x + bm.cfg.w &&
+        viewed.y >= bm.cfg.y && viewed.y <= bm.cfg.y + bm.cfg.h;
       const targetOp = inside ? 0.34 : 0.98;
       bm.opacity += (targetOp - bm.opacity) * 0.14;
       if (bm.modelMats) {
@@ -1037,15 +1054,18 @@ export class GameRenderer {
     };
   }
 
-  render(state, myId, timeSec) {
+  /** `focus` là chỗ màn hình nhìn lúc chờ hồi sinh (xem deathCam.js); bình thường thì bám tướng mình. */
+  render(state, myId, timeSec, focus = null) {
+    this.focus = focus;
     const myHero = state.heroes.find((h) => h.id === myId) || state.heroes[0];
     if (myHero) {
       this.viewerTeam = myHero.team || this.viewerTeam;
       // Camera bám theo tướng, độ mượt không phụ thuộc FPS (60/144/240Hz như nhau)
       const camDt = this._lastRenderT !== undefined ? Math.min(0.1, Math.max(0, timeSec - this._lastRenderT)) : 1;
       const camK = 1 - Math.exp(-camDt * 18);
-      this.camTarget.x += (myHero.x - this.camTarget.x) * camK;
-      this.camTarget.z += (myHero.y - this.camTarget.z) * camK;
+      const at = focus || myHero;
+      this.camTarget.x += (at.x - this.camTarget.x) * camK;
+      this.camTarget.z += (at.y - this.camTarget.z) * camK;
     }
 
     this._fxDt = this._lastRenderT !== undefined ? Math.min(0.1, Math.max(0, timeSec - this._lastRenderT)) : 0;
@@ -1142,13 +1162,11 @@ export class GameRenderer {
     this.kaiFx.drawHud(ctx, this._w2s, state);
 
     // Minimap vuông góc dưới phải
-    this._drawMinimap(ctx, state, myId, vw, vh);
+    this._drawMinimap(ctx, state, myId);
   }
 
-  _drawMinimap(ctx, state, myId, vw, vh) {
-    const size = 168;
-    const mx = vw - size - 14;
-    const my = vh - size - 14;
+  _drawMinimap(ctx, state, myId) {
+    const { size, x: mx, y: my } = this._minimapRect();
     const sx = size / this.config.map.width;
     const sy = size / this.config.map.height;
 
@@ -1211,6 +1229,21 @@ export class GameRenderer {
       ctx.beginPath();
       ctx.arc(mx + h.x * sx, my + h.y * sy, h.id === myId ? 4 : 3, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Lúc chờ hồi sinh: khung vùng đang nhìn
+    if (this.focus) {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.75)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (const [px, py] of [[0, 0], [vw, 0], [vw, vh], [0, vh]]) {
+        const at = this.screenToWorld(px, py);
+        ctx.lineTo(mx + at.x * sx, my + at.z * sy);
+      }
+      ctx.closePath();
+      ctx.stroke();
     }
     ctx.restore();
     ctx.restore();
