@@ -13,6 +13,7 @@ import { minimapIntel } from './minimapIntel.js';
 import { buildTheRange } from './mapTheRange.js';
 import { gfx, onGfxChange, pixelRatio, setLiteMaterials, thinLeaves, setSunShadow, FramePacer, LEAF_KEEP } from './graphics.js';
 import { updateHeroMesh } from './animator.js';
+import { fitGunModel } from './gunModels.js';
 import { buildHeroAvatar, Outline, HITBOX, HERO_H, CROUCH_DROP } from './fpsHero.js';
 import { buildOniPhantom } from './oniPhantom.js';
 import { buildBlastXPhantom } from './blastXPhantom.js';
@@ -664,7 +665,7 @@ export function buildViewModel(id, skinId = null) {
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, muzzleY, muzzleZ);
   g.add(muzzle);
-  return { group: g, muzzle, fxColor: sk ? sk.fx : 0xffd27a, rig, parts, sup, model };
+  return fitGunModel({ group: g, muzzle, fxColor: sk ? sk.fx : 0xffd27a, rig, parts, sup, model }, id, skinId);
 }
 
 // ----------------------------------------------------------------------------

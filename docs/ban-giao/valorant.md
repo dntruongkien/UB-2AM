@@ -58,6 +58,13 @@ Bảng mua (`_shopHtml`, `_renderBuy`, `_shopState`): cột theo loại súng kh
 - Quy trình dựng từ ảnh nằm trong skill "dung-skin-sung-3d" trên tài khoản Claude của chủ dự án. Skill trỏ tới thư mục của project cũ; ở project mới dùng `docs/ban-giao/cong-cu/skin-sung/`.
 - Vũ khí của Bách trong ARAM cũng tên `vandal_kuronami` nhưng là mô hình khác, trong `animator.js`.
 
+## Súng dựng bằng Blender
+- 7 súng gốc và 4 skin xịn (Kuronami, Gaia, Oni, BlastX) dùng mẫu Blender trong `public/models/`: `classic`, `sheriff`, `spectre`, `judge`, `vandal`, `phantom`, `operator`, `kuronami`, `gaia`, `oni`, `blastx`. Skin chỉ đổi màu và dao vẫn là mẫu cũ (chủ dự án chọn vậy).
+- `gunModels.js` đặt file .glb chồng lên mẫu cũ trong `tactical.js`, tải khi cần, vào trận thì tải dần các súng gốc còn lại. Chưa tải xong hoặc tải lỗi thì hiện mẫu cũ, nên đừng xoá mẫu cũ. Cài đặt > Đồ họa > "Mẫu súng" (`gfx.gunModels`, mặc định Mới, lưu theo máy) đổi qua lại ngay trong trận.
+- Script dựng và nướng ảnh ở `cong-cu/blender/` (mỗi khẩu 1 đến 3 phút, cách chạy ghi ở đầu `gunlib.py`). Sửa hình thì sửa script rồi xuất lại. Tên các phần phải là `body`, `mag`, `slide`, `bolt`, `cyl`, trùng với `vm.parts`. Tay cầm, băng đạn, kính ngắm, đầu nòng phải giữ đúng chỗ của mẫu cũ, nếu không thì sửa cả `GUNS` trong `viewAnim.js`. Không bật nén Draco.
+- Bốn skin xịn lấy khối từ `kuronamiVandal.js`, `gaiaVandal.js`, `oniPhantom.js`, `blastXPhantom.js`: sửa hình ở đó, chạy `xuat-skin.mjs` rồi `skin.py`.
+- Người khác cầm thì dùng cùng hình nhưng một màu cho mỗi phần, vẫn là một lưới.
+
 ## Kho đồ
 - `inventory.js`, `gunShowcase.js`, `inventory.css`. Skin mới tự hiện, không cần sửa gì ở đây. Súng lần đầu có skin thì thêm `slot`/`caseId` vào `WEAPONS` và `_skinFor` trong `tactical.js`.
 - Skin chưa sở hữu vẫn hiện để xem nhưng không trang bị được. Thanh trên không có nút PLAY/SHOP.

@@ -22,6 +22,7 @@ const ROWS = [
   { key: 'aa', name: 'Khử răng cưa', note: 'Đổi xong cần tải lại trang', opts: ONOFF },
   { key: 'cap', name: 'Giới hạn FPS', note: 'Giúp máy bớt nóng và chạy đều hơn', opts: [[30, '30'], [60, '60'], [120, '120'], [0, 'Không']] },
   { key: 'showFps', name: 'Hiện FPS trong VALORANT', opts: ONOFF },
+  { key: 'gunModels', name: 'Mẫu súng', note: 'Mới: dựng bằng Blender. Cũ: nhẹ hơn cho máy yếu', opts: [[false, 'Cũ'], [true, 'Mới']] },
 ];
 
 /** Đoán mức phù hợp cho lần chơi đầu tiên trên máy này. */
@@ -49,7 +50,7 @@ function load() {
   } catch (_) {}
   hadChoice = !!saved || !!GFX_PRESETS[old];
   const level = GFX_PRESETS[old] ? old : hadChoice ? 'high' : guessLevel();
-  const out = { ...GFX_PRESETS[level], cap: 0, showFps: false };
+  const out = { ...GFX_PRESETS[level], cap: 0, showFps: false, gunModels: true };
   for (const r of ROWS) if (saved && r.opts.some(([v]) => v === saved[r.key])) out[r.key] = saved[r.key];
   return out;
 }

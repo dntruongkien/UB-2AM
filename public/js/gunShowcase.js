@@ -2,6 +2,7 @@
 // Dùng đúng mô hình trong trận (buildViewModel), chỉ bỏ phần tay cầm.
 import * as THREE from 'three';
 import { buildViewModel } from './tactical.js';
+import { gunReady, gunVariant, gunWanted } from './gunModels.js';
 
 const FOV = 20;
 
@@ -58,9 +59,13 @@ function makeGun(weaponId, skinId) {
   // Súng gốc ghép từ khối hộp màu rất tối: tăng độ sáng và kẻ cạnh sáng mảnh để nổi trên nền kho đồ
   const lit = new Set();
   const boxes = [];
-  group.traverse((o) => {
+  group.traverseVisible((o) => {
     const m = o.material;
     if (!o.isMesh || !m.isMeshStandardMaterial) return;
+    if (m.map) { // súng Blender đã có ảnh bề mặt riêng, chỉ cần soi đèn của phòng chụp này; bớt chất kim loại để bạc, vàng không bị tối khi nhìn ngang
+      if (m.envMap) { m.envMap = null; m.envMapIntensity *= 1.6; m.metalness = 0.45; }
+      return;
+    }
     if (!m.vertexColors) boxes.push(o);
     if (lit.has(m)) return;
     lit.add(m);
@@ -140,6 +145,9 @@ async function pumpThumbs() {
   while (thumbQueue.length) {
     const job = thumbQueue.shift();
     try {
+      await gunReady(job.weaponId, job.skinId);
+      // vừa đổi mẫu súng trong Cài đặt hoặc tải lỗi: ảnh không đúng mẫu đã hẹn thì lần sau chụp lại
+      if (job.modern !== !!gunVariant(job.weaponId, job.skinId)) thumbs.delete(job.key);
       job.resolve(await renderThumb(job));
     } catch (err) {
       console.error('Không vẽ được ảnh súng', job.weaponId, job.skinId, err);
@@ -152,9 +160,10 @@ async function pumpThumbs() {
 }
 
 export function gunThumb(weaponId, skinId, kind = 'side') {
-  const key = `${weaponId}:${skinId || ''}:${kind}`;
+  const modern = gunWanted(weaponId, skinId);
+  const key = `${weaponId}:${skinId || ''}:${kind}${modern ? '#moi' : ''}`;
   if (!thumbs.has(key)) {
-    thumbs.set(key, new Promise((resolve) => thumbQueue.push({ weaponId, skinId, kind, resolve })));
+    thumbs.set(key, new Promise((resolve) => thumbQueue.push({ weaponId, skinId, kind, key, modern, resolve })));
     pumpThumbs();
   }
   return thumbs.get(key);
@@ -219,8 +228,9 @@ export class GunViewer {
   }
 
   show(weaponId, skinId) {
-    const key = `${weaponId}:${skinId || ''}`;
+    const key = `${weaponId}:${skinId || ''}${gunVariant(weaponId, skinId)}`;
     if (key === this.key) return;
+    if (!gunVariant(weaponId, skinId)) gunReady(weaponId, skinId).then(() => { if (this.key === key) this.show(weaponId, skinId); }); // mẫu mới tải xong thì thay vào
     if (!this.renderer) this._init();
     if (this.gun) disposeGun(this.gun);
     this.key = key;
