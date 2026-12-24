@@ -41,6 +41,12 @@ Số liệu nằm trong `shared/game_config.json`. Hệ số từng chiêu (`dam
 - Hiệu ứng quanh đầu dùng `headY`/`headScale` trong `heroPolish.js`.
 - `createHeroMesh`, `updateHeroMesh` còn được VALORANT và ảnh ở menu dùng: giữ nguyên cách gọi.
 
+## Âm thanh
+- `audio.js` là đầu ra chung của ARAM: mọi tiếng đi qua một nút `master`. Chỉnh âm lượng bằng `sound.setVolume(0..1)`, tắt tiếng bằng `toggleMute()`.
+- `aramSounds.js` là công thức từng tiếng (tổng hợp, không có file âm thanh), gom theo id tướng. Độ to được cân tự động; muốn một tiếng to/nhỏ hơn thì đổi `vol`.
+- `skillAudio.js` so các snapshot để biết chiêu vừa ra rồi phát tiếng, nhỏ dần theo khoảng cách. Chiêu mới = thêm công thức và một dòng trong `RISE`, `EFFECT` hoặc `PROJECTILE`, rồi chạy `node tests/test_skill_audio.mjs`.
+- Tiếng đánh thường và lên cấp vẫn là tiếng bíp cũ trong `audio.js`.
+
 ## Map
 - `aramKit.js` (khối, vật liệu), `aramWorld.js` (địa hình, cây, nước), `aramUnits.js` (công trình, lính). `renderer.js` chỉ gọi chúng.
 - Mặt cầu phẳng ở y=0, nửa bề rộng 360. Vật cao H che khoảng 0,75 H phía sau với **cả hai** góc nhìn, nên cây cao phải đặt xa mép.

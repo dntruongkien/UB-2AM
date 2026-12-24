@@ -5,6 +5,7 @@ import { InputHandler } from './input.js';
 import { GameRenderer } from './renderer.js';
 import { gfx, adoptAccountLevel, initGraphicsUI, FramePacer } from './graphics.js';
 import { SoundFX } from './audio.js';
+import { SkillAudio } from './skillAudio.js';
 import { NetClient } from './netcode.js';
 import { TaiXiuGame, renderDieSvg } from './taixiu.js';
 import { BaccaratGame } from './baccarat.js';
@@ -64,6 +65,7 @@ let lastAttackTime = 0;
 
 const canvas = document.getElementById('game-canvas');
 const sound = new SoundFX();
+const skillAudio = new SkillAudio(sound);
 const input = new InputHandler(canvas);
 let renderer = null;
 
@@ -1436,9 +1438,6 @@ setInterval(() => {
         sound.attack();
         lastAttackTime = now;
       }
-      if (pkt.skillQ || pkt.skillE || pkt.skillR || pkt.flash) {
-        if (me.alive) sound.skill();
-      }
     }
   }
 }, 1000 / 60);
@@ -1483,6 +1482,7 @@ function renderLoop(now) {
 
   try {
     renderer.render(interpSnap, myId, now / 1000);
+    skillAudio.update(interpSnap, myId);
     // HUD (DOM) chỉ cập nhật khi có snapshot mới, tránh layout lại mỗi khung hình
     if (currSnap !== lastHudSnap || input.showScoreboard !== lastHudScoreboard) {
       lastHudSnap = currSnap;
