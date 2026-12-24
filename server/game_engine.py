@@ -271,6 +271,7 @@ class GameEngine:
                 "betTarget": None,
                 "betUntil": 0.0,
                 "betBonus": 0.0,
+                "betWeaken": 0.0,
                 "betWinUntil": 0.0,
                 "susanooUntil": 0.0,
                 "susanooShootUntil": 0.0,
@@ -484,6 +485,7 @@ class GameEngine:
             amount *= 1.0 + self._prison_power(self.heroes[attacker_id])
             if self.heroes[attacker_id]["betTarget"] == target["id"]:  # Tất Tay của Kai
                 amount *= 1.0 + self.heroes[attacker_id]["betBonus"]
+            amount *= 1.0 - self._bet_weakness(self.heroes[attacker_id])
 
         if self.time < target["susanooUntil"]:
             r_skill = self.config["heroes"].get(target["heroId"], {}).get("skills", {}).get("R", {})
@@ -537,7 +539,7 @@ class GameEngine:
             killer_id = attacker_id if attacker_id in self.heroes else (
                 target["lastHitBy"] if (self.time - target["lastHitTime"] <= 6.0) else None
             )
-            self._kai_settle_bets(target, killer_id)
+            self._kai_settle_bets(target)
             if killer_id and killer_id in self.heroes:
                 self.heroes[killer_id]["kills"] += 1
                 self.grant_exp(killer_id, 140 + target["level"] * 25)
@@ -859,6 +861,7 @@ class GameEngine:
             h["betTarget"] = bet_target["id"]
             h["betUntil"] = self.time + float(skill.get("duration", 6.0))
             h["betBonus"] = float(skill.get("damageBonus", 0.15)) + float(skill.get("damageBonusPerRank", 0.0)) * (rank - 1)
+            h["betWeaken"] = max(0.0, min(1.0, float(skill.get("weaken", 0.15))))
             h["animActionUntil"] = self.time + 0.35
             self.effects.append({"type": "kai_bet", "x": bet_target["x"], "y": bet_target["y"], "radius": 46, "color": "#b45309", "ttl": 0.5, "maxTtl": 0.5})
         elif stype == "root_splash":
@@ -1912,14 +1915,10 @@ class GameEngine:
                 if m["team"] != s["team"] and dist(x, y, m["x"], m["y"]) <= rad + m["radius"]:
                     self._hit_minion(m, dmg, s["ownerId"])
 
-    def _kai_settle_bets(self, dead: dict, killer_id: Optional[str]):
-        """Mục tiêu Tất Tay vừa chết: đội Kai hạ được thì thắng cược, chết vì lý do khác thì coi như thua."""
+    def _kai_settle_bets(self, dead: dict):
+        """Mục tiêu Tất Tay vừa chết: thắng cược, bất kể ai hay thứ gì hạ."""
         for k in self.heroes.values():
             if k["betTarget"] != dead["id"]:
-                continue
-            killer = self.heroes.get(killer_id) if killer_id else None
-            if not killer or killer["team"] != k["team"]:
-                self._kai_lose_bet(k)
                 continue
             skill = self.config["heroes"][k["heroId"]]["skills"]["R"]
             k["betTarget"] = None
@@ -1936,6 +1935,10 @@ class GameEngine:
         k["cdR"] += float(skill.get("losePenalty", 6.0))
         if k["alive"]:
             self.effects.append({"type": "kai_lose", "x": k["x"], "y": k["y"], "radius": 40, "color": "#64748b", "ttl": 0.8, "maxTtl": 0.8})
+
+    def _bet_weakness(self, h: dict) -> float:
+        """Phần sát thương tướng này bị giảm vì đang bị Tất Tay (nhiều ván thì lấy ván mạnh nhất)."""
+        return max([k["betWeaken"] for k in self.heroes.values() if k["betTarget"] == h["id"]], default=0.0)
 
     def _bet_on(self, target: dict) -> float:
         """Số giây còn lại của ván Tất Tay đặt lên tướng này (0 = không có)."""
