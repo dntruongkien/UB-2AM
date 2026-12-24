@@ -147,6 +147,12 @@ export class KaiFX {
 
     for (const g of this.chips.values()) g.visible = false;
     for (const h of state.heroes) {
+      // Bị Tất Tay: tàn đỏ sẫm rơi xuống quanh người để thấy đang suy yếu
+      if (h.bet > 0 && h.alive && !h.stealth && dt > 0 && Math.random() < dt * 14 * this.fx.mult) {
+        const a = Math.random() * Math.PI * 2;
+        this.fx.particles.spawn(h.x + Math.cos(a) * 17, 48 + Math.random() * 10, h.y + Math.sin(a) * 17,
+          0, -45 - Math.random() * 20, 0, WINE, 6, 0.6, 0, 1, 0);
+      }
       if (h.heroId !== 'kai' || !h.alive || h.stealth) continue;
       if (h.triple) {
         let g = this.chips.get(h.id);
@@ -218,6 +224,12 @@ export class KaiFX {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(Math.ceil(h.bet)), sp.x, y + 0.5);
+      ctx.font = '700 10px system-ui, sans-serif';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.strokeText('SUY YẾU', sp.x, y - 19);
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillText('SUY YẾU', sp.x, y - 19);
       ctx.restore();
     }
   }

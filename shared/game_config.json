@@ -766,7 +766,7 @@
         },
         "R": {
           "name": "Tất Tay",
-          "short": "Đặt cược 6s vào một tướng địch. Hạ được thì hồi Q, E và đánh nhanh; thua thì R hồi lâu hơn.",
+          "short": "Đặt cược 6s vào một tướng địch, làm nó suy yếu. Nó chết thì hồi Q, E và đánh nhanh; thua thì R hồi lâu hơn.",
           "type": "kai_all_in",
           "cooldown": 28.0,
           "mana": 100,
@@ -774,10 +774,11 @@
           "duration": 6.0,
           "damageBonus": 0.15,
           "damageBonusPerRank": 0.03,
+          "weaken": 0.15,
           "winDuration": 5.0,
           "winAttackSpeed": 0.4,
           "losePenalty": 6.0,
-          "desc": "Đặt cược vào một tướng địch trong tầm 520 trong 6s, Kai gây thêm 15% sát thương lên người đó (thêm 3% mỗi cấp chiêu). Kai hoặc đồng đội hạ được mục tiêu thì thắng: hồi lại ngay Q và E, tăng 40% tốc độ đánh trong 5s. Không hạ được thì thua: R hồi thêm 6s."
+          "desc": "Đặt cược vào một tướng địch trong tầm 520 trong 6s, mục tiêu bị suy yếu: gây ít hơn 15% sát thương lên tướng, và nhận thêm 15% sát thương từ Kai (thêm 3% mỗi cấp chiêu). Mục tiêu chết trong lúc đó thì thắng, dù ai hay thứ gì hạ: hồi lại ngay Q và E, tăng 40% tốc độ đánh trong 5s. Hết giờ mà mục tiêu còn sống thì thua: R hồi thêm 6s."
         }
       }
     }

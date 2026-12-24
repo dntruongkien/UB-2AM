@@ -19,7 +19,7 @@ Số liệu nằm trong `shared/game_config.json`. Hệ số từng chiêu (`dam
 ## Quyết định đã chốt
 - Cân bằng theo **vai trò**, không theo 1v1 đều nhau. Đấu sĩ/sát thủ áp sát được xạ thủ thì phải thắng; không tướng nào quá mạnh tổng thể.
 - Vanh: chủ dự án yêu cầu E để mèo ở lại rồi lao đi, ấn lại để về với mèo; Q và R do Claude nghĩ. Q cào thì mèo đang đợi cũng cào quanh nó. Hồi chiêu E tính từ lúc quay về, hết 4 giây hoặc chết.
-- Kai: chủ dự án chọn hướng "Nhà cái". R thắng khi Kai hoặc đồng đội hạ mục tiêu; hết giờ hoặc mục tiêu chết vì lý do khác là thua (R hồi thêm 6 giây).
+- Kai: chủ dự án chọn hướng "Nhà cái". Chủ dự án yêu cầu (25/12): R làm mục tiêu suy yếu, và mục tiêu chết là thắng cược dù ai hay thứ gì hạ (trụ, lính cũng tính); hết giờ mà còn sống là thua (R hồi thêm 6 giây). Suy yếu = gây ít hơn 15% sát thương lên tướng (`weaken`, số Claude chọn).
 - Có chiêu rồi nên chỉ số gốc của Vanh và Kai đã hạ. Mức cũ (Vanh 680 máu, 62 sát thương) thì bot đo Vanh chỉ thắng 38% ở 3v3, nên chọn 840 máu +112, 70 sát thương +9,5; Kai 62 sát thương +8 (từ 25/12 là 70 +9), máu +68. Bot đo 5v5: Vanh 48%, Kai 50%.
 - Chủ dự án yêu cầu (25/12): Minh hồi máu nhiều hơn, xạ thủ đánh thường đau hơn, Thế Anh bớt sát thương. Mức cụ thể là Claude chọn (cũ > mới, số sau dấu + là mỗi cấp):
   - Minh: Q 80 +5 > 105 +7; E 65 +6 > 85 +8; R mỗi giây 36 +2 > 48 +3, mỗi cấp chiêu +10 > +13. Giáp R, sát thương, hồi chiêu giữ nguyên.
