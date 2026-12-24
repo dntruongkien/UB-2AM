@@ -53,6 +53,9 @@ function createEightBall(radius) {
   return g;
 }
 
+// Màu thanh máu, chấm minimap và vòng dưới chân: mình, phe mình, phe địch.
+const SIDE_COLORS = { me: '#4ade80', ally: '#3b82f6', enemy: '#ef4444' };
+
 export class GameRenderer {
   constructor(canvas, config) {
     this.canvas = canvas;
@@ -460,7 +463,8 @@ export class GameRenderer {
       let mesh = this.heroMeshes.get(h.id);
       // Model phải khớp đúng tướng/đội/góc nhìn hiện tại. Id người chơi được giữ lại giữa các
       // trận (và khi đổi tướng), nên nếu chỉ tra theo id sẽ dùng lại model của tướng cũ.
-      const heroKey = `${h.heroId}|${h.team}|${h.id === myId ? 1 : 0}`;
+      const ringColor = h.id === myId ? SIDE_COLORS.me : this._sideColor(h.team);
+      const heroKey = `${h.heroId}|${h.team}|${ringColor}`;
       if (mesh && mesh.userData.heroKey !== heroKey) {
         this._disposeHeroMesh(mesh);
         this.heroMeshes.delete(h.id);
@@ -468,8 +472,8 @@ export class GameRenderer {
       }
       if (!mesh) {
         const cfg = this.config.heroes[h.heroId] || Object.values(this.config.heroes)[0];
-        mesh = createHeroMesh(h, cfg, h.id === myId);
-        polishHeroMesh(mesh, h, cfg, h.id === myId);
+        mesh = createHeroMesh(h, cfg, h.id === myId, ringColor);
+        polishHeroMesh(mesh, { ...h, team: h.team === this.viewerTeam ? 'blue' : 'red' }, cfg, h.id === myId); // viền sáng cũng theo phe người xem
         mesh.userData.heroKey = heroKey;
         this.scene.add(mesh);
         this.heroMeshes.set(h.id, mesh);
@@ -1071,6 +1075,11 @@ export class GameRenderer {
     this._renderHudOverlay(state, myId);
   }
 
+  // Màu theo phe của người xem, không theo đội XANH/ĐỎ: đồng đội xanh biển, địch đỏ.
+  _sideColor(team) {
+    return team === this.viewerTeam ? SIDE_COLORS.ally : SIDE_COLORS.enemy;
+  }
+
   _renderHudOverlay(state, myId) {
     const ctx = this.hudCtx;
     const vw = window.innerWidth;
@@ -1088,7 +1097,7 @@ export class GameRenderer {
       const bw = 64;
       ctx.fillStyle = '#0f172a';
       ctx.fillRect(pos.x - bw / 2, pos.y, bw, 7);
-      ctx.fillStyle = st.team === 'blue' ? '#60a5fa' : '#f87171';
+      ctx.fillStyle = this._sideColor(st.team);
       ctx.fillRect(pos.x - bw / 2 + 1, pos.y + 1, (bw - 2) * (cur.hp / cur.maxHp), 5);
     }
 
@@ -1099,7 +1108,7 @@ export class GameRenderer {
       const bw = 28;
       ctx.fillStyle = '#0f172a';
       ctx.fillRect(pos.x - bw / 2, pos.y, bw, 4);
-      ctx.fillStyle = m.team === 'blue' ? '#38bdf8' : '#f43f5e';
+      ctx.fillStyle = this._sideColor(m.team);
       ctx.fillRect(pos.x - bw / 2, pos.y, bw * Math.max(0, m.hp / m.maxHp), 4);
     }
 
@@ -1111,7 +1120,7 @@ export class GameRenderer {
       const bw = 58;
       ctx.fillStyle = '#0f172a';
       ctx.fillRect(pos.x - bw / 2, pos.y, bw, 7);
-      ctx.fillStyle = h.id === myId ? '#4ade80' : (h.team === 'blue' ? '#38bdf8' : '#f87171');
+      ctx.fillStyle = h.id === myId ? SIDE_COLORS.me : this._sideColor(h.team);
       ctx.fillRect(pos.x - bw / 2 + 1, pos.y + 1, (bw - 2) * Math.max(0, h.hp / h.maxHp), 5);
       if (typeof h.rage === 'number') { // thanh Nộ của Đăng; sáng cam khi đang Sung Máu
         ctx.fillStyle = '#0f172a';
@@ -1186,19 +1195,19 @@ export class GameRenderer {
     for (const st of this.config.structures) {
       const cur = stHpMap.get(st.id);
       if (!cur || cur.hp <= 0) continue;
-      ctx.fillStyle = st.team === 'blue' ? '#38bdf8' : '#fb7185';
+      ctx.fillStyle = this._sideColor(st.team);
       const r = st.type === 'nexus' ? 4 : 2.8;
       ctx.fillRect(mx + st.x * sx - r, my + st.y * sy - r, r * 2, r * 2);
     }
 
     for (const m of state.minions) {
-      ctx.fillStyle = m.team === 'blue' ? '#93c5fd' : '#fda4af';
+      ctx.fillStyle = this._sideColor(m.team);
       ctx.fillRect(mx + m.x * sx - 1, my + m.y * sy - 1, 2, 2);
     }
 
     for (const h of state.heroes) {
       if (!h.alive) continue;
-      ctx.fillStyle = h.id === myId ? '#4ade80' : (h.team === 'blue' ? '#38bdf8' : '#f87171');
+      ctx.fillStyle = h.id === myId ? SIDE_COLORS.me : this._sideColor(h.team);
       ctx.beginPath();
       ctx.arc(mx + h.x * sx, my + h.y * sy, h.id === myId ? 4 : 3, 0, Math.PI * 2);
       ctx.fill();

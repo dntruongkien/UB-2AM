@@ -39,12 +39,22 @@ Số liệu nằm trong `shared/game_config.json`. Hệ số từng chiêu (`dam
 - `effects` thiếu `maxTtl` thì `_step` lấy `ttl` ban đầu điền vào, nên mỗi hiệu ứng chỉ vẽ một lần (trước đây vẽ lại mỗi snapshot và cháy trắng).
 - Vòng và cột sáng trong `fx.js` đi qua `softGlow()` để màu nhạt không cháy trắng. Muốn sáng/tối hơn thì đổi `MAX_GLOW`, `MAX_CHANNEL`.
 
+## Trụ và màu phe
+- Chủ dự án chốt (24/12): đạn trụ ghim mục tiêu, không né được. `_update_turret_shot` cho đạn đuổi theo tới khi trúng, không trúng ai khác trên đường bay. Đạn chỉ mất khi mục tiêu chết hoặc bị kéo vào Nhà Tù. Tàng hình không cắt được đạn (trụ vốn vẫn bắn tướng tàng hình).
+- Chủ dự án chốt (24/12): thanh máu mình xanh lá, đồng đội xanh biển, địch đỏ, tính theo người xem chứ không theo đội XANH/ĐỎ. Đổi màu ở `SIDE_COLORS` trong `renderer.js`; lính, công trình, minimap và vòng dưới chân dùng chung.
+
 ## Animation và hiệu ứng
 - `heroAnim.js`: `HEROES` là dáng đứng/chạy/đánh, `CLIPS` là động tác theo khung, `HOLDS` là trạng thái lặp, `detectActions()` đoán động tác từ chênh lệch giữa các snapshot. Chiêu mới = thêm một clip và một luật ở đó.
 - Đòn trong clip phải chạm ở khoảng 0,1 giây, vì server tính trúng ngay lúc bắt đầu đánh. Nhịp gậy Q/R1 và vợt E phải khớp vệt trong `fx.js` (0,36 / 0,3 giây).
 - `animator.js` dựng mô hình; `heroPolish.js` gộp lưới và viền sáng; `fx.js` là hiệu ứng dùng lại đối tượng. Hiệu ứng riêng: `bachAssets.js`, `minhAnhAssets.js` (tiền tố `ma_`), `dangAssets.js` (tiền tố `dang_`), `vanhAssets.js` (`vanh_`), `kaiAssets.js` (`kai_`). Nhịp Q của Vanh (0,08 / 0,23 / 0,38 giây) phải khớp clip `vanh_q`.
 - Hiệu ứng quanh đầu dùng `headY`/`headScale` trong `heroPolish.js`.
 - `createHeroMesh`, `updateHeroMesh` còn được VALORANT và ảnh ở menu dùng: giữ nguyên cách gọi.
+
+## Âm thanh
+- `audio.js` là đầu ra chung của ARAM: mọi tiếng đi qua một nút `master`. Chỉnh âm lượng bằng `sound.setVolume(0..1)`, tắt tiếng bằng `toggleMute()`.
+- `aramSounds.js` là công thức từng tiếng (tổng hợp, không có file âm thanh), gom theo id tướng. Độ to được cân tự động; muốn một tiếng to/nhỏ hơn thì đổi `vol`.
+- `skillAudio.js` so các snapshot để biết chiêu vừa ra rồi phát tiếng, nhỏ dần theo khoảng cách. Chiêu mới = thêm công thức và một dòng trong `RISE`, `EFFECT` hoặc `PROJECTILE`, rồi chạy `node tests/test_skill_audio.mjs`.
+- Tiếng đánh thường và lên cấp vẫn là tiếng bíp cũ trong `audio.js`.
 
 ## Map
 - `aramKit.js` (khối, vật liệu), `aramWorld.js` (địa hình, cây, nước), `aramUnits.js` (công trình, lính). `renderer.js` chỉ gọi chúng.

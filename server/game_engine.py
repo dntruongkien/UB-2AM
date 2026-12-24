@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 CONFIG_PATH = Path(__file__).resolve().parent.parent / "shared" / "game_config.json"
+TURRET_SHOT_SPEED = 680.0
 
 
 def load_config() -> dict:
@@ -2731,11 +2732,12 @@ class GameEngine:
                     "team": st["team"],
                     "x": st["x"],
                     "y": st["y"],
-                    "vx": math.cos(ang) * 680.0,
-                    "vy": math.sin(ang) * 680.0,
+                    "vx": math.cos(ang) * TURRET_SHOT_SPEED,
+                    "vy": math.sin(ang) * TURRET_SHOT_SPEED,
                     "radius": 10,
                     "damage": st["damage"],
-                    "rangeLeft": st["range"] + 40,
+                    "targetId": target_ent["id"],
+                    "targetKind": target_kind,
                     "color": "#f43f5e" if st["team"] == "red" else "#38bdf8",
                     "isTurret": True,
                 })
@@ -2743,6 +2745,10 @@ class GameEngine:
         # Cập nhật Đạn
         alive_proj = []
         for p in self.projectiles:
+            if p.get("isTurret"):
+                if self._update_turret_shot(p, dt):
+                    alive_proj.append(p)
+                continue
             step_x = p["vx"] * dt
             step_y = p["vy"] * dt
             p["x"] += step_x
@@ -2838,9 +2844,7 @@ class GameEngine:
                                 self.effects.append({"type": "explosion", "x": h["x"], "y": h["y"], "radius": h["radius"] + 20.0, "color": "#38bdf8", "ttl": 0.35})
                             continue
                         kind = p.get("kind")
-                        is_basic = not p.get("isSkill") and not p.get("isTurret")
-                        attacker_id = p["ownerId"] if not p.get("isTurret") else None
-                        self._apply_damage_to_hero(h, p["damage"], attacker_id, is_basic=is_basic)
+                        self._apply_damage_to_hero(h, p["damage"], p["ownerId"], is_basic=not p.get("isSkill"))
                         if kind == "chain":
                             owner = self.heroes.get(p["ownerId"])
                             dash_t = float(p.get("dashTime", 0.5))
@@ -2923,7 +2927,7 @@ class GameEngine:
                 continue
 
             # Trúng công trình địch (chỉ ngoài bản đồ chính)
-            if not p.get("isTurret") and not proj_prison and not support_syringe:
+            if not proj_prison and not support_syringe:
                 for st_id, st in self.structures.items():
                     if st["team"] != p["team"] and self._is_structure_vulnerable(st):
                         if dist(p["x"], p["y"], st["x"], st["y"]) <= p["radius"] + st["radius"]:
@@ -2954,6 +2958,27 @@ class GameEngine:
                         h["mana"] = min(h["maxMana"], h["mana"] + 110.0)
                         self.effects.append({"type": "levelup", "x": r["x"], "y": r["y"], "radius": 44, "color": "#34d399", "ttl": 0.55})
                         break
+
+    def _update_turret_shot(self, p: dict, dt: float) -> bool:
+        # Đạn trụ ghim mục tiêu: đuổi theo tới khi trúng, không trúng ai khác trên đường bay.
+        # Trả về False khi đạn đã trúng, hoặc mục tiêu đã chết hay bị kéo vào nhà tù.
+        is_hero = p["targetKind"] == "hero"
+        target = (self.heroes if is_hero else self.minions).get(p["targetId"])
+        if not target or target["hp"] <= 0 or target.get("prisonId"):
+            return False
+        dx, dy = target["x"] - p["x"], target["y"] - p["y"]
+        gap = math.hypot(dx, dy)
+        step = TURRET_SHOT_SPEED * dt
+        if gap <= step + p["radius"] + target["radius"]:
+            if is_hero:
+                self._apply_damage_to_hero(target, p["damage"])
+            else:
+                self._hit_minion(target, p["damage"], p["ownerId"])
+            return False
+        p["vx"], p["vy"] = dx / gap * TURRET_SHOT_SPEED, dy / gap * TURRET_SHOT_SPEED
+        p["x"] += p["vx"] * dt
+        p["y"] += p["vy"] * dt
+        return True
 
     def _hit_minion(self, m: dict, amount: float, attacker_id: Optional[str]):
         # Trừ máu lính và ghi nhớ ai đánh đòn cuối (None = lính/trụ đánh)

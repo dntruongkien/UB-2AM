@@ -9,6 +9,7 @@ Ba chế độ: **ARAM** (MOBA tối đa 5v5, một đường), **VALORANT** (b�
 pip install -r requirements.txt
 python server/app.py                       # http://localhost:8080 (đổi bằng PORT)
 python -m unittest discover -s tests       # máy chủ dự án không có pytest
+node tests/test_skill_audio.mjs
 node tests/test_dice_rng.mjs
 node tests/test_input_blur.mjs
 ```
