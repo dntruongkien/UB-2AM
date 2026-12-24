@@ -760,9 +760,9 @@
           "dash": 220,
           "dashTime": 0.18,
           "window": 4.0,
-          "chipRatio": 0.6,
+          "chipRatio": 0.8,
           "chipSpread": 0.12,
-          "desc": "Lướt 220 về hướng con trỏ. Đòn đánh thường đầu tiên trong 4s sau đó ném ba đồng xu xòe ra, mỗi xu gây 60% sát thương đánh thường. Đứng gần thì một mục tiêu có thể dính cả ba. Bị khóa chân thì không lướt được."
+          "desc": "Lướt 220 về hướng con trỏ. Đòn đánh thường đầu tiên trong 4s sau đó ném ba đồng xu xòe ra, mỗi xu gây 80% sát thương đánh thường. Đứng gần thì một mục tiêu có thể dính cả ba. Bị khóa chân thì không lướt được."
         },
         "R": {
           "name": "Tất Tay",

@@ -24,6 +24,7 @@ Số liệu nằm trong `shared/game_config.json`. Hệ số từng chiêu (`dam
 - Chủ dự án yêu cầu (25/12): Minh hồi máu nhiều hơn, xạ thủ đánh thường đau hơn, Thế Anh bớt sát thương. Mức cụ thể là Claude chọn (cũ > mới, số sau dấu + là mỗi cấp):
   - Minh: Q 80 +5 > 105 +7; E 65 +6 > 85 +8; R mỗi giây 36 +2 > 48 +3, mỗi cấp chiêu +10 > +13. Giáp R, sát thương, hồi chiêu giữ nguyên.
   - Đánh thường: Bách 56 +7 > 66 +8; Kai 62 +8 > 70 +9. Kunai R của Bách và ba xu E của Kai tính theo đánh thường nên cũng tăng.
+  - Kai E (yêu cầu riêng sau đó): mỗi xu 60% > 80% đánh thường, trúng cả ba là 240%. Bot đo Kai 63% ở 3v3, 59% ở 5v5 (đã gồm R suy yếu).
   - Thế Anh: đánh thường 54 +7 > 46 +6; Q mỗi nhịp 28 +2 > 23 +1,7; E 85 +12 > 70 +10; R 145 +12 > 120 +10. Máu, giáp, khống chế giữ nguyên.
   - Bot đo 3v3 / 5v5 (tỉ lệ thắng): Minh 46/48% lên 51/53%, Bách 57/57% lên 59/57%, Kai 57/57% lên 59/59%, Thế Anh 46/47% xuống 41/44%.
 - Thế Anh miễn mọi khống chế trong 1 giây tụ lực R, vẫn nhận sát thương. Nhà tù của Dũng vẫn bắt được (lựa chọn của Claude).

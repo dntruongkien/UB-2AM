@@ -169,7 +169,7 @@ class TestKai(Base):
         self.assertEqual(len(eng.projectiles), 3)
         eng.clear_input("a")
         self._run(eng, 0.4)
-        self.assertAlmostEqual(5000.0 - e["hp"], 3 * 0.6 * a["damage"], places=3)  # đứng gần: dính cả ba
+        self.assertAlmostEqual(5000.0 - e["hp"], 3 * 0.8 * a["damage"], places=3)  # đứng gần: dính cả ba
         self._run(eng, 0.5)
         eng.set_input("a", {"aimAngle": 0.0, "attack": True})
         eng.step(1 / 120)
