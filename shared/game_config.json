@@ -43,7 +43,7 @@
   ],
   "passiveExp": { "interval": 2.0, "amount": 4 },
   "minionExp": { "melee": 42, "ranged": 55, "nearbyShare": 0.4, "shareRange": 500 },
-  "expTable": [0, 100, 240, 420, 650, 930, 1270, 1680, 2170, 2750, 3430, 4220, 5130, 6170, 7350],
+  "expTable": [0, 100, 240, 420, 650, 930, 1270, 1680, 2170, 2670, 3170, 3670, 4170, 4670, 5170],
   "heroes": {
     "kien": {
       "id": "kien",
