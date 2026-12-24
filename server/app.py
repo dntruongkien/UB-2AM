@@ -93,6 +93,7 @@ player_tokens = {}  # player_id -> token
 pending_leave = {}  # player_id -> asyncio.Task
 player_accounts = {}  # player_id -> hồ sơ tài khoản đã đăng nhập (dict)
 player_auth = {}  # player_id -> token đăng nhập mà kết nối đang dùng
+SESSION_CHECK_SECONDS = 5.0
 login_failures = {}  # ip -> [thời điểm đăng nhập sai gần đây]
 LOGIN_FAIL_LIMIT = 8
 tx_table = None  # bàn Tài Xỉu 7xbet dùng chung, tạo khi server khởi động
@@ -169,17 +170,38 @@ async def _attach_account(player_id: str, auth_token: str):
     return profile
 
 
+def _sign_out(player_id: str):
+    """Đăng xuất một kết nối đang mở: client quay về màn đăng nhập."""
+    player_accounts.pop(player_id, None)
+    player_auth.pop(player_id, None)
+    _trade_leave(player_id)
+    conn = clients.get(player_id)
+    if conn:
+        conn.send({"type": "account", "account": None})
+
+
 def _kick_other_sessions(user_id: int, keep_token: str):
     """Đăng xuất ngay các kết nối đang mở của tài khoản, trừ kết nối dùng `keep_token`."""
     for pid, acc in list(player_accounts.items()):
-        if acc["id"] != user_id or player_auth.get(pid) == keep_token:
-            continue
-        player_accounts.pop(pid, None)
-        player_auth.pop(pid, None)
-        _trade_leave(pid)
-        conn = clients.get(pid)
-        if conn:
-            conn.send({"type": "account", "account": None})
+        if acc["id"] == user_id and player_auth.get(pid) != keep_token:
+            _sign_out(pid)
+
+
+async def _sign_out_removed_sessions():
+    gone = await asyncio.to_thread(accounts.sessions_removed_outside, set(player_auth.values()))
+    for pid, token in list(player_auth.items()):
+        if token in gone:
+            _sign_out(pid)
+
+
+async def session_loop():
+    """Chủ server đặt lại mật khẩu bằng dat_lai_mat_khau.py thì máy đang đăng nhập phải thoát ra."""
+    while True:
+        await asyncio.sleep(SESSION_CHECK_SECONDS)
+        try:
+            await _sign_out_removed_sessions()
+        except Exception as exc:
+            print(f"[session_loop error] {exc}", flush=True)
 
 
 def _collect_match_results(room):
@@ -1252,6 +1274,7 @@ async def on_startup(app: web.Application):
     _enable_high_res_timer()
     await _backup_accounts()
     app["backup_task"] = asyncio.create_task(backup_loop())
+    app["session_task"] = asyncio.create_task(session_loop())
     for user_id, game, amount in await asyncio.to_thread(accounts.refund_open_bets):
         print(f"[7xbet] hoàn {amount:,} VND cược {game} đang treo cho tài khoản {user_id}.", flush=True)
     credited_accounts = await asyncio.to_thread(accounts.credit_all_wallets, SERVER_START_BONUS)
@@ -1280,6 +1303,7 @@ async def on_startup(app: web.Application):
 
 async def on_cleanup(app: web.Application):
     app["backup_task"].cancel()
+    app["session_task"].cancel()
     app["game_loop_task"].cancel()
     app["taixiu_task"].cancel()
     app["baccarat_task"].cancel()

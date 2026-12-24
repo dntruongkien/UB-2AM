@@ -140,6 +140,7 @@ class AccountStore:
                 self._db.execute(
                     "ALTER TABLE users ADD COLUMN equipped TEXT NOT NULL DEFAULT '{}'"
                 )
+        self._data_version = self._db.execute("PRAGMA data_version").fetchone()[0]
 
     # ---------- tiện ích ----------
     def _profile(self, row: sqlite3.Row) -> dict:
@@ -248,25 +249,58 @@ class AccountStore:
 
     def change_password(self, user_id: int, old_password: str, new_password: str, keep_token: str = ""):
         """Đổi mật khẩu và xóa mọi phiên đăng nhập của tài khoản, trừ phiên `keep_token`."""
-        new_password = str(new_password or "")
-        if not (PASSWORD_MIN <= len(new_password) <= PASSWORD_MAX):
-            raise AccountError(f"Mật khẩu mới phải dài từ {PASSWORD_MIN} ký tự trở lên.")
         with self._lock:
             row = self._user_row(user_id)
         if row is None:
             raise AccountError("Tài khoản không tồn tại.")
         if not hmac.compare_digest(_hash_password(str(old_password or ""), row["pw_salt"]), row["pw_hash"]):
             raise AccountError("Mật khẩu cũ không đúng.")
+        self.reset_password(user_id, new_password, keep_token)
+
+    def reset_password(self, user_id: int, new_password: str, keep_token: str = ""):
+        """Đặt mật khẩu mới mà không cần mật khẩu cũ. Chỉ dùng cho chủ server, không mở qua API."""
+        new_password = str(new_password or "")
+        if not (PASSWORD_MIN <= len(new_password) <= PASSWORD_MAX):
+            raise AccountError(f"Mật khẩu mới phải dài từ {PASSWORD_MIN} đến {PASSWORD_MAX} ký tự.")
         salt = secrets.token_bytes(16)
         pw_hash = _hash_password(new_password, salt)
         with self._lock, self._db:
-            self._db.execute(
+            cur = self._db.execute(
                 "UPDATE users SET pw_salt = ?, pw_hash = ? WHERE id = ?", (salt, pw_hash, user_id)
             )
+            if not cur.rowcount:
+                raise AccountError("Tài khoản không tồn tại.")
             self._db.execute(
                 "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
                 (user_id, _hash_token(str(keep_token))),
             )
+
+    def list_accounts(self) -> list:
+        """Mọi tài khoản, ai vào gần đây nhất đứng đầu."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT id, username, display_name, last_login FROM users ORDER BY last_login DESC, id"
+            ).fetchall()
+        return [
+            {"id": r["id"], "username": r["username"], "displayName": r["display_name"], "lastLogin": r["last_login"]}
+            for r in rows
+        ]
+
+    def sessions_removed_outside(self, tokens) -> set:
+        """Token nào trong `tokens` vừa mất phiên do chương trình khác sửa file dữ liệu.
+
+        `data_version` chỉ đổi khi kết nối khác ghi vào file, nên lúc thường hàm này gần như
+        không tốn gì, và phiên tự hết hạn giữa trận thì không bị tính.
+        """
+        with self._lock:
+            version = self._db.execute("PRAGMA data_version").fetchone()[0]
+            if version == self._data_version:
+                return set()
+            self._data_version = version
+            return {
+                t for t in tokens
+                if not self._db.execute("SELECT 1 FROM sessions WHERE token_hash = ?", (_hash_token(t),)).fetchone()
+            }
 
     # ---------- hồ sơ ----------
     def update_profile(self, user_id: int, display_name=None, settings=None) -> dict:

@@ -12,6 +12,7 @@
 - `server/accounts.py`: SQLite `data/accounts.db`, mật khẩu băm scrypt, phiên 30 ngày, API `/api/*`, WebSocket nhận `?auth=`.
 - Đổi mật khẩu thì mọi phiên khác của tài khoản bị xóa, và các máy đang mở game bằng phiên đó bị đăng xuất ngay (`_kick_other_sessions`). Máy vừa đổi vẫn đăng nhập.
 - Tên trong game mới không được có `<` hoặc `>`. Tên đặt từ trước vẫn dùng được, nên client vẫn phải chèn tên và tin nhắn dạng chữ (`textContent` hoặc `escapeHtml`), không đưa thẳng vào `innerHTML`.
+- Bạn bè quên mật khẩu: bấm đúp `dat-lai-mat-khau.bat` trên máy mở server (chạy `dat_lai_mat_khau.py`), gõ tên tài khoản hoặc tên trong game, rồi gửi mật khẩu mới cho họ. Không cần tắt server. Máy nào đang đăng nhập tài khoản đó bị đăng xuất trong khoảng 5 giây (`session_loop`). Không có đường đặt lại qua mạng.
 - Chủ dự án chốt: **bắt buộc đăng nhập**, không có khách. Tên trong game khác tên tài khoản, chọn ngay sau khi đăng ký.
 - Kết quả trận lưu khi nhà chính sập hoặc đầu hàng.
 - Mỗi lần khởi động, server cộng 1.000.000 VNĐ ảo cho mọi tài khoản (`SERVER_START_BONUS` trong `app.py`).
