@@ -40,3 +40,4 @@ Sau đó (23/12): `test_bach` đã sửa theo chiêu Q mới, sau khi gộp PR 6
 | `can-bang-bot/` | Bot đấu bằng chính `GameEngine` để đo cân bằng. Biến `GAME` trỏ tới thư mục game |
 | `map-truong/sight.py` | Tính lúc hai đội sớm nhất nhìn thấy nhau; chạy lại sau khi dời xe hoặc điểm xuất phát |
 | `skin-sung/` | `grid.py`, `preview.js`, `range.js` cho skill "dung-skin-sung-3d" |
+| `blender/` | Script dựng súng và skin xịn bằng Blender (`pip install bpy`), xuất ra `public/models/*.glb`; xem mục súng Blender trong `valorant.md` |

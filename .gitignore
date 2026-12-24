@@ -16,3 +16,4 @@ venv/
 
 # Dữ liệu tài khoản (SQLite)
 data/
+*.blend

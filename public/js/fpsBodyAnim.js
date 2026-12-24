@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeColored, nadeGeometry, skinGripShift } from './viewAnim.js';
+import { gunVariant } from './gunModels.js';
 import { ANKLE, CROUCH_DROP, HEAD_Y, U } from './fpsHero.js';
 
 // Hoạt ảnh góc nhìn thứ ba của chế độ VALORANT: người chơi khác (mô hình tướng cầm súng) và hình nộm bãi tập.
@@ -28,13 +29,13 @@ const holdOf = (id) => (id === 'knife' || UTIL_TINT[id] ? HOLDS.knife : id === '
 // Súng nhìn từ xa: gộp cả khẩu thành một lưới, mỗi người chỉ tốn thêm một lượt vẽ
 const GUN_GEO = new Map();
 function gunGeometry(id, skin, build) {
-  const key = `${id}:${skin || ''}`;
+  const key = `${id}:${skin || ''}${gunVariant(id, skin)}`;
   if (GUN_GEO.has(key)) return GUN_GEO.get(key);
   let geo, muzzle = 0, fx;
   if (UTIL_TINT[id]) geo = nadeGeometry(id, UTIL_TINT[id]);
   else {
     const vm = build(id, skin), list = [], shift = skinGripShift(vm.model, skin); vm.group.updateMatrixWorld(true); muzzle = -vm.muzzle.position.z - shift[2]; fx = vm.fxColor;
-    vm.group.traverse((o) => { if (o.isMesh && !(o.material.transparent && o.material.opacity < 0.5)) list.push([o.geometry.clone(), o.material.color.clone().lerp(new THREE.Color(0x6b7687), 0.18), o.matrixWorld]); });
+    vm.group.traverseVisible((o) => { if (o.isMesh && !(o.material.transparent && o.material.opacity < 0.5)) list.push([o.geometry.clone(), (o.material.userData.far || o.material.color).clone().lerp(new THREE.Color(0x6b7687), 0.18), o.matrixWorld]); });
     geo = mergeColored(list).translate(...shift);
   }
   const r = { geo, muzzle, fx }; GUN_GEO.set(key, r); return r;
@@ -55,7 +56,7 @@ export class BodyAnimator {
   }
 
   weapon(id, skin = null) {
-    if (id === this.id && skin === this.skin) return; this.id = id; this.skin = skin; const g = gunGeometry(id, skin, this.build); this.fx = g.fx;
+    const look = gunVariant(id, skin); if (id === this.id && skin === this.skin && look === this.look) return; this.id = id; this.skin = skin; this.look = look; const g = gunGeometry(id, skin, this.build); this.fx = g.fx;
     this.gun.geometry = g.geo; this.muzzle = g.muzzle; this.hold = holdOf(id); this.gun.scale.setScalar(this.hold.scale / this.unit); this.flash.position.set(0, 0.034, -g.muzzle - 0.05); this.draw = 0;
   }
 
