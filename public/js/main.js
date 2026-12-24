@@ -6,6 +6,7 @@ import { GameRenderer } from './renderer.js';
 import { gfx, adoptAccountLevel, initGraphicsUI, FramePacer } from './graphics.js';
 import { SoundFX } from './audio.js';
 import { NetClient } from './netcode.js';
+import { MatchChat } from './matchChat.js';
 import { TaiXiuGame, renderDieSvg } from './taixiu.js';
 import { BaccaratGame } from './baccarat.js';
 import { FootballGame } from './football.js';
@@ -65,6 +66,7 @@ let lastAttackTime = 0;
 const canvas = document.getElementById('game-canvas');
 const sound = new SoundFX();
 const input = new InputHandler(canvas);
+const matchChat = new MatchChat(send);
 let renderer = null;
 
 const DEFAULT_KEYBINDS = {
@@ -282,6 +284,7 @@ function connectWS() {
       if (!msg.resumed && currentRoom) {
         // Server không còn giữ chỗ (quá thời gian chờ hoặc server khởi động lại)
         currentRoom = null;
+        matchChat.setMatch(null);
         showScreen('home');
         document.getElementById('home-error').textContent = 'Đã mất chỗ trong phòng do mất kết nối quá lâu.';
       }
@@ -299,11 +302,18 @@ function connectWS() {
       renderAramRoomList(msg.rooms || []);
     } else if (msg.type === 'chat') {
       appendChat(msg);
+      matchChat.add({ name: msg.name, text: msg.text, color: teamColor(msg.team), team: msg.teamOnly });
+    } else if (msg.type === 'chat_slow') {
+      matchChat.add({ text: msg.message, system: true });
+      if (currentRoom?.state === 'lobby') appendChat({ system: true, text: msg.message });
+    } else if (msg.type === 'fps_chat') {
+      matchChat.add({ name: msg.name, text: msg.text, color: msg.squad === 1 ? '#5eead4' : '#fca5a5', team: msg.teamOnly });
     } else if (msg.type === 'lobby_boards') {
       onLobbyBoards(msg);
     } else if (typeof msg.type === 'string' && msg.type.startsWith('trade_')) {
       onTradeMessage(msg);
     } else if (typeof msg.type === 'string' && msg.type.startsWith('fps_')) {
+      if (msg.type === 'fps_room') updateFpsChat(msg.room);
       tacticalGame?.onServerMessage(msg);
     } else if (typeof msg.type === 'string' && msg.type.startsWith('tx_')) {
       taiXiuGame?.onServerMessage(msg);
@@ -368,6 +378,7 @@ function closeSurrenderDialog() {
 function resetToHome() {
   closeLeaveDialog();
   closeSurrenderDialog();
+  matchChat.setMatch(null);
   currentRoom = null;
   currSnap = null;
   if (net) net.reset();
@@ -536,7 +547,9 @@ function bindUI() {
           getHeroPortrait,
           getEquippedSkins: getMatchSkins,
           openSettings: openSettingsModal,
+          chat: matchChat,
           onExit: () => {
+            matchChat.setMatch(null);
             showScreen('home');
             setHomeView('modes');
           },
@@ -719,6 +732,14 @@ function bindUI() {
     if (isSurrenderDialogOpen()) closeSurrenderDialog();
     else if (isLeaveDialogOpen()) closeLeaveDialog();
     else openLeaveDialog();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.repeat || currentRoom?.state !== 'playing') return;
+    if (isSettingsOpen() || isLeaveDialogOpen() || isSurrenderDialogOpen()) return;
+    if (document.activeElement?.tagName === 'INPUT') return;
+    e.preventDefault(); // không để Enter bấm luôn nút vừa dùng
+    matchChat.open(e.shiftKey);
   });
 
   const sendChat = () => {
@@ -1107,12 +1128,27 @@ function renderRosterDetail(heroId) {
   startRosterPreview(hero);
 }
 
+const teamColor = (team) => (team === 'blue' ? '#60a5fa' : '#f87171');
+
+// Khung chat trong trận chỉ hiện khi đang đấu; phòng chờ ARAM có khung chat riêng
+function updateAramChat(room) {
+  if (room.state !== 'playing') { matchChat.setMatch(null); return; }
+  const me = room.players.find((p) => p.id === myId);
+  matchChat.setMatch({ type: 'chat', mates: room.players.some((p) => p.id !== myId && p.team === me?.team) });
+}
+
+function updateFpsChat(room) {
+  if (room?.state !== 'playing') { matchChat.setMatch(null); return; }
+  const me = room.members.find((m) => m.id === tacticalGame?.myId);
+  matchChat.setMatch({ type: 'fps_chat', mates: room.members.some((m) => m !== me && m.squad === me?.squad) });
+}
+
 function appendChat(msg) {
   const log = document.getElementById('lobby-chat-log');
   const div = document.createElement('div');
   const who = document.createElement('b');
-  who.style.color = msg.team === 'blue' ? '#60a5fa' : '#f87171';
-  who.textContent = `${msg.name}:`;
+  who.style.color = teamColor(msg.team);
+  who.textContent = msg.system ? '' : `${msg.name}:`;
   div.append(who, ` ${msg.text}`); // chữ người khác gõ: chỉ chèn dạng chữ, không dùng innerHTML
   log.appendChild(div);
   log.scrollTop = log.scrollHeight;
@@ -1121,6 +1157,7 @@ function appendChat(msg) {
 function handleRoomState(room) {
   const prevState = currentRoom?.state;
   currentRoom = room;
+  updateAramChat(room);
   const isHost = room.hostId === myId;
 
   if (room.state === 'lobby') {

@@ -21,6 +21,11 @@
 - Sao lưu tay: tắt server rồi chép cả thư mục `data/`. Chép riêng `accounts.db` lúc server đang chạy có thể thiếu dữ liệu còn nằm trong file `-wal`.
 - Cược Tài Xỉu và Baccarat đang treo nằm trong bảng `open_bets`, đổi cùng giao dịch với ví. Server tắt ngang thì lần mở sau hoàn lại. Bet Bóng dùng `data/football_open.json`.
 
+## Chat
+- Phòng chờ ARAM có khung chat riêng. Trong trận ARAM và VALORANT dùng chung `public/js/matchChat.js`: Enter chat với đội, Shift + Enter chat cả phòng, không có đồng đội thì Enter là cả phòng.
+- Tin `chat` (ARAM) và `fps_chat` (VALORANT). Server lọc người nhận theo đội (`to: "team"`, chỉ khi đang đấu), client không nhận được tin riêng của đội kia.
+- Số tự chọn: tối đa 120 chữ một tin, 6 tin trong 8 giây (`CHAT_BURST`, `CHAT_WINDOW`), tin mờ dần sau 9 giây.
+
 ## Bảng online và bảng đại gia
 - Chủ dự án chọn chỗ hiện (23/12): màn PLAY (chọn chế độ) và sảnh 7xbet, không để ở sảnh chính.
 - Client (`public/js/lobbyBoards.js`) hỏi `lobby_boards` mỗi 5 giây, chỉ khi một trong hai màn đó đang hiện và tab đang mở. Server trả người online kèm việc đang làm, và top 10 số dư VNĐ (đọc DB nhiều nhất 5 giây một lần).

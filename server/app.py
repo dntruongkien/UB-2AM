@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 import uuid
+from collections import deque
 from pathlib import Path
 from aiohttp import web, WSMsgType
 
@@ -57,6 +58,7 @@ class Conn:
         self.ctrl = []
         self.latest_state = None
         self.event = asyncio.Event()
+        self.chat_times = deque(maxlen=CHAT_BURST)  # lúc gửi mấy tin chat gần nhất
         self.probe_id = None  # mã đang hỏi thăm, xoá khi client trả lời
         self.task = asyncio.create_task(self._writer())
 
@@ -96,6 +98,7 @@ player_auth = {}  # player_id -> token đăng nhập mà kết nối đang dùng
 SESSION_CHECK_SECONDS = 5.0
 login_failures = {}  # ip -> [thời điểm đăng nhập sai gần đây]
 LOGIN_FAIL_LIMIT = 8
+CHAT_BURST, CHAT_WINDOW = 6, 8.0  # tối đa ngần này tin chat trong ngần này giây
 tx_table = None  # bàn Tài Xỉu 7xbet dùng chung, tạo khi server khởi động
 tx_viewers = set()  # player_id đang mở màn 7xbet
 bac_table = None  # bàn Baccarat 7xbet dùng chung
@@ -112,6 +115,19 @@ LOGIN_FAIL_WINDOW = 300.0
 async def send_json(conn, payload: dict):
     if conn:
         conn.send(payload)
+
+
+def _chat_text(conn, data: dict) -> str:
+    """Nội dung chat đã cắt gọn, hoặc rỗng nếu không có chữ hay người này đang gửi dồn dập."""
+    text = str(data.get("text", "")).strip()[:120]
+    if not text:
+        return ""
+    now = time.monotonic()
+    if len(conn.chat_times) == CHAT_BURST and now - conn.chat_times[0] < CHAT_WINDOW:
+        conn.send({"type": "chat_slow", "message": "Bạn nhắn nhanh quá, chờ vài giây rồi gửi lại."})
+        return ""
+    conn.chat_times.append(now)
+    return text
 
 
 async def broadcast_room(room):
@@ -453,17 +469,21 @@ async def ws_handler(request: web.Request):
             elif mtype == "chat":
                 room = room_manager.get_room_by_player(player_id)
                 if room and player_id in room.players:
-                    text = str(data.get("text", "")).strip()[:120]
+                    text = _chat_text(conn, data)
                     if text:
                         sender = room.players[player_id]
+                        # Chỉ trong trận mới chat riêng với đội được
+                        team_only = room.state == "playing" and data.get("to") == "team"
                         payload = {
                             "type": "chat",
                             "name": sender.name,
                             "team": sender.team,
                             "text": text,
+                            "teamOnly": team_only,
                         }
-                        for pid in list(room.players.keys()):
-                            await send_json(clients.get(pid), payload)
+                        for pid, p in list(room.players.items()):
+                            if not team_only or p.team == sender.team:
+                                await send_json(clients.get(pid), payload)
     finally:
         conn.close()
         # Kết nối mới đã thế chỗ thì kết nối cũ không được đụng vào trạng thái của người chơi nữa
@@ -1182,6 +1202,16 @@ async def _handle_fps(player_id: str, conn, mtype: str, data: dict):
     if mtype == "fps_room_leave":
         _fps_leave(player_id, now)
         conn.send({"type": "fps_room", "room": None})
+        return
+    if mtype == "fps_chat":
+        text = _chat_text(conn, data)
+        if text:
+            me = room.members[player_id]
+            team_only = room.state == "playing" and data.get("to") == "team"
+            _fps_send(
+                [pid for pid, m in room.members.items() if not team_only or m["squad"] == me["squad"]],
+                {"type": "fps_chat", "name": me["name"], "squad": me["squad"], "text": text, "teamOnly": team_only},
+            )
         return
     err = None
     events = []
