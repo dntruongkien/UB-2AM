@@ -215,11 +215,13 @@
 .fps-spec span { font: 600 12px system-ui, sans-serif; color: #cbd5e1; }
 .fps-spectating :is(.fps-ammo, .fps-wname, .fps-reload, .fps-slots, .fps-speed, .fps-armor, .fps-credits) { display: none; }
 .fps-feed-row .me { color: #4ade80; }
-.fps-board { left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; grid-template-columns: 1fr 1fr; gap: 18px; min-width: 560px;
+.fps-board { left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; grid-template-columns: 1fr 1fr; gap: 28px; width: min(860px, 94vw); font-variant-numeric: tabular-nums;
   padding: 16px 20px; border-radius: 14px; background: rgba(8,12,22,.88); border: 1px solid rgba(148,163,184,.25); color: #e2e8f0; font: 600 13px system-ui, sans-serif; }
 .fps-board h4 { margin: 0 0 8px; font-size: 13px; letter-spacing: .08em; color: #7dd3fc; }
 .fps-board table { width: 100%; border-collapse: collapse; }
 .fps-board th, .fps-board td { text-align: left; padding: 4px 6px; border-bottom: 1px solid rgba(148,163,184,.12); }
+.fps-board :is(th, td):not(:first-child) { width: 1%; padding-left: 12px; text-align: right; white-space: nowrap; }
+.fps-board td:first-child { max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fps-board tr.dead td { opacity: .45; }
 .fps-board tr.me td { color: #4ade80; }
 

@@ -3310,9 +3310,10 @@ export class TacticalRange {
   _renderBoard() {
     const st = this.net?.state;
     if (!st) { this.el.board.innerHTML = '<p>Bãi tập: chưa có bảng điểm.</p>'; return; }
-    const rows = (sq) => st.players.filter((x) => x.squad === sq).sort((a, b) => b.kills - a.kills)
-      .map((x) => `<tr class="${x.alive ? '' : 'dead'} ${x.id === this.net.me?.id ? 'me' : ''}"><td>${escHtml(x.name)}${x.bomb ? ' 💣' : ''}</td><td>${x.kills}</td><td>${x.deaths}</td></tr>`).join('');
-    const block = (sq) => `<div><h4>ĐỘI ${sq} • ${SIDE_NAME[st.atkSquad === sq ? 'atk' : 'def']} — ${st.score[String(sq)]}</h4><table><tr><th>Tên</th><th>Hạ</th><th>Chết</th></tr>${rows(sq)}</table></div>`;
+    // 💣 chỉ hiện cho cùng đội: bên thủ không được biết ai cầm bom
+    const rows = (sq) => st.players.filter((x) => x.squad === sq).sort((a, b) => b.kills - a.kills || b.dmg - a.dmg)
+      .map((x) => `<tr class="${x.alive ? '' : 'dead'} ${x.id === this.net.me?.id ? 'me' : ''}"><td>${escHtml(x.name)}${x.bomb && sq === this.net.me?.squad ? ' 💣' : ''}</td><td>${x.kills}</td><td>${x.deaths}</td><td>${x.assists}</td><td>${x.dmg}</td></tr>`).join('');
+    const block = (sq) => `<div><h4>ĐỘI ${sq} • ${SIDE_NAME[st.atkSquad === sq ? 'atk' : 'def']} — ${st.score[String(sq)]}</h4><table><tr><th>Tên</th><th>Hạ</th><th>Chết</th><th>Hỗ trợ</th><th>Sát thương</th></tr>${rows(sq)}</table></div>`;
     this.el.board.innerHTML = block(1) + block(2);
   }
 

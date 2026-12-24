@@ -9,6 +9,7 @@
 - Gỡ qua 3,5 giây thì bom giữ mốc một nửa (`bomb.half`): ai gỡ lại cũng chỉ cần 3,5 giây nữa. Thả ra trước mốc thì gỡ lại từ đầu. Chỉ phe thủ được báo.
 - Giáp nhẹ $400 (+25), giáp nặng $1000 (+50), chịu thay 66% sát thương. Sống thì giữ phần còn lại; chết hoặc đổi phe thì mất.
 - Nút Hoàn hoặc chuột phải trong bảng mua để hoàn đủ tiền, chỉ trong giờ mua và chỉ với đồ mua ở hiệp đó. Món mới trong bảng mua phải đi qua `_pay()`.
+- Bảng điểm Tab có hạ, chết, hỗ trợ, sát thương (`kills`, `deaths`, `assists`, `dmg`). Sát thương chỉ tính máu và giáp thật sự mất của địch. Hỗ trợ: đã gây từ 25 (`ASSIST_DAMAGE`, số tự chọn) lên người bị đồng đội hạ, tính từ lúc người đó hồi sinh. Cuối trận bốn số này kèm `id` người chơi nằm trong `last_result["players"]` (`fps_rooms.py`).
 - Mã súng trong code khác tên hiện ra: `thunder` = Vandal, `ghost` = Phantom, `magnum` = Sheriff, `longbow` = Operator.
 
 Phím: WASD, C/Ctrl ngồi, R nạp đạn, B mua, 1/2/3 súng chính/phụ/dao, 4/5/6 lựu đạn/khói/chớp. F đặt hoặc gỡ bom khi đứng đúng chỗ, còn lại là ngắm súng.

@@ -52,6 +52,7 @@ LOSS_REWARD = 1900
 LOSS_STEP = 500
 LOSS_MAX = 2900
 KILL_REWARD = 200
+ASSIST_DAMAGE = 25  # gây từ ngần này sát thương lên người bị đồng đội hạ thì được tính hỗ trợ
 PLANT_REWARD = 300
 DEFAULT_PISTOL = "ranger"
 
@@ -147,7 +148,8 @@ class FpsMatch:
             "hp": 100, "armor": 0, "armorMax": 0, "alive": False, "respawnAt": now,
             "weapon": DEFAULT_PISTOL, "primary": None, "secondary": DEFAULT_PISTOL, "skins": {},
             "utils": {"frag": 0, "smoke": 0, "flash": 0}, "bought": [],
-            "credits": START_CREDITS, "kills": 0, "deaths": 0,
+            "credits": START_CREDITS, "kills": 0, "deaths": 0, "assists": 0, "dmg": 0,
+            "hurtBy": {},  # ai đã gây bao nhiêu sát thương lên người này từ lúc hồi sinh, để tính hỗ trợ
             "lastShot": -10.0, "rl": 0, "sc": 0, "ln": 0, "act": None, "actStart": 0.0, "actBase": 0.0, "lastMove": 0.0, "spawnSeq": 0, "online": True,
         }
         self.players[pid] = p
@@ -203,7 +205,7 @@ class FpsMatch:
         # Xếp hàng ngang theo hướng vuông góc với hướng nhìn
         p.update({
             "x": sx + math.cos(yaw) * offset, "y": 0.0, "z": sz - math.sin(yaw) * offset, "yaw": yaw, "pitch": 0.0, "crouch": 0.0,
-            "hp": 100, "alive": True, "act": None, "bought": [], "spawnSeq": p["spawnSeq"] + 1,
+            "hp": 100, "alive": True, "act": None, "bought": [], "hurtBy": {}, "spawnSeq": p["spawnSeq"] + 1,
         })
         if not p["secondary"]:
             p["secondary"] = DEFAULT_PISTOL
@@ -229,7 +231,7 @@ class FpsMatch:
             self.score = {1: 0, 2: 0}
             self.loss_streak = {1: 0, 2: 0}
             for p in self.players.values():
-                p.update({"credits": START_CREDITS, "kills": 0, "deaths": 0, "primary": None, "armor": 0, "armorMax": 0,
+                p.update({"credits": START_CREDITS, "kills": 0, "deaths": 0, "assists": 0, "dmg": 0, "primary": None, "armor": 0, "armorMax": 0,
                           "secondary": DEFAULT_PISTOL, "utils": {"frag": 0, "smoke": 0, "flash": 0}})
             return self._start_round(now)
         return []
@@ -476,15 +478,20 @@ class FpsMatch:
         return events
 
     def _absorb(self, t, amount):
-        """Trừ sát thương vào giáp trước, phần còn lại vào máu."""
+        """Trừ sát thương vào giáp trước, phần còn lại vào máu. Trả về lượng giáp và máu thật sự mất."""
         soaked = min(t["armor"], round(amount * ARMOR_ABSORB))
+        lost = soaked + min(max(0, t["hp"]), amount - soaked)
         t["armor"] -= soaked
         t["hp"] -= amount - soaked
+        return lost
 
     def _damage(self, t, amount, attacker, weapon, head, now):
         if not t["alive"]:
             return []
-        self._absorb(t, amount)
+        lost = self._absorb(t, amount)
+        if attacker and attacker is not t:
+            attacker["dmg"] += lost
+            t["hurtBy"][attacker["id"]] = t["hurtBy"].get(attacker["id"], 0) + lost
         events = [{"type": "hit", "target": t["id"], "by": attacker["id"] if attacker else None,
                    "dmg": amount, "head": head, "hp": max(0, t["hp"]), "armor": t["armor"]}]
         if t["hp"] > 0:
@@ -504,6 +511,10 @@ class FpsMatch:
         killer = attacker["name"] if attacker else "?"
         if attacker and attacker is not t:
             attacker["kills"] += 1
+            for pid, dealt in t["hurtBy"].items():
+                helper = self.players.get(pid)
+                if helper and helper is not attacker and dealt >= ASSIST_DAMAGE:
+                    helper["assists"] += 1
             if self.phase != "warmup":
                 attacker["credits"] = min(MAX_CREDITS, attacker["credits"] + KILL_REWARD)
         events.append({"type": "kill", "killer": attacker["id"] if attacker else None, "victim": t["id"],
@@ -789,7 +800,7 @@ class FpsMatch:
                 "x": round(p["x"], 3), "y": round(p["y"], 3), "z": round(p["z"], 3),
                 "yaw": round(p["yaw"], 4), "pitch": round(p["pitch"], 4), "crouch": round(p["crouch"], 2),
                 "hp": p["hp"], "alive": p["alive"], "weapon": p["weapon"], "skin": p["skins"].get(p["weapon"]), "rl": p["rl"], "sc": p["sc"], "ln": p["ln"], "hero": p.get("hero"),
-                "kills": p["kills"], "deaths": p["deaths"],
+                "kills": p["kills"], "deaths": p["deaths"], "assists": p["assists"], "dmg": p["dmg"],
                 "bomb": bool(self.bomb and self.bomb.get("carrier") == p["id"]),
                 "act": p["act"], "actT": round(now - p["actStart"] + p["actBase"], 2) if p["act"] else 0,
             })

@@ -62,6 +62,40 @@ class FpsMatchTest(unittest.TestCase):
         self.assertTrue(any(e["type"] == "round_end" and e["winner"] == "atk" for e in ev))
         self.assertEqual(self.m.score[self.atk["squad"]], 1)
 
+    def test_scoreboard_damage_and_assists(self):
+        self.m.join("d2", "Def 2", 0.0)
+        self.m.join("a2", "Atk 2", 0.0)
+        helper = next(p for p in self.m.players.values() if p["squad"] == self.atk["squad"] and p is not self.atk)
+        t, _ = run(self.m, 0, BUY_TIME + 0.1)
+        self.dfn.update(armor=25, armorMax=25)
+        self.m._damage(self.dfn, 40, helper, "ranger", False, t)
+        self.assertEqual(helper["dmg"], 40, "phần giáp đỡ cũng là sát thương đã gây")
+        self.m._damage(self.dfn, 160, self.atk, "thunder", True, t)
+        self.assertEqual(self.atk["dmg"], 85, "chỉ tính máu và giáp còn lại, không tính phần thừa")
+        self.assertEqual((self.atk["kills"], self.atk["assists"]), (1, 0))
+        self.assertEqual((helper["kills"], helper["assists"]), (0, 1))
+        row = next(p for p in self.m.public_state(t)["players"] if p["id"] == helper["id"])
+        self.assertEqual((row["assists"], row["dmg"]), (1, 40))
+
+    def test_small_or_old_damage_is_not_an_assist(self):
+        self.m.join("d2", "Def 2", 0.0)
+        self.m.join("a2", "Atk 2", 0.0)
+        helper = next(p for p in self.m.players.values() if p["squad"] == self.atk["squad"] and p is not self.atk)
+        t, _ = run(self.m, 0, BUY_TIME + 0.1)
+        self.m._damage(self.dfn, 22, helper, "ranger", False, t)
+        self.m._damage(self.dfn, 160, self.atk, "thunder", True, t)
+        self.assertEqual(helper["assists"], 0, "dưới 25 sát thương thì không tính")
+        self.m._spawn(self.dfn, t)
+        self.m._damage(self.dfn, 30, helper, "ranger", False, t)
+        self.m._spawn(self.dfn, t)
+        self.m._damage(self.dfn, 160, self.atk, "thunder", True, t)
+        self.assertEqual(helper["assists"], 0, "sát thương hiệp trước không tính")
+
+    def test_own_grenade_gives_no_damage_score(self):
+        t, _ = run(self.m, 0, BUY_TIME + 0.1)
+        self.m._damage(self.atk, 60, self.atk, "frag", False, t)
+        self.assertEqual(self.atk["dmg"], 0)
+
     def test_armor_price_and_absorb(self):
         self.atk["credits"] = 1500
         self.assertIsNone(self.m.buy("a", "light"))
