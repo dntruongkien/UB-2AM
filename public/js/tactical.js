@@ -9,6 +9,7 @@ import {
   CAMPUS_SPAWNS,
   CAMPUS_BOUNDS,
 } from './mapUongBi.js';
+import { minimapIntel } from './minimapIntel.js';
 import { buildTheRange } from './mapTheRange.js';
 import { gfx, onGfxChange, pixelRatio, setLiteMaterials, thinLeaves, setSunShadow, FramePacer, LEAF_KEEP } from './graphics.js';
 import { updateHeroMesh } from './animator.js';
@@ -2695,7 +2696,9 @@ export class TacticalRange {
     else this.el.deadmsg.textContent = '';
     if (this._onCampus() && this.el.minimap) {
       const ctx = this.el.minimap.getContext('2d');
-      if (ctx) drawCampusMinimap(ctx, this.el.minimap.width, this.el.minimap.height, this.campus.minimapItems, this._viewer().pos, this._viewer().yaw);
+      const intel = this.mode === 'online' && this.net?.state
+        ? minimapIntel(this.net.state, this.net.myId, this.spec?.id || this.net.myId, (id) => this._interpPlayer(id, now - 0.1)) : null;
+      if (ctx) drawCampusMinimap(ctx, this.el.minimap.width, this.el.minimap.height, this.campus.minimapItems, this._viewer().pos, this._viewer().yaw, intel, now);
     }
     if (!this._hudTick || now - this._hudTick > 0.25) {
       this._hudTick = now;
