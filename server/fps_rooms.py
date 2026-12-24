@@ -22,6 +22,7 @@ class FpsRoom:
         self.state = "lobby"  # lobby | select | playing
         self.select_end = 0.0
         self.match = None
+        self.started_at = 0.0  # lúc vào trận, để tính trận dài bao lâu
         self.last_result = None
 
     def squad_count(self, squad: int) -> int:
@@ -190,6 +191,7 @@ class FpsRooms:
                     taken.add(m["hero"])
                 m["locked"] = True
         room.state = "playing"
+        room.started_at = now
         room.match = FpsMatch(now, MATCH_MAP, win_rounds=WIN_ROUNDS, half_rounds=HALF_ROUNDS, warmup=False)
         for pid in room.order:
             m = room.members[pid]

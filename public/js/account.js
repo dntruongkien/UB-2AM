@@ -124,7 +124,8 @@ export function openAccountModal() {
   $('account-profile-view').classList.toggle('hidden', view !== 'profile');
   if (wasOpen) return;
   if (view === 'profile') {
-    renderProfile(profile, null);
+    profileHistory = null; // có thể là của tài khoản vừa đăng xuất
+    renderProfile(profile);
     loadProfile();
   } else if (view === 'name') {
     $('account-name-error').textContent = '';
@@ -149,15 +150,27 @@ async function loadProfile() {
   }
   profile = data.account;
   emit();
-  renderProfile(profile, data.history || []);
+  profileHistory = data.history || [];
+  renderProfile(profile);
 }
 
 function heroName(id) {
   return opts.getConfig()?.heroes?.[id]?.name || id || '?';
 }
 
-function renderProfile(acc, history) {
-  const s = acc.stats || {};
+// Chế độ đang xem trong hồ sơ. Chưa chọn thì mở chế độ chơi nhiều hơn
+let profileMode = null;
+let profileHistory = null; // null: chưa tải xong
+
+function renderProfile(acc) {
+  const played = (stats) => stats?.matches || 0;
+  const mode = profileMode || (played(acc.fpsStats) > played(acc.stats) ? 'valorant' : 'aram');
+  const fps = mode === 'valorant';
+  document.querySelectorAll('.account-mode').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mode === mode);
+    b.setAttribute('aria-pressed', b.dataset.mode === mode);
+  });
+  const s = (fps ? acc.fpsStats : acc.stats) || {};
   const rate = s.matches ? Math.round((s.wins / s.matches) * 100) : 0;
   const kda = s.deaths ? ((s.kills + s.assists) / s.deaths).toFixed(2) : (s.kills + s.assists).toFixed(0);
   $('account-hello').textContent = acc.displayName;
@@ -172,23 +185,25 @@ function renderProfile(acc, history) {
     ['KDA', kda],
   ].map(([k, v]) => `<div class="account-stat"><span>${k}</span><b>${escapeHtml(v)}</b></div>`).join('');
 
-  const heroes = Object.entries(acc.heroStats || {})
+  const heroes = Object.entries((fps ? acc.fpsHeroStats : acc.heroStats) || {})
     .sort((a, b) => b[1].matches - a[1].matches)
     .slice(0, 5);
   $('account-heroes').innerHTML = heroes.length
     ? heroes.map(([id, h]) => `<li><b>${escapeHtml(heroName(id))}</b><span>${h.matches} trận · ${h.wins} thắng · ${h.kills}/${h.deaths}/${h.assists}</span></li>`).join('')
-    : '<li class="account-empty">Chưa có trận nào. Chơi một trận đến khi phá Nhà chính để lưu thành tích.</li>';
+    : `<li class="account-empty">Chưa có trận nào. ${fps ? 'Chơi hết một trận trong phòng đấu' : 'Chơi một trận đến khi phá Nhà chính'} để lưu thành tích.</li>`;
 
-  if (history) {
-    $('account-history').innerHTML = history.length
-      ? history.map((m) => {
-        const d = new Date(m.playedAt * 1000);
-        const mins = Math.floor(m.duration / 60);
-        const when = d.toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-        return `<li class="${m.won ? 'won' : 'lost'}"><b>${m.won ? 'THẮNG' : 'THUA'}</b><span>${escapeHtml(heroName(m.heroId))} · Lv.${m.level} · ${m.kills}/${m.deaths}/${m.assists} · ${mins} phút</span><small>${when}</small></li>`;
-      }).join('')
-      : '<li class="account-empty">Chưa có trận nào.</li>';
+  const history = profileHistory?.filter((m) => m.mode === mode);
+  if (!history?.length) {
+    $('account-history').innerHTML = `<li class="account-empty">${history ? 'Chưa có trận nào.' : 'Đang tải…'}</li>`;
+    return;
   }
+  $('account-history').innerHTML = history.map((m) => {
+    const when = new Date(m.playedAt * 1000)
+      .toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const kda = `${m.kills}/${m.deaths}/${m.assists}`;
+    const line = fps ? `${kda} · ${m.dmg.toLocaleString('vi-VN')} sát thương` : `Lv.${m.level} · ${kda}`;
+    return `<li class="${m.won ? 'won' : 'lost'}"><b>${m.won ? 'THẮNG' : 'THUA'}${fps ? ` ${escapeHtml(m.score)}` : ''}</b><span>${escapeHtml(heroName(m.heroId))} · ${line} · ${Math.floor(m.duration / 60)} phút</span><small>${when}</small></li>`;
+  }).join('');
 }
 
 async function submitAuth(e) {
@@ -255,7 +270,7 @@ async function saveDisplayName() {
   profile = data.account;
   opts.sendAuth(authToken); // để server cập nhật tên trong phòng
   emit();
-  renderProfile(profile, null);
+  renderProfile(profile);
   msg.textContent = 'Đã lưu tên hiển thị.';
 }
 
@@ -294,6 +309,12 @@ export function initAccountUI(options) {
   $('account-name-form')?.addEventListener('submit', submitGameName);
   $('account-save-name')?.addEventListener('click', saveDisplayName);
   $('account-change-pass')?.addEventListener('click', changePassword);
+  document.querySelectorAll('.account-mode').forEach((b) => {
+    b.addEventListener('click', () => {
+      profileMode = b.dataset.mode;
+      renderProfile(profile);
+    });
+  });
   $('account-logout')?.addEventListener('click', logout);
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !$('account-modal')?.classList.contains('hidden')) closeAccountModal();

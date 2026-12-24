@@ -336,6 +336,13 @@ async def valorant(cs, extra):
     await until(lambda: host.fps_room["state"] == "lobby", 15, "về phòng sau trận")
     check("VALORANT: hết trận về phòng, còn đủ 10 người và có bảng kết quả",
           len(host.fps_room["members"]) == 10 and len(host.fps_room["lastResult"]["players"]) == 10)
+    saved = []
+    for c in cs:
+        async with c.http.get(BASE + "/api/me", headers=c.headers()) as r:
+            acc = (await r.json())["account"]
+            saved.append((acc["fpsStats"]["matches"], acc["fpsStats"]["wins"], acc["stats"]["matches"]))
+    check("VALORANT: kết quả lưu vào đủ 10 tài khoản, đúng đội thắng, không lẫn sang ARAM",
+          sorted(saved) == [(1, 0, 0)] * 5 + [(1, 1, 0)] * 5, saved)
 
 
 async def run(args):

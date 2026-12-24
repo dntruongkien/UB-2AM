@@ -14,7 +14,8 @@
 - Tên trong game mới không được có `<` hoặc `>`. Tên đặt từ trước vẫn dùng được, nên client vẫn phải chèn tên và tin nhắn dạng chữ (`textContent` hoặc `escapeHtml`), không đưa thẳng vào `innerHTML`.
 - Bạn bè quên mật khẩu: bấm đúp `dat-lai-mat-khau.bat` trên máy mở server (chạy `dat_lai_mat_khau.py`), gõ tên tài khoản hoặc tên trong game, rồi gửi mật khẩu mới cho họ. Không cần tắt server. Máy nào đang đăng nhập tài khoản đó bị đăng xuất trong khoảng 5 giây (`session_loop`). Không có đường đặt lại qua mạng.
 - Chủ dự án chốt: **bắt buộc đăng nhập**, không có khách. Tên trong game khác tên tài khoản, chọn ngay sau khi đăng ký.
-- Kết quả trận lưu khi nhà chính sập hoặc đầu hàng.
+- Kết quả trận ARAM lưu khi nhà chính sập hoặc đầu hàng (`record_match`). Trận VALORANT lưu ngay lúc có đội thắng, kể cả khi đội kia bỏ trận hết (`record_fps_match`). Hồ sơ tách hai chế độ: các cột cũ trong `users` là ARAM, cột `fps_stats` là VALORANT, `match_history` có cột `mode`.
+- Người rời trận giữa chừng chưa bị ghi gì ở cả hai chế độ, chờ chủ dự án quyết có tính thua không. Rớt mạng mà còn được giữ chỗ lúc hết trận thì vẫn được ghi.
 - Mỗi lần khởi động, server cộng 1.000.000 VNĐ ảo cho mọi tài khoản (`SERVER_START_BONUS` trong `app.py`).
 - Sao lưu tự động: lúc khởi động và mỗi ngày một lần, vào `data/backups/accounts-<ngày>.db`, giữ 14 bản mới nhất. Bản này nằm cùng ổ đĩa; muốn phòng hỏng máy thì thỉnh thoảng chép thư mục đó đi nơi khác.
 - Khôi phục: tắt server, xoá `data/accounts.db-wal` và `data/accounts.db-shm` nếu có, chép bản sao lưu đè lên `data/accounts.db`, rồi mở lại.
