@@ -14,7 +14,7 @@ FC Online mới có thẻ "sắp ra mắt", chưa chơi được.
 
 Ngoài trận còn có cửa hàng mở hòm skin súng, kho đồ, trao đổi vật phẩm giữa hai người chơi (TRADE), bảng người đang online và bảng đại gia.
 
-Phải đăng ký tài khoản mới chơi được. Game chưa có bot, nên trận ARAM hay VALORANT cần người thật ở cả hai đội.
+Phải đăng ký tài khoản mới chơi được. Game chưa có bot, nên trận ARAM hay VALORANT cần người thật ở cả hai đội. Ai quên mật khẩu thì chủ server đặt lại bằng `dat-lai-mat-khau.bat`.
 
 ### Tướng ARAM
 
@@ -29,7 +29,7 @@ Không có shop trang bị trong trận: tướng mạnh lên theo cấp, tối 
 
 ## Chạy trên máy
 
-Cần Python 3 và trình duyệt có WebGL. Máy người chơi phải có Internet, vì thư viện Three.js tải từ jsDelivr.
+Cần Python 3 và trình duyệt có WebGL. Three.js nằm sẵn trong repo, nên chơi trong mạng LAN không cần Internet.
 
 ```bash
 pip install -r requirements.txt
@@ -69,6 +69,7 @@ Cách mở bằng tay và các lựa chọn khác nằm trong [docs/ban-giao/ser
 | `Ctrl` + `Q` `E` `R`, hoặc `1` `2` `3` | Nâng chiêu |
 | `Space` | Tốc biến |
 | `Tab` | Bảng chỉ số |
+| `Enter`, `Shift` + `Enter` | Chat với đội, chat cả phòng |
 | Lăn chuột | Phóng to, thu nhỏ |
 
 **VALORANT** (cần chuột và bàn phím)
@@ -86,6 +87,7 @@ Cách mở bằng tay và các lựa chọn khác nằm trong [docs/ban-giao/ser
 | `B` | Mua đồ đầu hiệp |
 | `F` | Giữ để đặt hoặc gỡ bom; ở chỗ khác thì ngắm súng |
 | `Tab` | Bảng điểm |
+| `Enter`, `Shift` + `Enter` | Chat với đội, chat cả phòng |
 
 ## Dành cho người sửa code
 
@@ -107,11 +109,14 @@ Biến môi trường:
 | `SNAPSHOT_HZ` | `60` | Số lần gửi trạng thái ARAM mỗi giây |
 | `UB2AM_DB` | `data/accounts.db` | File tài khoản. Khi thử nghiệm hãy trỏ sang file tạm |
 
-Chạy kiểm thử (lệnh thứ hai cần Node.js):
+Chạy kiểm thử (các lệnh `node` cần Node.js):
 
 ```bash
 python -m unittest discover -s tests
 node tests/test_dice_rng.mjs
+node tests/test_input_blur.mjs
+node tests/test_minimap_intel.mjs
+node tests/test_skill_audio.mjs
 ```
 
 `data/` chứa tài khoản của người chơi, đã nằm trong `.gitignore`; đừng đưa lên GitHub.
