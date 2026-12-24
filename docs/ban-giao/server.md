@@ -10,6 +10,9 @@
 
 ## Tài khoản
 - `server/accounts.py`: SQLite `data/accounts.db`, mật khẩu băm scrypt, phiên 30 ngày, API `/api/*`, WebSocket nhận `?auth=`.
+- Đổi mật khẩu thì mọi phiên khác của tài khoản bị xóa, và các máy đang mở game bằng phiên đó bị đăng xuất ngay (`_kick_other_sessions`). Máy vừa đổi vẫn đăng nhập.
+- Tên trong game mới không được có `<` hoặc `>`. Tên đặt từ trước vẫn dùng được, nên client vẫn phải chèn tên và tin nhắn dạng chữ (`textContent` hoặc `escapeHtml`), không đưa thẳng vào `innerHTML`.
+- Bạn bè quên mật khẩu: bấm đúp `dat-lai-mat-khau.bat` trên máy mở server (chạy `dat_lai_mat_khau.py`), gõ tên tài khoản hoặc tên trong game, rồi gửi mật khẩu mới cho họ. Không cần tắt server. Máy nào đang đăng nhập tài khoản đó bị đăng xuất trong khoảng 5 giây (`session_loop`). Không có đường đặt lại qua mạng.
 - Chủ dự án chốt: **bắt buộc đăng nhập**, không có khách. Tên trong game khác tên tài khoản, chọn ngay sau khi đăng ký.
 - Kết quả trận lưu khi nhà chính sập hoặc đầu hàng.
 - Mỗi lần khởi động, server cộng 1.000.000 VNĐ ảo cho mọi tài khoản (`SERVER_START_BONUS` trong `app.py`).
@@ -17,6 +20,11 @@
 - Khôi phục: tắt server, xoá `data/accounts.db-wal` và `data/accounts.db-shm` nếu có, chép bản sao lưu đè lên `data/accounts.db`, rồi mở lại.
 - Sao lưu tay: tắt server rồi chép cả thư mục `data/`. Chép riêng `accounts.db` lúc server đang chạy có thể thiếu dữ liệu còn nằm trong file `-wal`.
 - Cược Tài Xỉu và Baccarat đang treo nằm trong bảng `open_bets`, đổi cùng giao dịch với ví. Server tắt ngang thì lần mở sau hoàn lại. Bet Bóng dùng `data/football_open.json`.
+
+## Chat
+- Phòng chờ ARAM có khung chat riêng. Trong trận ARAM và VALORANT dùng chung `public/js/matchChat.js`: Enter chat với đội, Shift + Enter chat cả phòng, không có đồng đội thì Enter là cả phòng.
+- Tin `chat` (ARAM) và `fps_chat` (VALORANT). Server lọc người nhận theo đội (`to: "team"`, chỉ khi đang đấu), client không nhận được tin riêng của đội kia.
+- Số tự chọn: tối đa 120 chữ một tin, 6 tin trong 8 giây (`CHAT_BURST`, `CHAT_WINDOW`), tin mờ dần sau 9 giây.
 
 ## Bảng online và bảng đại gia
 - Chủ dự án chọn chỗ hiện (23/12): màn PLAY (chọn chế độ) và sảnh 7xbet, không để ở sảnh chính.

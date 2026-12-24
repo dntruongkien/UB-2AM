@@ -1,0 +1,64 @@
+/* Chat trong trận */
+.match-chat {
+  position: fixed;
+  left: 18px;
+  bottom: 210px;
+  z-index: 65; /* trên HUD trận, dưới bảng cài đặt */
+  width: min(340px, calc(100vw - 36px));
+  font-size: 13px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.mc-log {
+  max-height: 132px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mc-row {
+  flex: none;
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(2, 6, 23, 0.55);
+  color: #e2e8f0;
+  overflow-wrap: anywhere;
+  animation: mc-fade 9s forwards;
+}
+.mc-row.system { color: #94a3b8; }
+@keyframes mc-fade {
+  0%, 85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.mc-form {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(2, 6, 23, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.4);
+}
+.mc-to { flex: none; font-weight: 700; color: #fbbf24; }
+.mc-to.team { color: #5eead4; }
+.match-chat .mc-form input,
+.match-chat .mc-form input:focus {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+  color: #f8fafc;
+  font: inherit;
+}
+.match-chat.typing { pointer-events: auto; }
+.match-chat.typing .mc-form { display: flex; }
+.match-chat.typing .mc-log { max-height: 190px; overflow-y: auto; }
+/* Đang gõ thì đọc lại được cả tin cũ đã mờ */
+.match-chat.typing .mc-row { animation: none; }
+.match-chat.typing .mc-form { border-color: #5eead4; }

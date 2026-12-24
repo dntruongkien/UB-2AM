@@ -79,6 +79,28 @@ class TestAccountStore(unittest.TestCase):
             self.store.login("player1", "123456")
         self.store.login("player1", "abcdef")
 
+    def test_name_rejects_angle_brackets_but_old_names_still_work(self):
+        _, prof = self.store.register("player2", "123456")
+        for bad in ("<b>An</b>", "a<b", "a>b"):
+            with self.subTest(bad), self.assertRaises(AccountError):
+                self.store.update_profile(prof["id"], display_name=bad)
+        with self.store._db:  # tên đặt từ trước khi có luật này
+            self.store._db.execute("UPDATE users SET display_name = '<An>' WHERE id = ?", (prof["id"],))
+        self.assertEqual(self.store.login("player2", "123456")[1]["displayName"], "<An>")
+        self.store.update_profile(prof["id"], display_name="<An>", settings={"quality": "low"})
+
+    def test_password_change_drops_other_sessions(self):
+        here, prof = self.store.register("player3", "123456")
+        there = self.store.login("player3", "123456")[0]
+        friend = self.store.register("player4", "123456")[0]
+        with self.assertRaises(AccountError):
+            self.store.change_password(prof["id"], "sai", "abcdef", here)
+        self.assertIsNotNone(self.store.user_for_token(there), "sai mật khẩu cũ thì không ai bị đăng xuất")
+        self.store.change_password(prof["id"], "123456", "abcdef", here)
+        self.assertIsNotNone(self.store.user_for_token(here))
+        self.assertIsNone(self.store.user_for_token(there))
+        self.assertIsNotNone(self.store.user_for_token(friend))
+
     def test_data_persists_on_disk(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "sub", "acc.db")
@@ -110,6 +132,7 @@ class TestAccountApi(unittest.IsolatedAsyncioTestCase):
             ("POST", "/api/logout", app_module.api_logout),
             ("GET", "/api/me", app_module.api_me),
             ("POST", "/api/profile", app_module.api_profile),
+            ("POST", "/api/password", app_module.api_password),
             ("GET", "/ws", app_module.ws_handler),
         ]:
             app.router.add_route(method, path, handler)
@@ -162,6 +185,32 @@ class TestAccountApi(unittest.IsolatedAsyncioTestCase):
         r = await self.client.post("/api/login", json={"username": "abc", "password": "123456"})
         self.assertEqual(r.status, 429)
 
+
+    async def test_password_change_kicks_open_connections(self):
+        async def post(path, body, token=""):
+            r = await self.client.post(path, json=body, headers={"Authorization": f"Bearer {token}"})
+            return await r.json()
+
+        login = {"username": "doimk", "password": "123456"}
+        here = (await post("/api/register", login))["token"]
+        there = (await post("/api/login", login))["token"]
+        await post("/api/profile", {"displayName": "Đổi"}, here)
+        friend = (await post("/api/register", {"username": "banbe", "password": "123456"}))["token"]
+        ws = {}
+        for who, token in (("here", here), ("there", there), ("friend", friend)):
+            ws[who] = await self.client.ws_connect(f"/ws?auth={token}")
+            await ws[who].receive_json()
+
+        data = await post("/api/password", {"oldPassword": "123456", "newPassword": "abcdef"}, here)
+        self.assertTrue(data["ok"])
+        self.assertEqual(await ws["there"].receive_json(), {"type": "account", "account": None})
+        await ws["there"].send_json({"type": "create_room"})
+        self.assertEqual((await ws["there"].receive_json())["type"], "error")
+        for who in ("here", "friend"):  # không nhận tin đăng xuất: tin kế tiếp là câu trả lời
+            await ws[who].send_json({"type": "list_rooms"})
+            self.assertEqual((await ws[who].receive_json())["type"], "room_list")
+        for w in ws.values():
+            await w.close()
 
     async def test_match_results_saved_for_logged_in_players(self):
         from server.game_engine import GameEngine

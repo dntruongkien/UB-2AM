@@ -887,8 +887,9 @@ class Avatar {
 }
 
 export class TacticalRange {
-  constructor({ root, onExit, send, getHeroPortrait, getEquippedSkins, openSettings }) {
+  constructor({ root, onExit, send, getHeroPortrait, getEquippedSkins, openSettings, chat }) {
     this.root = root;
+    this.chat = chat;
     this.onExit = onExit;
     this.send = send || (() => false);
     this.getHeroPortrait = getHeroPortrait || (() => '');
@@ -1655,6 +1656,10 @@ export class TacticalRange {
     if (!this.active) return;
     if (this.roomsOpen) return; // đang ở màn phòng: để ô nhập mã nhận phím bình thường
     const code = e.code;
+    if (this.chat?.typing) { // đang gõ chat: chỉ nhận nhả phím, để không kẹt phím đang đi
+      if (!down) this.keys[code] = false;
+      return;
+    }
     if (this.buyOpen) {
       if (down && (code === 'KeyB' || code === 'Escape')) {
         e.preventDefault();
@@ -1689,6 +1694,7 @@ export class TacticalRange {
       return;
     }
     if (e.repeat) return;
+    if (code === 'Enter' && this.mode === 'online') { this.chat?.open(e.shiftKey); return; } // đã chết vẫn chat được
     if (this._isDead() && code !== 'Tab' && code !== 'KeyB') return; // đã chết: chỉ còn bảng điểm và đổi người xem
     switch (code) {
       case 'Digit1': this._equip('primary'); break;

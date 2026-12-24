@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 import uuid
+from collections import deque
 from pathlib import Path
 from aiohttp import web, WSMsgType
 
@@ -57,6 +58,7 @@ class Conn:
         self.ctrl = []
         self.latest_state = None
         self.event = asyncio.Event()
+        self.chat_times = deque(maxlen=CHAT_BURST)  # lúc gửi mấy tin chat gần nhất
         self.probe_id = None  # mã đang hỏi thăm, xoá khi client trả lời
         self.task = asyncio.create_task(self._writer())
 
@@ -92,8 +94,11 @@ sessions = {}  # token -> player_id
 player_tokens = {}  # player_id -> token
 pending_leave = {}  # player_id -> asyncio.Task
 player_accounts = {}  # player_id -> hồ sơ tài khoản đã đăng nhập (dict)
+player_auth = {}  # player_id -> token đăng nhập mà kết nối đang dùng
+SESSION_CHECK_SECONDS = 5.0
 login_failures = {}  # ip -> [thời điểm đăng nhập sai gần đây]
 LOGIN_FAIL_LIMIT = 8
+CHAT_BURST, CHAT_WINDOW = 6, 8.0  # tối đa ngần này tin chat trong ngần này giây
 tx_table = None  # bàn Tài Xỉu 7xbet dùng chung, tạo khi server khởi động
 tx_viewers = set()  # player_id đang mở màn 7xbet
 bac_table = None  # bàn Baccarat 7xbet dùng chung
@@ -110,6 +115,19 @@ LOGIN_FAIL_WINDOW = 300.0
 async def send_json(conn, payload: dict):
     if conn:
         conn.send(payload)
+
+
+def _chat_text(conn, data: dict) -> str:
+    """Nội dung chat đã cắt gọn, hoặc rỗng nếu không có chữ hay người này đang gửi dồn dập."""
+    text = str(data.get("text", "")).strip()[:120]
+    if not text:
+        return ""
+    now = time.monotonic()
+    if len(conn.chat_times) == CHAT_BURST and now - conn.chat_times[0] < CHAT_WINDOW:
+        conn.send({"type": "chat_slow", "message": "Bạn nhắn nhanh quá, chờ vài giây rồi gửi lại."})
+        return ""
+    conn.chat_times.append(now)
+    return text
 
 
 async def broadcast_room(room):
@@ -129,6 +147,7 @@ def _forget_player(player_id: str):
     if tok:
         sessions.pop(tok, None)
     player_accounts.pop(player_id, None)
+    player_auth.pop(player_id, None)
 
 
 def _player_name(player_id: str):
@@ -154,6 +173,7 @@ async def _attach_account(player_id: str, auth_token: str):
     profile = await asyncio.to_thread(accounts.user_for_token, auth_token) if auth_token else None
     if profile:
         player_accounts[player_id] = profile
+        player_auth[player_id] = auth_token
         room = room_manager.get_room_by_player(player_id)
         if room and player_id in room.players and profile["displayName"]:
             room.players[player_id].name = profile["displayName"]
@@ -162,7 +182,42 @@ async def _attach_account(player_id: str, auth_token: str):
             await broadcast_room(room)
     else:
         player_accounts.pop(player_id, None)
+        player_auth.pop(player_id, None)
     return profile
+
+
+def _sign_out(player_id: str):
+    """Đăng xuất một kết nối đang mở: client quay về màn đăng nhập."""
+    player_accounts.pop(player_id, None)
+    player_auth.pop(player_id, None)
+    _trade_leave(player_id)
+    conn = clients.get(player_id)
+    if conn:
+        conn.send({"type": "account", "account": None})
+
+
+def _kick_other_sessions(user_id: int, keep_token: str):
+    """Đăng xuất ngay các kết nối đang mở của tài khoản, trừ kết nối dùng `keep_token`."""
+    for pid, acc in list(player_accounts.items()):
+        if acc["id"] == user_id and player_auth.get(pid) != keep_token:
+            _sign_out(pid)
+
+
+async def _sign_out_removed_sessions():
+    gone = await asyncio.to_thread(accounts.sessions_removed_outside, set(player_auth.values()))
+    for pid, token in list(player_auth.items()):
+        if token in gone:
+            _sign_out(pid)
+
+
+async def session_loop():
+    """Chủ server đặt lại mật khẩu bằng dat_lai_mat_khau.py thì máy đang đăng nhập phải thoát ra."""
+    while True:
+        await asyncio.sleep(SESSION_CHECK_SECONDS)
+        try:
+            await _sign_out_removed_sessions()
+        except Exception as exc:
+            print(f"[session_loop error] {exc}", flush=True)
 
 
 def _collect_match_results(room):
@@ -414,17 +469,21 @@ async def ws_handler(request: web.Request):
             elif mtype == "chat":
                 room = room_manager.get_room_by_player(player_id)
                 if room and player_id in room.players:
-                    text = str(data.get("text", "")).strip()[:120]
+                    text = _chat_text(conn, data)
                     if text:
                         sender = room.players[player_id]
+                        # Chỉ trong trận mới chat riêng với đội được
+                        team_only = room.state == "playing" and data.get("to") == "team"
                         payload = {
                             "type": "chat",
                             "name": sender.name,
                             "team": sender.team,
                             "text": text,
+                            "teamOnly": team_only,
                         }
-                        for pid in list(room.players.keys()):
-                            await send_json(clients.get(pid), payload)
+                        for pid, p in list(room.players.items()):
+                            if not team_only or p.team == sender.team:
+                                await send_json(clients.get(pid), payload)
     finally:
         conn.close()
         # Kết nối mới đã thế chỗ thì kết nối cũ không được đụng vào trạng thái của người chơi nữa
@@ -1144,6 +1203,16 @@ async def _handle_fps(player_id: str, conn, mtype: str, data: dict):
         _fps_leave(player_id, now)
         conn.send({"type": "fps_room", "room": None})
         return
+    if mtype == "fps_chat":
+        text = _chat_text(conn, data)
+        if text:
+            me = room.members[player_id]
+            team_only = room.state == "playing" and data.get("to") == "team"
+            _fps_send(
+                [pid for pid, m in room.members.items() if not team_only or m["squad"] == me["squad"]],
+                {"type": "fps_chat", "name": me["name"], "squad": me["squad"], "text": text, "teamOnly": team_only},
+            )
+        return
     err = None
     events = []
     if mtype == "fps_room_team":
@@ -1235,6 +1304,7 @@ async def on_startup(app: web.Application):
     _enable_high_res_timer()
     await _backup_accounts()
     app["backup_task"] = asyncio.create_task(backup_loop())
+    app["session_task"] = asyncio.create_task(session_loop())
     for user_id, game, amount in await asyncio.to_thread(accounts.refund_open_bets):
         print(f"[7xbet] hoàn {amount:,} VND cược {game} đang treo cho tài khoản {user_id}.", flush=True)
     credited_accounts = await asyncio.to_thread(accounts.credit_all_wallets, SERVER_START_BONUS)
@@ -1263,6 +1333,7 @@ async def on_startup(app: web.Application):
 
 async def on_cleanup(app: web.Application):
     app["backup_task"].cancel()
+    app["session_task"].cancel()
     app["game_loop_task"].cancel()
     app["taixiu_task"].cancel()
     app["baccarat_task"].cancel()
@@ -1440,12 +1511,14 @@ async def api_password(request: web.Request):
     if not profile:
         return _err("Phiên đăng nhập đã hết hạn.", 401)
     data = await _read_json(request)
+    token = _bearer(request)
     try:
         await asyncio.to_thread(
-            accounts.change_password, profile["id"], data.get("oldPassword", ""), data.get("newPassword", "")
+            accounts.change_password, profile["id"], data.get("oldPassword", ""), data.get("newPassword", ""), token
         )
     except AccountError as exc:
         return _err(str(exc))
+    _kick_other_sessions(profile["id"], token)
     return web.json_response({"ok": True})
 
 
