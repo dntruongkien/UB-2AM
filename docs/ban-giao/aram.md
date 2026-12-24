@@ -29,10 +29,19 @@ Số liệu nằm trong `shared/game_config.json`. Hệ số từng chiêu (`dam
 - Đăng: địch bị khiêu khích phải đánh thường Đăng, không dùng được chiêu hay Tốc Biến. Chỉ tướng địch làm tăng Nộ.
 - Kunai R của Bách: đổi `width` trong config là cả vùng trúng lẫn hình cùng đổi.
 
+## Luật phòng
+- Mỗi đội cần ít nhất 1 người mới được chọn tướng và bắt đầu trận (giống VALORANT). Muốn thử tướng một mình thì mở thêm một cửa sổ khác vào cùng phòng.
+- Cả đội rời trận (bấm thoát, hoặc mất kết nối quá 60 giây) thì đội còn lại thắng, `end_reason = "team_left"`. Đội còn lại được lưu trận thắng; người đã rời chưa bị tính thua, chờ chủ dự án quyết.
+- Đang chọn tướng mà một đội hết người thì phòng quay về sảnh.
+
 ## Bẫy trong engine
 - Mọi choáng, trói, chậm, mù, đẩy, hất phải hỏi `self._cc_immune(target)`. `tests/test_the_anh.py` cho mọi chiêu đánh vào Thế Anh nên bắt được chỗ quên. Khiêu khích dùng `tauntUntil`.
 - `effects` thiếu `maxTtl` thì `_step` lấy `ttl` ban đầu điền vào, nên mỗi hiệu ứng chỉ vẽ một lần (trước đây vẽ lại mỗi snapshot và cháy trắng).
 - Vòng và cột sáng trong `fx.js` đi qua `softGlow()` để màu nhạt không cháy trắng. Muốn sáng/tối hơn thì đổi `MAX_GLOW`, `MAX_CHANNEL`.
+
+## Trụ và màu phe
+- Chủ dự án chốt (24/12): đạn trụ ghim mục tiêu, không né được. `_update_turret_shot` cho đạn đuổi theo tới khi trúng, không trúng ai khác trên đường bay. Đạn chỉ mất khi mục tiêu chết hoặc bị kéo vào Nhà Tù. Tàng hình không cắt được đạn (trụ vốn vẫn bắn tướng tàng hình).
+- Chủ dự án chốt (24/12): thanh máu mình xanh lá, đồng đội xanh biển, địch đỏ, tính theo người xem chứ không theo đội XANH/ĐỎ. Đổi màu ở `SIDE_COLORS` trong `renderer.js`; lính, công trình, minimap và vòng dưới chân dùng chung.
 
 ## Animation và hiệu ứng
 - `heroAnim.js`: `HEROES` là dáng đứng/chạy/đánh, `CLIPS` là động tác theo khung, `HOLDS` là trạng thái lặp, `detectActions()` đoán động tác từ chênh lệch giữa các snapshot. Chiêu mới = thêm một clip và một luật ở đó.
@@ -41,11 +50,18 @@ Số liệu nằm trong `shared/game_config.json`. Hệ số từng chiêu (`dam
 - Hiệu ứng quanh đầu dùng `headY`/`headScale` trong `heroPolish.js`.
 - `createHeroMesh`, `updateHeroMesh` còn được VALORANT và ảnh ở menu dùng: giữ nguyên cách gọi.
 
+## Âm thanh
+- `audio.js` là đầu ra chung của ARAM: mọi tiếng đi qua một nút `master`. Chỉnh âm lượng bằng `sound.setVolume(0..1)`, tắt tiếng bằng `toggleMute()`.
+- `aramSounds.js` là công thức từng tiếng (tổng hợp, không có file âm thanh), gom theo id tướng. Độ to được cân tự động; muốn một tiếng to/nhỏ hơn thì đổi `vol`.
+- `skillAudio.js` so các snapshot để biết chiêu vừa ra rồi phát tiếng, nhỏ dần theo khoảng cách. Chiêu mới = thêm công thức và một dòng trong `RISE`, `EFFECT` hoặc `PROJECTILE`, rồi chạy `node tests/test_skill_audio.mjs`.
+- Tiếng đánh thường và lên cấp vẫn là tiếng bíp cũ trong `audio.js`.
+
 ## Map
 - `aramKit.js` (khối, vật liệu), `aramWorld.js` (địa hình, cây, nước), `aramUnits.js` (công trình, lính). `renderer.js` chỉ gọi chúng.
 - Mặt cầu phẳng ở y=0, nửa bề rộng 360. Vật cao H che khoảng 0,75 H phía sau với **cả hai** góc nhìn, nên cây cao phải đặt xa mép.
 - Hướng, bước chân, đòn đánh của lính do client tự suy ra; server không gửi.
 - Đã đo: 578 xuống 132 lệnh vẽ, 36 nghìn lên 417 nghìn tam giác. Chưa đo FPS trên card thật.
+- Server không gửi địch đang nấp bụi hay tàng hình. Bảng Tab và tỉ số vì vậy dùng `scoreRows` trong `main.js` (nhớ lần thấy gần nhất); lấy thẳng từ `snap.heroes` thì địch nấp sẽ mất khỏi bảng.
 
 ## Đồ họa (dùng chung với VALORANT)
 - `graphics.js`: ba mức và từng mục, áp ngay. Lưu theo máy trong `localStorage` (`ub2am_gfx`).

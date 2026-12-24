@@ -32,12 +32,13 @@
   <link rel="stylesheet" href="/css/baccarat.css" />
   <link rel="stylesheet" href="/css/football.css" />
   <link rel="stylesheet" href="/css/trade.css" />
+  <link rel="stylesheet" href="/css/matchChat.css" />
   <link rel="stylesheet" href="/css/lobbyBoards.css" />
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        "three": "/vendor/three/three.module.min.js",
+        "three/addons/": "/vendor/three/addons/"
       }
     }
   </script>
@@ -471,6 +472,7 @@
           <button id="btn-lobby-leave" class="btn btn-danger">Rời phòng</button>
         </div>
       </div>
+      <p id="lobby-msg" class="error-text room-msg" role="status"></p>
 
       <div class="teams-grid">
         <div class="team-box blue">
@@ -756,10 +758,7 @@
         <h3>Bảng Chỉ Số Trận Đấu</h3>
         <span class="scoreboard-hint">Giữ phím <kbd>Tab</kbd></span>
       </div>
-      <table id="scoreboard-table">
-        <thead><tr><th>Người chơi</th><th>Phe</th><th>Tướng</th><th>Cấp</th><th>K / D / A</th></tr></thead>
-        <tbody></tbody>
-      </table>
+      <div id="scoreboard-teams"></div>
     </div>
 
     <!-- Xác nhận thoát trận -->

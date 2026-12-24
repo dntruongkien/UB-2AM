@@ -9,7 +9,10 @@ Ba chế độ: **ARAM** (MOBA tối đa 5v5, một đường), **VALORANT** (b�
 pip install -r requirements.txt
 python server/app.py                       # http://localhost:8080 (đổi bằng PORT)
 python -m unittest discover -s tests       # máy chủ dự án không có pytest
+node tests/test_skill_audio.mjs
 node tests/test_dice_rng.mjs
+node tests/test_input_blur.mjs
+node tests/test_minimap_intel.mjs
 ```
 Biến môi trường: `PORT`, `SNAPSHOT_HZ` (mặc định 60), `UB2AM_DB` (mặc định `data/accounts.db`). Khi thử nghiệm luôn trỏ `UB2AM_DB` sang file tạm.
 
@@ -47,7 +50,7 @@ Kiểm tra 5v5 qua server thật (10 kết nối mỗi trận, tự dùng DB t�
 - Phần tử trong `effects` của server cần `maxTtl` không đổi suốt đời hiệu ứng, nếu không client vẽ chồng mỗi snapshot. `_step` tự điền khi thiếu; đừng bỏ dòng đó.
 - Đổi bước mô phỏng bóng đá thì đổi cả bảng xác suất trong `football.py`, nếu không tỷ lệ cược bị lợi dụng.
 - `data/` chứa tài khoản thật của người chơi: không commit, không xóa, không ghi thử vào đó.
-- `README.md` và `specs/` đã lạc hậu; khi mâu thuẫn thì tin code và `docs/ban-giao/`.
+- `README.md` là trang giới thiệu ngắn. Đổi chế độ, phím hay cách chạy thì sửa cả ở đó; khi mâu thuẫn thì tin code và `docs/ban-giao/`.
 
 ## Đọc thêm trước khi sửa
 - Bắt đầu ở đây, trạng thái và việc còn dở: `docs/ban-giao/README.md`

@@ -8,16 +8,21 @@
 - Mua 15 giây, hiệp 100 giây, đặt bom 4 giây, bom nổ sau 40 giây, gỡ 7 giây.
 - Gỡ qua 3,5 giây thì bom giữ mốc một nửa (`bomb.half`): ai gỡ lại cũng chỉ cần 3,5 giây nữa. Thả ra trước mốc thì gỡ lại từ đầu. Chỉ phe thủ được báo.
 - Giáp nhẹ $400 (+25), giáp nặng $1000 (+50), chịu thay 66% sát thương. Sống thì giữ phần còn lại; chết hoặc đổi phe thì mất.
-- Chuột phải trong bảng mua để hoàn đủ tiền, chỉ trong giờ mua và chỉ với đồ mua ở hiệp đó. Món mới trong bảng mua phải đi qua `_pay()`.
+- Nút Hoàn hoặc chuột phải trong bảng mua để hoàn đủ tiền, chỉ trong giờ mua và chỉ với đồ mua ở hiệp đó. Món mới trong bảng mua phải đi qua `_pay()`.
+- Bảng điểm Tab có hạ, chết, hỗ trợ, sát thương (`kills`, `deaths`, `assists`, `dmg`). Sát thương chỉ tính máu và giáp thật sự mất của địch. Hỗ trợ: đã gây từ 25 (`ASSIST_DAMAGE`, số tự chọn) lên người bị đồng đội hạ, tính từ lúc người đó hồi sinh. Cuối trận bốn số này kèm `id` người chơi nằm trong `last_result["players"]` (`fps_rooms.py`).
 - Mã súng trong code khác tên hiện ra: `thunder` = Vandal, `ghost` = Phantom, `magnum` = Sheriff, `longbow` = Operator.
 
 Phím: WASD, C/Ctrl ngồi, R nạp đạn, B mua, 1/2/3 súng chính/phụ/dao, 4/5/6 lựu đạn/khói/chớp. F đặt hoặc gỡ bom khi đứng đúng chỗ, còn lại là ngắm súng.
 
 Bảng Esc (`_showOverlay`): lớp `paused` tách bảng tạm dừng (`on-pause`) khỏi bảng chọn chế độ (`on-start`). Góc trên phải là ✕ chơi tiếp; nút thoát nằm dưới cùng và phải bấm hai lần (`_sure`). `_backToModes()` đưa về bảng chọn chế độ từ The Range, map trường hoặc trận đấu.
 
+Bảng mua (`_shopHtml`, `_renderBuy`, `_shopState`): cột theo loại súng khai trong `BUY_COLUMNS`, thêm súng mới thì thêm vào đó và vào `PRICES`. Ảnh súng lấy từ `gunThumb` của Kho đồ theo skin đang trang bị. Phải nạp `gunShowcase.js` bằng `import()` vì file đó đã import `tactical.js`.
+
 ## Đồng bộ và bẫy
-- `WEAPONS`, `ARMORS`, `ARMOR_ABSORB` có ở cả `server/fps_match.py` và `tactical.js`: phải bằng nhau.
-- Client tính trúng đạn; server kiểm lại khoảng cách và tốc độ bắn. Trên map trường, lựu đạn nổ do máy người ném báo (`fps_detonate`).
+- `WEAPONS` (kể cả số đạn và giây nạp), `ARMORS`, `ARMOR_ABSORB` có ở cả `server/fps_match.py` và `tactical.js`: phải bằng nhau.
+- Client tính trúng đạn; server kiểm lại khoảng cách, tốc độ bắn và số đạn, **chưa** kiểm tường che. Trên map trường, lựu đạn nổ do máy người ném báo (`fps_detonate`).
+- Server chặn đi nhanh hơn 5,9 m/s (`_can_reach`; tăng tốc độ chạy trong `tactical.js` thì tăng `MOVE_SPEED`). Mạng khựng tới 3 giây thì được đi bù. Vị trí sai liên tục 1 giây thì tăng `you.fix`, client nhảy về vị trí server đang giữ. Muốn dịch chuyển ai trong trận thì server phải gọi `_reset_move`.
+- Client không báo nạp đạn: server coi như đã nạp khi súng nghỉ bắn đủ lâu (`_use_round`). `you.ammo` trả lại số đạn khi tải lại trang.
 - `close()` dựng lại DOM và cảnh 3D, nên cờ "đã gắn" hay lưới lưu sẵn phải xóa ở đó. Sau trận gọi `_startPractice()`.
 - `window.__fps` là đối tượng game để thử; `window.__fpsShowHitbox = true` hiện vùng trúng đạn.
 - Khi thử mà bỏ bước vẽ, phải gọi `scene.updateMatrixWorld()`, nếu không tia bắn cho kết quả sai.
@@ -33,6 +38,7 @@ Bảng Esc (`_showOverlay`): lớp `paused` tách bảng tạm dừng (`on-pause
 - Điểm xuất phát: công (69, -4) giữa đường ngoài cổng, thủ (-60,6, -16) sát tường rào phía Tây. Không lùi thêm được nữa vì vòng 5 m đã chạm mép map. Đo lại 23/12 bằng `sight.py` (chạy `frame.js` trước để xuất dữ liệu map), tính từ mép vòng: sớm nhất 2,3 giây hai bên mới thấy nhau.
 - Điểm xuất phát nằm ở cả `CAMPUS_SPAWNS` (`mapUongBi.js`) và `MAPS` (`fps_match.py`). Bên thủ ở sau Tòa 5.
 - 15 xe đỗ che bên công (`campusCars.js`: vị trí, khối chặn đạn; `campusCarModel.js`: hình 4 loại xe, phải vừa khít khối chặn đạn) **chỉ có trong trận**, không có khi khám phá map, và luôn hiện ở mọi mức đồ họa. Sau khi dời xe hoặc điểm xuất phát, chạy `cong-cu/map-truong/sight.py` (hiện sớm nhất 3 giây hai bên mới thấy nhau). Kiên đã bảo bỏ 2 xe van trắng ngay trước cổng, đừng thêm lại.
+- Bản đồ nhỏ: `minimapIntel.js` lọc thứ mỗi đội được biết (đồng đội; bom rơi chỉ bên công; bom đã đặt thì bên thủ chỉ biết điểm A hay B), `drawCampusMinimap` chỉ vẽ kết quả đó. Thêm thông tin mới thì thêm ở bộ lọc và ở `tests/test_minimap_intel.mjs`.
 - Đạn và chớp trúng khối ẩn, không trúng hình. Đừng đặt vật chỉ có hình trong khu chơi, vì người chơi sẽ tưởng nấp được.
 
 ## The Range

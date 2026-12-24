@@ -2034,18 +2034,30 @@ export function resolveCampusPhysics(pos, vel, radius, colliders, ramps, onStepS
   return onGround;
 }
 
-/**
- * Vẽ Minimap 2D góc nhìn từ trên xuống (khớp ảnh vệ tinh) lên canvas nhỏ ở góc HUD.
- */
-export function drawCampusMinimap(ctx, w, h, minimapItems, playerPos, playerYaw) {
-  ctx.clearRect(0, 0, w, h);
+// Nhà, xe, bãi bom đứng yên nên chỉ vẽ một lần rồi dán lại mỗi khung hình
+let minimapBase = null;
+function minimapBackground(w, h, items) {
+  const b = minimapBase;
+  if (b && b.w === w && b.h === h && b.items === items && b.count === items.length) return b.canvas;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  paintMinimapBase(canvas.getContext('2d'), w, h, items);
+  minimapBase = { w, h, items, count: items.length, canvas }; // count đổi khi bật hoặc cất xe đỗ
+  return canvas;
+}
+
+function minimapScale(w, h) {
+  const scX = (w - 16) / (CAMPUS_BOUNDS.maxX - CAMPUS_BOUNDS.minX);
+  const scZ = (h - 16) / (CAMPUS_BOUNDS.maxZ - CAMPUS_BOUNDS.minZ);
+  return { scX, scZ, mapX: (x) => (x - CAMPUS_BOUNDS.minX) * scX + 8, mapZ: (z) => (z - CAMPUS_BOUNDS.minZ) * scZ + 8 };
+}
+
+function paintMinimapBase(ctx, w, h, minimapItems) {
   ctx.fillStyle = 'rgba(11, 18, 32, 0.86)';
   ctx.fillRect(0, 0, w, h);
 
-  const mapX = (x) => ((x - CAMPUS_BOUNDS.minX) / (CAMPUS_BOUNDS.maxX - CAMPUS_BOUNDS.minX)) * (w - 16) + 8;
-  const mapZ = (z) => ((z - CAMPUS_BOUNDS.minZ) / (CAMPUS_BOUNDS.maxZ - CAMPUS_BOUNDS.minZ)) * (h - 16) + 8;
-  const scX = (w - 16) / (CAMPUS_BOUNDS.maxX - CAMPUS_BOUNDS.minX);
-  const scZ = (h - 16) / (CAMPUS_BOUNDS.maxZ - CAMPUS_BOUNDS.minZ);
+  const { scX, scZ, mapX, mapZ } = minimapScale(w, h);
 
   // Sân trường & đường Lựng Xanh
   ctx.fillStyle = '#334155';
@@ -2074,6 +2086,7 @@ export function drawCampusMinimap(ctx, w, h, minimapItems, playerPos, playerYaw)
       ctx.font = 'bold 9px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      if (it.kind === 'bridge') continue; // chữ B của bãi bom nằm ngay trên cầu
       ctx.fillText(it.label.replace('TÒA ', ''), rx + rw / 2, ry + rh / 2);
     } else if (it.kind === 'site' || it.kind === 'spawn_atk' || it.kind === 'spawn_def') {
       const cx = mapX(it.x), cy = mapZ(it.z);
@@ -2092,6 +2105,83 @@ export function drawCampusMinimap(ctx, w, h, minimapItems, playerPos, playerYaw)
       ctx.textBaseline = 'middle';
       ctx.fillText(it.label, cx, cy);
     }
+  }
+}
+
+// Quả bom: ô vàng cam lõi đỏ, viền tối để nổi trên nền nào cũng thấy
+function paintBombMark(ctx, x, y, s, color = '#fbbf24') {
+  ctx.fillStyle = '#111827';
+  ctx.fillRect(x - s - 1, y - s - 1, s * 2 + 2, s * 2 + 2);
+  ctx.fillStyle = color;
+  ctx.fillRect(x - s, y - s, s * 2, s * 2);
+  ctx.fillStyle = '#b91c1c';
+  ctx.fillRect(x - s * 0.4, y - s * 0.4, s * 0.8, s * 0.8);
+}
+
+const onFloor2 = (y) => y >= 3.0;
+
+/**
+ * Vẽ Minimap 2D góc nhìn từ trên xuống (khớp ảnh vệ tinh) lên canvas nhỏ ở góc HUD.
+ * intel: kết quả của minimapIntel() (đồng đội, bom), đã lọc theo đội. Không có thì chỉ vẽ map và chính mình.
+ * now: giây, để nhấp nháy bom đã đặt.
+ */
+export function drawCampusMinimap(ctx, w, h, minimapItems, playerPos, playerYaw, intel = null, now = 0) {
+  const { scX, mapX, mapZ } = minimapScale(w, h);
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(minimapBackground(w, h, minimapItems), 0, 0);
+
+  const blink = now % 0.8 < 0.45;
+  if (intel?.site && blink) { // điểm đang có bom: cả hai đội đều đã được báo
+    const it = minimapItems.find((q) => q.kind === 'site' && q.label === intel.site);
+    if (it) {
+      ctx.beginPath();
+      ctx.arc(mapX(it.x), mapZ(it.z), it.r * scX + 3, 0, Math.PI * 2);
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+  }
+
+  // Đồng đội đã chết: dấu x mờ, vẽ dưới cùng
+  ctx.lineCap = 'round';
+  for (const m of intel?.mates || []) {
+    if (m.alive) continue;
+    const [x, y] = [mapX(m.x), mapZ(m.z)];
+    for (const [color, width] of [['rgba(2, 6, 23, 0.8)', 3.6], ['#94a3b8', 1.6]]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(x - 2.6, y - 2.6); ctx.lineTo(x + 2.6, y + 2.6);
+      ctx.moveTo(x + 2.6, y - 2.6); ctx.lineTo(x - 2.6, y + 2.6);
+      ctx.stroke();
+    }
+  }
+  ctx.lineCap = 'butt';
+
+  if (intel?.bomb) {
+    const { x, z, state } = intel.bomb;
+    paintBombMark(ctx, mapX(x), mapZ(z), 3.6, state === 'defused' ? '#22c55e' : state === 'planted' && blink ? '#ef4444' : '#fbbf24');
+  }
+
+  // Đồng đội: mũi tên theo hướng nhìn; khác tầng với mình thì chỉ có viền
+  for (const m of intel?.mates || []) {
+    if (!m.alive) continue;
+    const [x, y] = [mapX(m.x), mapZ(m.z)];
+    const [dx, dz] = [-Math.sin(m.yaw), -Math.cos(m.yaw)];
+    ctx.beginPath();
+    ctx.moveTo(x + dx * 6, y + dz * 6);
+    ctx.lineTo(x - dx * 3.6 - dz * 4, y - dz * 3.6 + dx * 4);
+    ctx.lineTo(x - dx * 1.6, y - dz * 1.6);
+    ctx.lineTo(x - dx * 3.6 + dz * 4, y - dz * 3.6 - dx * 4);
+    ctx.closePath();
+    const same = onFloor2(m.y) === onFloor2(playerPos.y);
+    ctx.strokeStyle = same ? '#0b1220' : '#67e8f9';
+    ctx.lineWidth = same ? 1.8 : 1.6;
+    ctx.fillStyle = same ? '#67e8f9' : 'rgba(11, 18, 32, 0.85)';
+    if (same) ctx.stroke();
+    ctx.fill();
+    if (!same) ctx.stroke();
+    if (m.bomb) paintBombMark(ctx, x + 6.5, y - 6.5, 2.4);
   }
 
   // Vị trí & hướng nhìn người chơi
@@ -2114,12 +2204,15 @@ export function drawCampusMinimap(ctx, w, h, minimapItems, playerPos, playerYaw)
   ctx.lineWidth = 1.2;
   ctx.stroke();
 
+  if (intel?.carrying) paintBombMark(ctx, px + 6.5, py - 6.5, 2.4);
+
   // Ghi tầng hiện tại
-  const floorLabel = playerPos.y >= 3.0 ? 'Tầng 2' : 'Tầng 1';
+  const floorLabel = onFloor2(playerPos.y) ? 'Tầng 2' : 'Tầng 1';
   ctx.fillStyle = 'rgba(15,23,42,0.85)';
   ctx.fillRect(4, h - 18, 52, 14);
   ctx.fillStyle = '#fef08a';
   ctx.font = 'bold 9px system-ui, sans-serif';
   ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
   ctx.fillText(floorLabel, 8, h - 11);
 }

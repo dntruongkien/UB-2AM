@@ -11,7 +11,7 @@ go(+process.argv[2],['Kien','Dat'],async(A,B)=>{
   await click(A,'light'); await W(A,250); let m=(await st(A)).me; ok('Mua giáp nhẹ',m.armor===25&&c0-m.credits===400,JSON.stringify([m.armor,c0-m.credits]));
   await click(A,'heavy'); await W(A,250); m=(await st(A)).me; ok('Nâng lên giáp nặng',m.armor===50&&c0-m.credits===1400,JSON.stringify([m.armor,c0-m.credits]));
   await click(A,'heavy'); await click(A,'light'); await W(A,250); m=(await st(A)).me; ok('Mua lặp không mất tiền',m.armor===50&&c0-m.credits===1400);
-  ok('Thẻ giáp nặng đánh dấu đang mặc',await A.evaluate(()=>document.querySelector('[data-buy="heavy"]').classList.contains('owned')&&!document.querySelector('[data-buy="light"]').classList.contains('owned')),await A.evaluate(()=>document.querySelector('[data-buy="heavy"]').innerText.replace(/\n/g,' | ')));
+  ok('Thẻ giáp nặng đánh dấu đang mặc',await A.evaluate(()=>document.querySelector('.fps-item[data-item="heavy"]').classList.contains('owned')&&!document.querySelector('.fps-item[data-item="light"]').classList.contains('owned')),await A.evaluate(()=>document.querySelector('[data-buy="heavy"]').innerText.replace(/\n/g,' | ')));
   await shot(A,'/tmp/pw/arm_buy.png'); await A.evaluate(()=>__fps._closeBuy());
   await buy(B,'thunder','heavy'); await phase(A,'live',30000);
   ok('HUD hiện giáp',JSON.stringify(await hud(A))==='["50","100"]',JSON.stringify(await hud(A)));

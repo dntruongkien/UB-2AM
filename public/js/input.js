@@ -60,6 +60,10 @@ export class InputHandler {
       if (e.key === 'Tab') this.showScoreboard = false;
     });
 
+    // Rời cửa sổ (Alt+Tab, đổi tab) thì keyup/mouseup tới nơi khác: tự nhả hết,
+    // nếu không tướng cứ đi hoặc đánh mãi.
+    window.addEventListener('blur', () => this.releaseAll());
+
     canvas.addEventListener('mousemove', (e) => {
       const rect = canvas.getBoundingClientRect();
       this.mouseScreenX = e.clientX - rect.left;
@@ -90,13 +94,15 @@ export class InputHandler {
     };
   }
 
+  releaseAll() {
+    this.keys = {};
+    this.mouseDown = false;
+    this.showScoreboard = false;
+  }
+
   setPaused(paused) {
     this.paused = Boolean(paused);
-    if (this.paused) {
-      this.keys = {};
-      this.mouseDown = false;
-      this.showScoreboard = false;
-    }
+    if (this.paused) this.releaseAll();
   }
 
   buildInputPacket(renderer, heroX, heroY) {

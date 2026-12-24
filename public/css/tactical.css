@@ -60,9 +60,7 @@
 .fps-armor.hidden { display: none; }
 .fps-armor svg { align-self: center; width: 22px; height: 22px; }
 .fps-armor small { font-size: 12px; letter-spacing: .14em; color: #94a3b8; }
-.fps-armor svg, .fps-buy-card.armor svg { fill: rgba(125,211,252,.28); stroke: #7dd3fc; stroke-width: 2; stroke-linejoin: round; }
-.fps-buy-card.armor strong { display: flex; align-items: center; gap: 7px; }
-.fps-buy-card.armor svg { width: 18px; height: 18px; }
+.fps-armor svg, .fps-item svg { fill: rgba(125,211,252,.28); stroke: #7dd3fc; stroke-width: 2; stroke-linejoin: round; }
 .fps-hp { display: flex; align-items: baseline; gap: 6px; font: 800 40px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 2px 8px #000; }
 .fps-hp small { font-size: 12px; letter-spacing: .14em; color: #94a3b8; }
 .fps-hp.low { color: #f87171; }
@@ -84,7 +82,7 @@
 .fps-slot.active { color: #fff; border-color: #38bdf8; background: rgba(14,60,90,.75); }
 .fps-slot.empty { opacity: .45; }
 
-.fps-toast { left: 50%; top: 22%; transform: translateX(-50%); font: 700 15px system-ui, sans-serif; color: #fff; opacity: 0;
+.fps-toast { z-index: 10; left: 50%; top: 22%; transform: translateX(-50%); font: 700 15px system-ui, sans-serif; color: #fff; opacity: 0;
   background: rgba(8,12,22,.75); padding: 8px 16px; border-radius: 10px; pointer-events: none; }
 .fps-toast.show { animation: fpsToast 1.8s ease-out forwards; }
 @keyframes fpsToast { 0% { opacity: 0; } 10% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
@@ -106,14 +104,67 @@
 .fps-sens input { flex: 1; max-width: 260px; }
 .fps-touch-note { display: none; color: #fbbf24; font-size: 13px; margin: 6px 0; }
 .fps-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-.fps-buy-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 10px; }
-.fps-buy-card { text-align: left; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 12px; cursor: pointer;
-  color: #e2e8f0; background: rgba(30,41,59,.7); border: 1px solid rgba(148,163,184,.22); font-family: inherit; }
-.fps-buy-card small { color: #7dd3fc; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
-.fps-buy-card strong { font-size: 16px; }
-.fps-buy-card span { font-size: 12px; color: #94a3b8; }
-.fps-buy-card:hover { border-color: #38bdf8; }
-.fps-buy-card.owned { border-color: #22c55e; background: rgba(20,83,45,.45); }
+
+/* ----- Bảng mua đồ ----- */
+.fps-buy { z-index: 9; background: rgba(3,6,14,.5); backdrop-filter: none; } /* đè lên bản đồ nhỏ (8) */
+.fps-shop { width: min(1160px, 94vw); max-height: 84%; padding: 16px 20px 14px; font-variant-numeric: tabular-nums; }
+.fps-shop-head { display: flex; align-items: center; gap: 28px; }
+.fps-shop-head h2 { margin: 0 auto 0 0; font-size: 22px; }
+.fps-shop-stat { display: flex; align-items: baseline; gap: 8px; }
+.fps-shop-stat small { font-size: 13px; color: #94a3b8; }
+.fps-shop-stat b { font-size: 26px; line-height: 1; color: #fff; }
+.fps-shop-stat.money b { color: #fbbf24; }
+.fps-shop-stat.time b { min-width: 86px; }
+.fps-shop-stat.time.low b { color: #f87171; }
+.fps-shop kbd { margin-left: 6px; padding: 1px 6px; border-radius: 4px; font: 700 12px system-ui, sans-serif; background: rgba(0,0,0,.28); }
+.fps-shop-tip { margin: 12px 0 0; font-size: 13px; color: #94a3b8; }
+.fps-buy.closed .fps-shop-tip { color: #fca5a5; }
+
+.fps-buy-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-top: 10px; }
+.fps-buy-grid section { display: grid; grid-template-rows: auto 1fr auto 1fr; min-width: 0; }
+.fps-buy-grid section.gear { display: flex; flex-direction: column; gap: 6px; }
+.fps-buy-grid h3 { margin: 0; padding: 6px 0 5px; font-size: 13px; line-height: 16px; font-weight: 600; color: #94a3b8; }
+.gear h3 { margin-bottom: -6px; }
+
+.fps-item { position: relative; display: flex; }
+.fps-buy-card { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; padding: 10px 12px; text-align: left; cursor: pointer;
+  color: #e2e8f0; background: rgba(30,41,59,.7); border: 1px solid rgba(148,163,184,.22); border-radius: 8px; font-family: inherit; }
+.fps-buy-card:hover { border-color: #38bdf8; background: rgba(40,55,80,.8); }
+.fps-buy-card strong { font-size: 16px; line-height: 20px; }
+.fps-buy-card strong small { margin-left: 7px; font-size: 12px; font-weight: 500; color: #94a3b8; }
+.fps-buy-card svg { width: 15px; height: 15px; margin-right: 6px; vertical-align: -2px; }
+.fps-buy-line { display: flex; align-items: baseline; gap: 8px; min-height: 18px; font-size: 13px; line-height: 18px; }
+.fps-price { font-style: normal; font-weight: 700; color: #fbbf24; }
+.fps-price:empty { display: none; }
+.fps-have { color: #94a3b8; white-space: nowrap; }
+.fps-item.gun { min-height: 158px; }
+.fps-buy-art { width: 100%; height: 94px; margin: auto 0; object-fit: contain; filter: brightness(1.3); }
+.fps-buy-art[hidden] { display: none; }
+.fps-item.small .fps-buy-card { padding: 6px 12px; gap: 0; }
+.fps-item.small strong { font-size: 14px; }
+
+.fps-item.owned .fps-buy-card { border-color: #22c55e; background: rgba(20,83,45,.45); }
+.fps-item.owned .fps-have { color: #86efac; }
+.fps-item.poor .fps-have { color: #fca5a5; }
+.fps-item.poor :is(.fps-buy-art, strong, .fps-price), .fps-item.full :is(strong, .fps-price) { opacity: .5; }
+.fps-buy.closed .fps-item:not(.owned) { opacity: .45; }
+.fps-refund { position: absolute; right: 8px; bottom: 8px; padding: 4px 9px; border-radius: 6px; cursor: pointer; font: 600 12px/16px system-ui, sans-serif;
+  color: #e2e8f0; background: #334155; border: 1px solid rgba(148,163,184,.4); }
+.fps-refund:hover { color: #fff; background: #475569; border-color: #94a3b8; }
+.fps-item.small .fps-refund { bottom: 50%; transform: translateY(50%); }
+
+.fps-shop-info { padding: 9px 11px; border-radius: 8px; border: 1px dashed rgba(148,163,184,.28); font-size: 12px; line-height: 16px; color: #cbd5e1; }
+.fps-shop-info b { font-size: 14px; color: #fff; }
+.fps-shop-info p { margin: 2px 0 6px; color: #94a3b8; }
+.fps-shop-info table { width: 100%; border-collapse: collapse; }
+.fps-shop-info :is(th, td) { padding: 1px 0; text-align: right; font-weight: 600; }
+.fps-shop-info th { color: #94a3b8; font-weight: 500; }
+.fps-shop-info :is(th, td):first-child { text-align: left; font-weight: 500; }
+.fps-refill { margin-top: 2px; font-size: 13px; }
+.fps-buy.online .fps-refill, .fps-buy:not(.online) .gear .fps-item[data-item="frag"],
+.fps-buy:not(.online) .gear .fps-item:is([data-item="smoke"], [data-item="flash"]) { display: none; }
+@media (max-width: 1040px) { .fps-buy-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-height: 640px) { .fps-shop { max-height: 96%; padding: 10px 18px; } .fps-item.gun { min-height: 134px; } .fps-buy-art { height: 72px; } }
 
 /* Thẻ chế độ trong sảnh */
 .mode-card.mode-tactical { --mode-accent: #ef4444; }
@@ -122,14 +173,7 @@
 @media (min-width: 1041px) { .modes-grid { grid-template-columns: repeat(4, 1fr); } }
 
 /* ----- Trận Đặt bom / Gỡ bom ----- */
-.fps-buy:not(.online) .online-only { display: none; }
-.fps-buy-card em { font-style: normal; font-weight: 800; color: #fbbf24; font-size: 13px; }
-.fps-buy-card { position: relative; }
-.fps-buy-card .fps-refund { position: absolute; right: 12px; bottom: 11px; color: #86efac; }
-.fps-buy-card .fps-refund:empty { display: none; }
-.fps-buy-panel .fps-panel-sub { margin: 0; }
 .fps-panel-sub b { color: #e2e8f0; }
-.fps-buy-card.poor { opacity: .45; }
 .fps-round { left: 50%; top: 10px; transform: translateX(-50%); display: flex; align-items: stretch; gap: 6px; pointer-events: none; }
 .fps-sq, .fps-clock { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 110px;
   padding: 4px 12px; border-radius: 10px; background: rgba(8,12,22,.72); border: 1px solid rgba(148,163,184,.25); }
@@ -171,11 +215,13 @@
 .fps-spec span { font: 600 12px system-ui, sans-serif; color: #cbd5e1; }
 .fps-spectating :is(.fps-ammo, .fps-wname, .fps-reload, .fps-slots, .fps-speed, .fps-armor, .fps-credits) { display: none; }
 .fps-feed-row .me { color: #4ade80; }
-.fps-board { left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; grid-template-columns: 1fr 1fr; gap: 18px; min-width: 560px;
+.fps-board { left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; grid-template-columns: 1fr 1fr; gap: 28px; width: min(860px, 94vw); font-variant-numeric: tabular-nums;
   padding: 16px 20px; border-radius: 14px; background: rgba(8,12,22,.88); border: 1px solid rgba(148,163,184,.25); color: #e2e8f0; font: 600 13px system-ui, sans-serif; }
 .fps-board h4 { margin: 0 0 8px; font-size: 13px; letter-spacing: .08em; color: #7dd3fc; }
 .fps-board table { width: 100%; border-collapse: collapse; }
 .fps-board th, .fps-board td { text-align: left; padding: 4px 6px; border-bottom: 1px solid rgba(148,163,184,.12); }
+.fps-board :is(th, td):not(:first-child) { width: 1%; padding-left: 12px; text-align: right; white-space: nowrap; }
+.fps-board td:first-child { max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fps-board tr.dead td { opacity: .45; }
 .fps-board tr.me td { color: #4ade80; }
 

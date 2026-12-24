@@ -212,7 +212,8 @@ class FpsRooms:
                 m = room.match
                 if m.phase == "gameover" and now >= m.phase_end:
                     room.last_result = {**(m.result or {}), "players": [
-                        {"name": p["name"], "squad": p["squad"], "hero": p.get("hero"), "kills": p["kills"], "deaths": p["deaths"]}
+                        {"id": p["id"], "name": p["name"], "squad": p["squad"], "hero": p.get("hero"),
+                         "kills": p["kills"], "deaths": p["deaths"], "assists": p["assists"], "dmg": p["dmg"]}
                         for p in m.players.values()]}
                     room.match = None
                     room.state = "lobby"

@@ -264,7 +264,7 @@ async function changePassword() {
   const oldPassword = $('account-old-pass').value;
   const newPassword = $('account-new-pass').value;
   const data = await api('/api/password', { oldPassword, newPassword });
-  msg.textContent = data.ok ? 'Đã đổi mật khẩu.' : data.error;
+  msg.textContent = data.ok ? 'Đã đổi mật khẩu. Các máy khác đã bị đăng xuất.' : data.error;
   if (data.ok) {
     $('account-old-pass').value = '';
     $('account-new-pass').value = '';
