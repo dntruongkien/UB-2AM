@@ -375,7 +375,7 @@ export function createBoxingGlove(scale = 1) {
   return glove;
 }
 
-export function createHeroMesh(hero, heroCfg, isSelf) {
+export function createHeroMesh(hero, heroCfg, isSelf, ringColor = null) {
   const rig = heroCfg.visualRig;
   const root = new THREE.Group();
 
@@ -383,7 +383,7 @@ export function createHeroMesh(hero, heroCfg, isSelf) {
   const ringGeo = new THREE.RingGeometry(heroCfg.radius * 0.88, heroCfg.radius * 1.1, 28);
   ringGeo.rotateX(-Math.PI / 2);
   const ringMat = new THREE.MeshBasicMaterial({
-    color: isSelf ? 0x4ade80 : (hero.team === 'blue' ? 0x3b82f6 : 0xef4444),
+    color: ringColor ?? (isSelf ? 0x4ade80 : (hero.team === 'blue' ? 0x3b82f6 : 0xef4444)),
     side: THREE.DoubleSide,
   });
   const teamRing = new THREE.Mesh(ringGeo, ringMat);
