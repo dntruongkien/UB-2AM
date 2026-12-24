@@ -1,41 +1,119 @@
-# UB-2AM — MOBA 2D (Max 5v5)
+# UB-2AM
 
-Game đối kháng MOBA 2D chạy trực tiếp trên trình duyệt web, kiến trúc **Authoritative Server 60Hz** + **Client Unlocked FPS** (60 / 120 / 144+ FPS).
+Game nhiều người chơi chạy thẳng trên trình duyệt, đồ họa 3D. Một máy mở server, bạn bè vào bằng link, không cần cài gì.
 
-## Tính năng hiện tại (MVP)
-- **Phòng tự do (Custom Room):** Tạo phòng sinh mã 6 ký tự + link mời `?room=CODE`, chọn phe Xanh/Đỏ (tối đa 5v5, không Bot AI).
-- **Điều khiển:** `WASD` di chuyển 8 hướng, **Chuột trái** đánh thường theo hướng con trỏ, **`Q` / `E` / `R`** kỹ năng, **`Space`** Tốc biến, **`Tab`** xem bảng chỉ số.
-- **Bản đồ 1 đường lớn:** Tế đàn hồi máu, 2 Trụ bảo vệ + 1 Nhà chính mỗi phe (bảo vệ theo lớp), 4 Bụi cỏ ẩn tầm nhìn phía Server, lính sinh theo đợt.
-- **Tiến trình:** Không Shop, không Quái rừng — chỉ tăng sức mạnh theo **Level (1–15)** từ EXP.
-- **7 tướng có animation:** Kiên, Bách, The Anh, Dũng, Minh, Minh Anh và Đạt Trịnh.
+## Chế độ chơi
 
-## Cách chạy & chơi thử với bạn bè
-1. Cài thư viện (chỉ cần 1 lần):
-   ```bash
-   pip install -r requirements.txt
-   ```
-2. Chạy server:
-   ```bash
-   python server/app.py
-   ```
-3. Mở trình duyệt vào `http://localhost:8080` (hoặc gửi địa chỉ `LAN` in trên terminal cho bạn bè cùng Wi-Fi).
-4. **Chơi qua Internet:** Deploy miễn phí bằng file `render.yaml` lên Render.com, hoặc chạy `cloudflared tunnel --url http://localhost:8080` để lấy link HTTPS gửi bạn bè ngay.
+| Chế độ | Nội dung |
+|---|---|
+| **ARAM** | MOBA tối đa 5v5, một đường, 10 tướng. Phá nhà chính của đối phương để thắng. Vào bằng mã phòng 6 ký tự. |
+| **VALORANT** | Bắn súng góc nhìn thứ nhất, tối đa 10 người, đặt và gỡ bom trên map THPT Uông Bí. Đội thắng 8 hiệp trước là thắng. Vào bằng mã phòng 5 ký tự. Có thêm bãi tập The Range. |
+| **7xbet** | Tài Xỉu, Baccarat và Bet Bóng, mọi người ngồi chung bàn. Chỉ dùng tiền ảo trong game, không nạp hay rút tiền thật. |
 
-## Chạy kiểm thử tự động
+FC Online mới có thẻ "sắp ra mắt", chưa chơi được.
+
+Ngoài trận còn có cửa hàng mở hòm skin súng, kho đồ, trao đổi vật phẩm giữa hai người chơi (TRADE), bảng người đang online và bảng đại gia.
+
+Phải đăng ký tài khoản mới chơi được. Game chưa có bot, nên trận ARAM hay VALORANT cần người thật ở cả hai đội.
+
+### Tướng ARAM
+
+| Vai trò | Tướng |
+|---|---|
+| Đấu sĩ | Kiên, Dũng, Đạt Trịnh, Đăng, Vanh |
+| Xạ thủ | Bách, Kai |
+| Hỗ trợ | Minh, Minh Anh |
+| Đỡ đòn | The Anh |
+
+Không có shop trang bị trong trận: tướng mạnh lên theo cấp, tối đa cấp 15.
+
+## Chạy trên máy
+
+Cần Python 3 và trình duyệt có WebGL. Máy người chơi phải có Internet, vì thư viện Three.js tải từ jsDelivr.
+
 ```bash
-python -m unittest discover -s tests -v
+pip install -r requirements.txt
+python server/app.py
 ```
 
-## Chơi qua Internet
+Mở `http://localhost:8080`. Người cùng Wi-Fi vào bằng địa chỉ LAN in trong cửa sổ server.
 
-### Netcode
-- Server mô phỏng 120Hz (`map.tickRate` trong `shared/game_config.json`), gửi snapshot 60Hz (biến môi trường `SNAPSHOT_HZ`), nén permessage-deflate, mã hoá JSON 1 lần mỗi phe. Trên Windows server tự bật timer 1ms để tick đều nhịp.
-- Mỗi kết nối có hàng đợi gửi riêng: người mạng chậm chỉ bị bỏ bớt snapshot cũ, không làm chậm cả phòng.
-- Client (`public/js/netcode.js`): nội suy theo thời gian server (trễ tự điều chỉnh 30–200 ms theo độ dao động mạng, cả đạn bay); dự đoán chuyển động của tướng mình và đối chiếu lại theo số thứ tự input (`seq`/`ack`). Góc HUD hiện ping.
-- Phím Q/E/R/Flash được gộp trong tick nên không bị mất khi mạng dồn gói.
-- Rớt mạng: client tự kết nối lại bằng token (sessionStorage). Server giữ chỗ 60 giây khi đang trận, 15 giây ở sảnh.
+## Mở cho bạn bè qua Internet
 
-### Cách mở server cho bạn bè
-1. **Cloudflare Tunnel (nhanh, miễn phí, không cần mở port):** chạy `python server/app.py`, rồi ở cửa sổ khác chạy `cloudflared tunnel --url http://localhost:8080`. Gửi link `https://....trycloudflare.com` cho bạn bè.
-2. **Mở port trên router:** forward TCP 8080 về máy chạy server, gửi `http://<IP-public>:8080`.
-3. **Render / VPS:** repo có sẵn `render.yaml`. Chọn region Singapore cho ping thấp nhất ở Việt Nam. Gói free sẽ ngủ sau khoảng 15 phút không có ai.
+Trên Windows, cài cloudflared một lần:
+
+```powershell
+winget install Cloudflare.cloudflared
+```
+
+Sau đó bấm đúp `mo-server.bat`. Nó mở server, tạo link Cloudflare, chép link vào clipboard và báo khi link vào được. Link mới có thể mất 5 đến 20 phút mới hoạt động, cứ để yên cửa sổ. Trong cửa sổ đó, gõ một chữ rồi Enter:
+
+| Phím | Việc |
+|---|---|
+| `R` | Chạy lại server để nhận code mới, giữ nguyên link |
+| `K` | Kiểm tra link ngay |
+| `L` | Xin link mới, chỉ dùng khi link cũ hỏng |
+| `Q` | Tắt tất cả |
+
+Cách mở bằng tay và các lựa chọn khác nằm trong [docs/ban-giao/server.md](docs/ban-giao/server.md). `render.yaml` dùng được cho Render, nhưng gói miễn phí không giữ thư mục `data/`, nên tài khoản sẽ mất khi dịch vụ khởi động lại.
+
+## Điều khiển
+
+**ARAM** (đổi được phím Q, E, R và Space trong cài đặt)
+
+| Phím | Việc |
+|---|---|
+| `W` `A` `S` `D` | Di chuyển |
+| Chuột trái | Đánh thường về phía con trỏ |
+| `Q` `E` `R` | Dùng chiêu |
+| `Ctrl` + `Q` `E` `R`, hoặc `1` `2` `3` | Nâng chiêu |
+| `Space` | Tốc biến |
+| `Tab` | Bảng chỉ số |
+| Lăn chuột | Phóng to, thu nhỏ |
+
+**VALORANT** (cần chuột và bàn phím)
+
+| Phím | Việc |
+|---|---|
+| `W` `A` `S` `D` | Di chuyển |
+| `Shift` | Đi bộ, không phát tiếng bước chân |
+| `C` hoặc `Ctrl` | Ngồi |
+| `Space` | Nhảy |
+| `1` `2` `3` | Súng chính, súng phụ, dao |
+| `4` `5` `6` | Lựu đạn, khói, chớp sáng |
+| `Q` | Đổi về món vừa cầm |
+| `R` | Nạp đạn |
+| `B` | Mua đồ đầu hiệp |
+| `F` | Giữ để đặt hoặc gỡ bom; ở chỗ khác thì ngắm súng |
+| `Tab` | Bảng điểm |
+
+## Dành cho người sửa code
+
+Server Python (aiohttp) giữ luật chơi, client là Three.js r160 viết bằng ES module, không có bước build.
+
+| Thư mục | Nội dung |
+|---|---|
+| `server/` | HTTP, WebSocket, luật từng chế độ, tài khoản |
+| `shared/game_config.json` | Số liệu tướng và bản đồ ARAM |
+| `public/` | Giao diện, đồ họa, âm thanh |
+| `tests/` | Kiểm thử |
+| `docs/ban-giao/` | Tài liệu chi tiết từng phần |
+
+Biến môi trường:
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `PORT` | `8080` | Cổng server |
+| `SNAPSHOT_HZ` | `60` | Số lần gửi trạng thái ARAM mỗi giây |
+| `UB2AM_DB` | `data/accounts.db` | File tài khoản. Khi thử nghiệm hãy trỏ sang file tạm |
+
+Chạy kiểm thử (lệnh thứ hai cần Node.js):
+
+```bash
+python -m unittest discover -s tests
+node tests/test_dice_rng.mjs
+```
+
+`data/` chứa tài khoản của người chơi, đã nằm trong `.gitignore`; đừng đưa lên GitHub.
+
+Trước khi sửa, đọc [CLAUDE.md](CLAUDE.md) rồi tới [docs/ban-giao/README.md](docs/ban-giao/README.md).

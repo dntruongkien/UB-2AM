@@ -47,7 +47,7 @@ Kiểm tra 5v5 qua server thật (10 kết nối mỗi trận, tự dùng DB t�
 - Phần tử trong `effects` của server cần `maxTtl` không đổi suốt đời hiệu ứng, nếu không client vẽ chồng mỗi snapshot. `_step` tự điền khi thiếu; đừng bỏ dòng đó.
 - Đổi bước mô phỏng bóng đá thì đổi cả bảng xác suất trong `football.py`, nếu không tỷ lệ cược bị lợi dụng.
 - `data/` chứa tài khoản thật của người chơi: không commit, không xóa, không ghi thử vào đó.
-- `README.md` và `specs/` đã lạc hậu; khi mâu thuẫn thì tin code và `docs/ban-giao/`.
+- `README.md` là trang giới thiệu ngắn. Đổi chế độ, phím hay cách chạy thì sửa cả ở đó; khi mâu thuẫn thì tin code và `docs/ban-giao/`.
 
 ## Đọc thêm trước khi sửa
 - Bắt đầu ở đây, trạng thái và việc còn dở: `docs/ban-giao/README.md`

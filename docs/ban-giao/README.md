@@ -28,7 +28,6 @@ Sau đó (23/12): `test_bach` đã sửa theo chiêu Q mới, sau khi gộp PR 6
 ## Chưa làm
 - Chủ dự án chưa chơi thử chiêu mới của **Vanh** và **Kai**; mọi con số là Claude chọn.
 - Chế độ FC Online.
-- Cập nhật `README.md`, `specs/`.
 
 ## Công cụ kèm theo (`cong-cu/`)
 Đây là script dùng riêng lúc phát triển. Nhiều script còn đường dẫn `/tmp/...` cũ, sửa trước khi chạy.
