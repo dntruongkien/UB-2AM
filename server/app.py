@@ -1,6 +1,7 @@
 import asyncio
 import gzip
 import hashlib
+import ipaddress
 import json
 import os
 import socket
@@ -110,6 +111,11 @@ fps_rooms = None  # các phòng đấu Valorant (UB Tactical), tạo khi server 
 trade_desk = TradeDesk()  # lời mời và bàn trao đổi đồ ở sảnh
 SERVER_START_BONUS = 1_000_000
 LOGIN_FAIL_WINDOW = 300.0
+# Chống tạo tài khoản hàng loạt. Cả nhóm bạn chung Wi-Fi (hoặc chung 4G) ra ngoài bằng một IP,
+# nên mức này phải đủ cho hai đội 10 người cùng đăng ký trong một buổi.
+REGISTER_LIMIT = 20
+REGISTER_WINDOW = 24 * 3600.0
+registrations = {}  # mạng -> [thời điểm tạo tài khoản trong 24 giờ qua]
 
 
 async def send_json(conn, payload: dict):
@@ -1434,8 +1440,14 @@ def _err(message: str, status: int = 400):
 
 
 def _client_ip(request: web.Request) -> str:
-    # Qua cloudflared: IP thật nằm trong CF-Connecting-IP
-    return request.headers.get("CF-Connecting-IP") or request.remote or "?"
+    # Qua cloudflared: IP thật nằm trong CF-Connecting-IP. Chỉ tin khi yêu cầu đến từ chính máy này
+    # hoặc mạng nội bộ; ai nối thẳng từ Internet thì tự ghi header giả được.
+    remote = request.remote or "?"
+    try:
+        trusted = ipaddress.ip_address(remote).is_private
+    except ValueError:
+        trusted = False
+    return (trusted and request.headers.get("CF-Connecting-IP")) or remote
 
 
 def _too_many_failures(ip: str) -> bool:
@@ -1448,13 +1460,50 @@ def _too_many_failures(ip: str) -> bool:
     return len(recent) >= LOGIN_FAIL_LIMIT
 
 
+def _register_network(ip: str):
+    """Khoá để đếm số tài khoản mới. None là chính máy chủ: không giới hạn."""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    addr = getattr(addr, "ipv4_mapped", None) or addr
+    if addr.is_loopback:
+        return None
+    if addr.version == 6:  # một nhà được cấp cả dải /64, đổi địa chỉ trong dải thì vẫn là một mạng
+        return str(ipaddress.ip_network((addr, 64), strict=False))
+    return str(addr)
+
+
+def _register_wait(network) -> float:
+    """Còn phải chờ bao nhiêu giây mới được tạo thêm tài khoản, 0 là tạo được ngay."""
+    now = time.time()
+    for key, times in list(registrations.items()):
+        times[:] = [t for t in times if now - t < REGISTER_WINDOW]
+        if not times:
+            del registrations[key]
+    times = registrations.get(network, [])
+    return times[-REGISTER_LIMIT] + REGISTER_WINDOW - now if len(times) >= REGISTER_LIMIT else 0.0
+
+
 async def api_register(request: web.Request):
     data = await _read_json(request)
+    network = _register_network(_client_ip(request))
+    wait = _register_wait(network)
+    if wait > 0:
+        hours = max(1, round(wait / 3600))
+        return _err(f"Mạng này đã tạo {REGISTER_LIMIT} tài khoản trong 24 giờ qua. "
+                    f"Hãy thử lại sau khoảng {hours} giờ, hoặc đăng ký bằng mạng khác.", 429)
+    # Giữ chỗ trước khi băm mật khẩu, để gửi dồn nhiều yêu cầu cùng lúc cũng không vượt mức
+    stamp = time.time()
+    if network:
+        registrations.setdefault(network, []).append(stamp)
     try:
         token, profile = await asyncio.to_thread(
             accounts.register, data.get("username", ""), data.get("password", "")
         )
     except AccountError as exc:
+        if stamp in registrations.get(network, []):
+            registrations[network].remove(stamp)  # trùng tên, mật khẩu ngắn...: không tính
         return _err(str(exc))
     return web.json_response({"ok": True, "token": token, "account": _public_account(profile)})
 

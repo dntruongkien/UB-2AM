@@ -16,6 +16,7 @@
 - Chủ dự án chốt: **bắt buộc đăng nhập**, không có khách. Tên trong game khác tên tài khoản, chọn ngay sau khi đăng ký.
 - Kết quả trận lưu khi nhà chính sập hoặc đầu hàng.
 - Mỗi lần khởi động, server cộng 1.000.000 VNĐ ảo cho mọi tài khoản (`SERVER_START_BONUS` trong `app.py`).
+- Tạo tài khoản: mỗi mạng (IP, hoặc dải /64 với IPv6) tối đa 20 tài khoản trong 24 giờ (`REGISTER_LIMIT`, số tự chọn, đủ cho 10 người chung Wi-Fi). Đăng ký hỏng không tính, máy chủ tự vào localhost thì không giới hạn. Đếm trong bộ nhớ, nên chạy lại server là đếm lại từ đầu.
 - Sao lưu tự động: lúc khởi động và mỗi ngày một lần, vào `data/backups/accounts-<ngày>.db`, giữ 14 bản mới nhất. Bản này nằm cùng ổ đĩa; muốn phòng hỏng máy thì thỉnh thoảng chép thư mục đó đi nơi khác.
 - Khôi phục: tắt server, xoá `data/accounts.db-wal` và `data/accounts.db-shm` nếu có, chép bản sao lưu đè lên `data/accounts.db`, rồi mở lại.
 - Sao lưu tay: tắt server rồi chép cả thư mục `data/`. Chép riêng `accounts.db` lúc server đang chạy có thể thiếu dữ liệu còn nằm trong file `-wal`.
