@@ -55,20 +55,6 @@ def clean_display_name(name: str, fallback: str = "Player") -> str:
     return name or fallback
 
 
-def _load_dict(text) -> dict:
-    try:
-        data = json.loads(text or "{}")
-    except ValueError:
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def _add_result(stats: dict, won: bool, kills: int, deaths: int, assists: int):
-    """Cộng một trận vào bảng thành tích dạng {"matches", "wins", "kills", "deaths", "assists"}."""
-    for key, n in (("matches", 1), ("wins", int(won)), ("kills", kills), ("deaths", deaths), ("assists", assists)):
-        stats[key] = stats.get(key, 0) + n
-
-
 class AccountStore:
     def __init__(self, path):
         self.path = str(path)
@@ -101,8 +87,7 @@ class AccountStore:
                     settings TEXT NOT NULL DEFAULT '{}',
                     wallet_balance INTEGER NOT NULL DEFAULT 0,
                     inventory TEXT NOT NULL DEFAULT '[]',
-                    equipped TEXT NOT NULL DEFAULT '{}',
-                    fps_stats TEXT NOT NULL DEFAULT '{}'
+                    equipped TEXT NOT NULL DEFAULT '{}'
                 );
                 CREATE TABLE IF NOT EXISTS sessions (
                     token_hash TEXT PRIMARY KEY,
@@ -120,10 +105,7 @@ class AccountStore:
                     deaths INTEGER NOT NULL,
                     assists INTEGER NOT NULL,
                     level INTEGER NOT NULL,
-                    duration REAL NOT NULL,
-                    mode TEXT NOT NULL DEFAULT 'aram',
-                    score TEXT NOT NULL DEFAULT '',
-                    dmg INTEGER NOT NULL DEFAULT 0
+                    duration REAL NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS open_bets (
                     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -158,14 +140,6 @@ class AccountStore:
                 self._db.execute(
                     "ALTER TABLE users ADD COLUMN equipped TEXT NOT NULL DEFAULT '{}'"
                 )
-            # Trước 24/12/2026 chỉ lưu trận ARAM: các cột cũ của users vẫn là thành tích ARAM
-            if "fps_stats" not in user_columns:
-                self._db.execute("ALTER TABLE users ADD COLUMN fps_stats TEXT NOT NULL DEFAULT '{}'")
-            match_columns = {row[1] for row in self._db.execute("PRAGMA table_info(match_history)").fetchall()}
-            for name, kind in (("mode", "TEXT NOT NULL DEFAULT 'aram'"), ("score", "TEXT NOT NULL DEFAULT ''"),
-                               ("dmg", "INTEGER NOT NULL DEFAULT 0")):
-                if name not in match_columns:
-                    self._db.execute(f"ALTER TABLE match_history ADD COLUMN {name} {kind}")
         self._data_version = self._db.execute("PRAGMA data_version").fetchone()[0]
 
     # ---------- tiện ích ----------
@@ -190,7 +164,6 @@ class AccountStore:
                 equipped = {}
         except ValueError:
             equipped = {}
-        fps = _load_dict(row["fps_stats"])
         return {
             "id": row["id"],
             "username": row["username"],
@@ -198,8 +171,6 @@ class AccountStore:
             "createdAt": row["created_at"],
             "stats": {k: row[k] for k in STAT_FIELDS},
             "heroStats": hero_stats,
-            "fpsStats": {k: fps.get(k, 0) for k in STAT_FIELDS},
-            "fpsHeroStats": fps.get("heroes", {}),
             "settings": settings,
             "walletBalance": row["wallet_balance"],
             "inventory": inventory,
@@ -657,12 +628,12 @@ class AccountStore:
             for idx, r in enumerate(rows)
         ]
 
-    def recent_matches(self, user_id: int, limit: int = 10, mode: str = "aram") -> list:
+    def recent_matches(self, user_id: int, limit: int = 10) -> list:
         with self._lock:
             rows = self._db.execute(
-                "SELECT played_at, hero_id, team, won, kills, deaths, assists, level, duration, mode, score, dmg"
-                " FROM match_history WHERE user_id = ? AND mode = ? ORDER BY played_at DESC, id DESC LIMIT ?",
-                (user_id, mode, limit),
+                "SELECT played_at, hero_id, team, won, kills, deaths, assists, level, duration"
+                " FROM match_history WHERE user_id = ? ORDER BY played_at DESC, id DESC LIMIT ?",
+                (user_id, limit),
             ).fetchall()
         return [
             {
@@ -675,9 +646,6 @@ class AccountStore:
                 "assists": r["assists"],
                 "level": r["level"],
                 "duration": r["duration"],
-                "mode": r["mode"],
-                "score": r["score"],
-                "dmg": r["dmg"],
             }
             for r in rows
         ]
@@ -690,8 +658,16 @@ class AccountStore:
             row = self._user_row(user_id)
             if row is None:
                 return
-            hero_stats = _load_dict(row["hero_stats"])
-            _add_result(hero_stats.setdefault(str(hero_id), {}), won, kills, deaths, assists)
+            try:
+                hero_stats = json.loads(row["hero_stats"] or "{}")
+            except ValueError:
+                hero_stats = {}
+            hs = hero_stats.setdefault(str(hero_id), {"matches": 0, "wins": 0, "kills": 0, "deaths": 0, "assists": 0})
+            hs["matches"] += 1
+            hs["wins"] += 1 if won else 0
+            hs["kills"] += kills
+            hs["deaths"] += deaths
+            hs["assists"] += assists
             self._db.execute(
                 "UPDATE users SET matches = matches + 1, wins = wins + ?, losses = losses + ?,"
                 " kills = kills + ?, deaths = deaths + ?, assists = assists + ?, hero_stats = ?"
@@ -704,24 +680,4 @@ class AccountStore:
                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (user_id, time.time(), str(hero_id), str(team), 1 if won else 0,
                  kills, deaths, assists, level, float(duration)),
-            )
-
-    def record_fps_match(self, user_id: int, hero_id: str, squad: int, won: bool, kills: int, deaths: int,
-                         assists: int, dmg: int, score: str, duration: float):
-        """Lưu một trận VALORANT. Thành tích để riêng trong `fps_stats`, không cộng vào thành tích ARAM."""
-        with self._lock, self._db:
-            row = self._user_row(user_id)
-            if row is None:
-                return
-            stats = _load_dict(row["fps_stats"])
-            _add_result(stats, won, kills, deaths, assists)
-            stats["losses"] = stats["matches"] - stats["wins"]
-            _add_result(stats.setdefault("heroes", {}).setdefault(str(hero_id), {}), won, kills, deaths, assists)
-            self._db.execute("UPDATE users SET fps_stats = ? WHERE id = ?",
-                             (json.dumps(stats, separators=(",", ":")), user_id))
-            self._db.execute(
-                "INSERT INTO match_history (user_id, played_at, hero_id, team, won, kills, deaths, assists,"
-                " level, duration, mode, score, dmg) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'valorant', ?, ?)",
-                (user_id, time.time(), str(hero_id), str(squad), int(won), kills, deaths, assists,
-                 float(duration), score, int(dmg)),
             )

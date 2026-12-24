@@ -1,4 +1,3 @@
-import asyncio
 import os
 import sys
 import tempfile
@@ -101,36 +100,6 @@ class TestAccountStore(unittest.TestCase):
         self.assertIsNotNone(self.store.user_for_token(here))
         self.assertIsNone(self.store.user_for_token(there))
         self.assertIsNotNone(self.store.user_for_token(friend))
-
-    def test_fps_results_stay_apart_from_aram(self):
-        uid = self.store.register("vala", "123456")[1]["id"]
-        self.store.record_match(uid, "kien", "blue", True, 5, 2, 3, 9, 600.0)
-        self.store.record_fps_match(uid, "kien", 1, True, 12, 7, 3, 2140, "8-5", 900.0)
-        self.store.record_fps_match(uid, "bach", 2, False, 4, 8, 1, 700, "2-8", 500.0)
-        prof = self.store.login("vala", "123456")[1]
-        self.assertEqual(prof["stats"], {"matches": 1, "wins": 1, "losses": 0, "kills": 5, "deaths": 2, "assists": 3})
-        self.assertEqual(prof["fpsStats"], {"matches": 2, "wins": 1, "losses": 1, "kills": 16, "deaths": 15, "assists": 4})
-        self.assertEqual(prof["heroStats"]["kien"]["kills"], 5)
-        self.assertEqual(prof["fpsHeroStats"]["kien"]["kills"], 12)
-        self.assertEqual([m["mode"] for m in self.store.recent_matches(uid)], ["aram"])
-        self.assertEqual([(m["heroId"], m["score"], m["dmg"]) for m in self.store.recent_matches(uid, mode="valorant")],
-                         [("bach", "2-8", 700), ("kien", "8-5", 2140)])
-
-    def test_old_database_keeps_its_results(self):
-        with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, "acc.db")
-            old = AccountStore(path)
-            uid = old.register("cu_1", "123456")[1]["id"]
-            old.record_match(uid, "kien", "blue", True, 5, 2, 3, 9, 600.0)
-            for sql in ("ALTER TABLE users DROP COLUMN fps_stats", "ALTER TABLE match_history DROP COLUMN mode",
-                        "ALTER TABLE match_history DROP COLUMN score", "ALTER TABLE match_history DROP COLUMN dmg"):
-                old._db.execute(sql)
-            old._db.close()
-            store = AccountStore(path)
-            prof = store.login("cu_1", "123456")[1]
-            self.assertEqual((prof["stats"]["wins"], prof["fpsStats"]["matches"]), (1, 0))
-            self.assertEqual([m["kills"] for m in store.recent_matches(uid)], [5])
-            store._db.close()
 
     def test_data_persists_on_disk(self):
         with tempfile.TemporaryDirectory() as d:
@@ -242,39 +211,6 @@ class TestAccountApi(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await ws[who].receive_json())["type"], "room_list")
         for w in ws.values():
             await w.close()
-
-    async def test_fps_results_saved_when_a_team_wins(self):
-        from server.fps_rooms import FpsRooms
-        m = self.app_module
-        rooms = FpsRooms(["kien", "bach", "minh"])
-        old_rooms, m.fps_rooms = m.fps_rooms, rooms
-        prof = {pid: m.accounts.register(f"nguoi_{pid}", "123456")[1] for pid in "abcd"}
-        m.player_accounts.update(prof)
-        try:
-            room = rooms.create("a", "a")
-            for pid in "bcd":
-                rooms.join(pid, pid, room.code)
-            for pid, squad in zip("abcd", (1, 1, 2, 2)):
-                rooms.set_team(pid, squad)
-            rooms.start("a", 0.0)
-            rooms.tick(1000.0, 0.02)  # hết giờ chọn nhân vật thì vào trận
-            room.match.players["a"].update(kills=3, deaths=1, assists=2, dmg=450)
-            room.match.score = {1: 4, 2: 1}
-            m._fps_leave("b", 1001.0)  # thoát giữa chừng, đội vẫn còn người
-            m._fps_leave("c", 1002.0)
-            m._fps_leave("d", 1003.0)  # đội 2 bỏ hết: đội 1 thắng
-            await asyncio.sleep(0.1)
-            saved = {pid: m.accounts.recent_matches(p["id"], mode="valorant") for pid, p in prof.items()}
-            self.assertEqual({pid: len(rows) for pid, rows in saved.items()}, {"a": 1, "b": 0, "c": 0, "d": 0})
-            row = saved["a"][0]
-            self.assertEqual((row["won"], row["score"], row["kills"], row["assists"], row["dmg"]), (True, "4-1", 3, 2, 450))
-            m._fps_leave("a", 1004.0)
-            await asyncio.sleep(0.05)
-            self.assertEqual(len(m.accounts.recent_matches(prof["a"]["id"], mode="valorant")), 1, "thoát sau trận không ghi thêm")
-        finally:
-            m.fps_rooms = old_rooms
-            for pid in prof:
-                m.player_accounts.pop(pid, None)
 
     async def test_match_results_saved_for_logged_in_players(self):
         from server.game_engine import GameEngine

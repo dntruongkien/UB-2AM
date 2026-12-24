@@ -148,7 +148,7 @@ def _public_account(profile):
         return None
     return {
         k: profile[k]
-        for k in ("id", "username", "displayName", "stats", "heroStats", "fpsStats", "fpsHeroStats", "settings", "walletBalance", "inventory", "equipped")
+        for k in ("id", "username", "displayName", "stats", "heroStats", "settings", "walletBalance", "inventory", "equipped")
     }
 
 
@@ -220,28 +220,10 @@ def _collect_match_results(room):
     return results
 
 
-def _collect_fps_results(room, now: float):
-    """Kết quả trận VALORANT của những người có tài khoản và còn trong trận lúc hết trận."""
-    m = room.match
-    squad, score = m.result["squad"], m.result["score"]
-    results = []
-    for p in m.players.values():
-        acc = player_accounts.get(p["id"])
-        if not acc:
-            continue
-        mine = p["squad"]
-        results.append((acc["id"], dict(
-            hero_id=p["hero"], squad=mine, won=mine == squad, score=f"{score[mine]}-{score[3 - mine]}",
-            kills=p["kills"], deaths=p["deaths"], assists=p.get("assists", 0), dmg=p.get("dmg", 0),
-            duration=now - room.started_at,
-        )))
-    return results
-
-
-async def _save_match_results(results, record=None):
+async def _save_match_results(results):
     for user_id, res in results:
         try:
-            await asyncio.to_thread(record or accounts.record_match, user_id, **res)
+            await asyncio.to_thread(accounts.record_match, user_id, **res)
         except Exception as exc:
             print(f"[accounts] lưu kết quả trận lỗi: {exc}", flush=True)
 
@@ -1144,10 +1126,6 @@ def _fps_match_broadcast(room, now: float):
 def _fps_emit(room, events):
     if events and room:
         _fps_send(room.members.keys(), {"type": "fps_events", "events": events})
-        if any(e["type"] == "game_over" for e in events):
-            # Lưu ngay lúc có đội thắng, để ai thoát trong 10 giây xem kết quả vẫn được tính
-            results = _collect_fps_results(room, time.monotonic())
-            asyncio.create_task(_save_match_results(results, accounts.record_fps_match))
 
 
 def _fps_leave(player_id: str, now: float):
@@ -1472,10 +1450,7 @@ async def api_me(request: web.Request):
     profile = await _require_user(request)
     if not profile:
         return _err("Phiên đăng nhập đã hết hạn.", 401)
-    history = [
-        match for mode in ("aram", "valorant")
-        for match in await asyncio.to_thread(accounts.recent_matches, profile["id"], 10, mode)
-    ]
+    history = await asyncio.to_thread(accounts.recent_matches, profile["id"], 10)
     return web.json_response({"ok": True, "account": _public_account(profile), "history": history})
 
 
