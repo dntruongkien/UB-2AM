@@ -1499,15 +1499,36 @@ function renderLoop(now) {
 
 let lastHudHeroId = null;
 
+// Chỉ số của mọi tướng trong trận. Server không gửi địch đang nấp bụi hay tàng hình,
+// nên phải nhớ lần thấy gần nhất: thiếu thì tỉ số tụt và bảng Tab lộ ra ai đang nấp.
+const scoreRows = new Map();
+let scoreTime = 0;
+
+function rememberScores(snap) {
+  if (snap.t < scoreTime) scoreRows.clear(); // trận mới
+  scoreTime = snap.t;
+  for (const h of snap.heroes) scoreRows.set(h.id, h);
+}
+
+function scoreTeamHtml(team, title, kills) {
+  const rows = [...scoreRows.values()].filter((h) => h.team === team)
+    .sort((a, b) => b.kills - a.kills || b.assists - a.assists || a.deaths - b.deaths)
+    .map((h) => `<tr class="${h.id === myId ? 'is-me' : ''} ${h.alive ? '' : 'is-dead'}"><td>${escapeHtml(h.name)}</td>
+      <td>${escapeHtml(config.heroes?.[h.heroId]?.name || h.heroId)}</td><td>${h.level}</td><td>${h.kills}</td><td>${h.deaths}</td><td>${h.assists}</td></tr>`).join('');
+  return `<section class="${team}"><h4>${title} — ${kills}</h4><table>
+    <thead><tr><th>Tên</th><th>Tướng</th><th>Cấp</th><th>Hạ</th><th>Chết</th><th>Hỗ trợ</th></tr></thead><tbody>${rows}</tbody></table></section>`;
+}
+
 function updateHUD(snap) {
   const mins = String(Math.floor(snap.t / 60)).padStart(2, '0');
   const secs = String(Math.floor(snap.t % 60)).padStart(2, '0');
   document.getElementById('hud-time').textContent = `${mins}:${secs}`;
 
+  rememberScores(snap);
   // Tổng mạng hạ gục 2 phe trên thanh tỉ số
   let blueKills = 0;
   let redKills = 0;
-  for (const h of snap.heroes) {
+  for (const h of scoreRows.values()) {
     if (h.team === 'blue') blueKills += (h.kills || 0);
     else if (h.team === 'red') redKills += (h.kills || 0);
   }
@@ -1591,14 +1612,8 @@ function updateHUD(snap) {
   const sb = document.getElementById('scoreboard');
   sb.classList.toggle('hidden', !input.showScoreboard);
   if (input.showScoreboard) {
-    const tbody = document.querySelector('#scoreboard-table tbody');
-    tbody.innerHTML = snap.heroes
-      .map((h) => {
-        const hName = config.heroes?.[h.heroId]?.name || h.heroId;
-        const isMe = h.id === myId;
-        return `<tr class="${isMe ? 'is-me' : ''}"><td>${escapeHtml(h.name)}${isMe ? ' (Bạn)' : ''}</td><td style="color:${h.team === 'blue' ? '#60a5fa' : '#f87171'};font-weight:700">${h.team === 'blue' ? 'XANH' : 'ĐỎ'}</td><td>${escapeHtml(hName)}</td><td>Lv.${h.level}</td><td>${h.kills} / ${h.deaths} / ${h.assists}</td></tr>`;
-      })
-      .join('');
+    document.getElementById('scoreboard-teams').innerHTML = scoreTeamHtml('blue', 'ĐỘI XANH', blueKills)
+      + scoreTeamHtml('red', 'ĐỘI ĐỎ', redKills);
   }
 
   // Kết thúc trận

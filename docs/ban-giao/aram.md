@@ -46,6 +46,7 @@ Số liệu nằm trong `shared/game_config.json`. Hệ số từng chiêu (`dam
 - Mặt cầu phẳng ở y=0, nửa bề rộng 360. Vật cao H che khoảng 0,75 H phía sau với **cả hai** góc nhìn, nên cây cao phải đặt xa mép.
 - Hướng, bước chân, đòn đánh của lính do client tự suy ra; server không gửi.
 - Đã đo: 578 xuống 132 lệnh vẽ, 36 nghìn lên 417 nghìn tam giác. Chưa đo FPS trên card thật.
+- Server không gửi địch đang nấp bụi hay tàng hình. Bảng Tab và tỉ số vì vậy dùng `scoreRows` trong `main.js` (nhớ lần thấy gần nhất); lấy thẳng từ `snap.heroes` thì địch nấp sẽ mất khỏi bảng.
 
 ## Đồ họa (dùng chung với VALORANT)
 - `graphics.js`: ba mức và từng mục, áp ngay. Lưu theo máy trong `localStorage` (`ub2am_gfx`).
