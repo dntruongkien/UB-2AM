@@ -43,6 +43,11 @@ Số liệu nằm trong `shared/game_config.json`. Hệ số từng chiêu (`dam
 - Chủ dự án chốt (24/12): đạn trụ ghim mục tiêu, không né được. `_update_turret_shot` cho đạn đuổi theo tới khi trúng, không trúng ai khác trên đường bay. Đạn chỉ mất khi mục tiêu chết hoặc bị kéo vào Nhà Tù. Tàng hình không cắt được đạn (trụ vốn vẫn bắn tướng tàng hình).
 - Chủ dự án chốt (24/12): thanh máu mình xanh lá, đồng đội xanh biển, địch đỏ, tính theo người xem chứ không theo đội XANH/ĐỎ. Đổi màu ở `SIDE_COLORS` trong `renderer.js`; lính, công trình, minimap và vòng dưới chân dùng chung.
 
+## Xem trận lúc chờ hồi sinh
+- Chủ dự án yêu cầu (24/12): chết thì được xem đồng đội hoặc tự dời màn hình quanh map. Chuột trái/phải đổi đồng đội, kéo chuột, WASD hoặc bấm minimap là xem tự do; hồi sinh thì màn hình tự về tướng mình. Cách bấm và các số ở đầu `deathCam.js` là Claude chọn.
+- `deathCam.js` chỉ quyết định màn hình nhìn vào đâu; `renderer.render(..., focus)` và `skillAudio.update(..., focus)` dùng chỗ đó thay cho tướng mình. Kiểm tra: `node tests/test_death_cam.mjs`.
+- Không cần giấu gì ở client: `get_snapshot_for_team` đã bỏ địch nấp bụi và tàng hình trên cả map. Đừng gửi snapshot đầy đủ cho người đã chết.
+
 ## Animation và hiệu ứng
 - `heroAnim.js`: `HEROES` là dáng đứng/chạy/đánh, `CLIPS` là động tác theo khung, `HOLDS` là trạng thái lặp, `detectActions()` đoán động tác từ chênh lệch giữa các snapshot. Chiêu mới = thêm một clip và một luật ở đó.
 - Đòn trong clip phải chạm ở khoảng 0,1 giây, vì server tính trúng ngay lúc bắt đầu đánh. Nhịp gậy Q/R1 và vợt E phải khớp vệt trong `fx.js` (0,36 / 0,3 giây).

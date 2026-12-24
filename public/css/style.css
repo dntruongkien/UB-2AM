@@ -1985,7 +1985,7 @@ input[type="text"]:focus {
   align-items: center;
   gap: 4px;
 }
-.hud-hint-tag kbd {
+.hud-hint-tag kbd, #death-cam-bar kbd {
   padding: 1px 5px;
   border-radius: 4px;
   font-size: 9.5px;
@@ -2012,6 +2012,27 @@ input[type="text"]:focus {
   color: #fef2f2;
   z-index: 15;
 }
+
+/* Xem trận lúc chờ hồi sinh */
+#death-cam-bar {
+  position: fixed;
+  top: 112px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 16px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 12px;
+  background: rgba(7, 11, 28, 0.82);
+  color: #cbd5e1;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 15;
+}
+#death-cam-bar strong { color: #93c5fd; font-size: 13px; }
 
 /* Tab Scoreboard */
 #scoreboard {

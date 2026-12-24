@@ -128,12 +128,13 @@ export class SkillAudio {
     }
   }
 
-  /** Gọi mỗi khung hình với đúng state đang được vẽ. */
-  update(state, myId) {
+  /** Gọi mỗi khung hình với đúng state đang được vẽ. `focus`: chỗ đang xem lúc chờ hồi sinh. */
+  update(state, myId, focus = null) {
     if (state.t < this.time - 0.5) this.reset(); // trận mới
     this.time = state.t;
     const now = state.t;
     this.me = state.heroes.find((h) => h.id === myId) || state.heroes[0];
+    this.ear = focus || this.me;
     this._prepare('common');
     for (const h of state.heroes) this._prepare(h.heroId);
 
@@ -226,10 +227,10 @@ export class SkillAudio {
     return name.startsWith(`${this.me.heroId}.`) || Math.hypot(at.x - this.me.x, at.y - this.me.y) < 60;
   }
 
-  // Độ to và lệch trái/phải theo chỗ phát so với tướng mình (camera luôn bám tướng mình)
+  // Độ to và lệch trái/phải theo chỗ phát so với chỗ màn hình đang nhìn
   _mix(x, y, mine) {
-    const dx = x - this.me.x;
-    const d = Math.hypot(dx, y - this.me.y);
+    const dx = x - this.ear.x;
+    const d = Math.hypot(dx, y - this.ear.y);
     const k = Math.max(0, Math.min(1, 1 - (d - NEAR) / (FAR - NEAR)));
     const side = this.me.team === 'red' ? -1 : 1; // đội đỏ nhìn từ phía ngược lại
     return [k * k * (mine ? 1 : OTHERS), Math.max(-0.65, Math.min(0.65, (dx / 700) * side))];
