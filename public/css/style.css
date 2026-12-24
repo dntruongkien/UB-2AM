@@ -1017,6 +1017,8 @@ input[type="text"]:focus {
 .join-row { display: flex; gap: 8px; }
 .join-row input { flex: 1; text-transform: uppercase; letter-spacing: 1px; }
 .error-text { color: #f87171; font-size: 13px; margin-top: 10px; min-height: 18px; }
+.room-msg { margin: 0 0 10px; text-align: right; }
+#btn-goto-select:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
 
 /* Quality preset switcher */
 .quality-row {

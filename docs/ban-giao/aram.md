@@ -29,6 +29,11 @@ Số liệu nằm trong `shared/game_config.json`. Hệ số từng chiêu (`dam
 - Đăng: địch bị khiêu khích phải đánh thường Đăng, không dùng được chiêu hay Tốc Biến. Chỉ tướng địch làm tăng Nộ.
 - Kunai R của Bách: đổi `width` trong config là cả vùng trúng lẫn hình cùng đổi.
 
+## Luật phòng
+- Mỗi đội cần ít nhất 1 người mới được chọn tướng và bắt đầu trận (giống VALORANT). Muốn thử tướng một mình thì mở thêm một cửa sổ khác vào cùng phòng.
+- Cả đội rời trận (bấm thoát, hoặc mất kết nối quá 60 giây) thì đội còn lại thắng, `end_reason = "team_left"`. Đội còn lại được lưu trận thắng; người đã rời chưa bị tính thua, chờ chủ dự án quyết.
+- Đang chọn tướng mà một đội hết người thì phòng quay về sảnh.
+
 ## Bẫy trong engine
 - Mọi choáng, trói, chậm, mù, đẩy, hất phải hỏi `self._cc_immune(target)`. `tests/test_the_anh.py` cho mọi chiêu đánh vào Thế Anh nên bắt được chỗ quên. Khiêu khích dùng `tauntUntil`.
 - `effects` thiếu `maxTtl` thì `_step` lấy `ttl` ban đầu điền vào, nên mỗi hiệu ứng chỉ vẽ một lần (trước đây vẽ lại mỗi snapshot và cháy trắng).
