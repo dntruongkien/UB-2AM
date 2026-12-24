@@ -550,7 +550,7 @@ export class ViewAnimator {
     if (c0?.reload && !s.reloading && c0.start !== null && now - c0.start < c0.end - 0.08) this._stop(0.12); // nạp đạn bị ngắt
     if (this.boltAt > 0 && (this.boltAt -= dt) <= 0) { this.boltAt = 0; if (!this.clip || this.clip.rest) this._playGun({ ...BOLT, T: 1.05 }, 0.08); }
     this._motion(now, dt, s);
-    const lit = this.inspecting ? (this.skin || this.vm.rig ? 0.7 : 4) : this.clip?.reload && !this.skin ? 1.8 : 0; // súng gốc màu rất tối nên soi mạnh hơn
+    const own = this.skin || this.vm.isModern, lit = this.inspecting ? (own || this.vm.rig ? 0.7 : 4) : this.clip?.reload && !own ? 1.8 : 0; // súng gốc màu rất tối nên soi mạnh hơn
     this.light.intensity += (lit - this.light.intensity) * Math.min(1, dt * 7); if (!lit && this.light.intensity < 0.01) this.light.intensity = 0;
     if (this.vm.rig) this._knife(now, dt, s); else this._gun(now, dt);
     this.shells.update(dt);

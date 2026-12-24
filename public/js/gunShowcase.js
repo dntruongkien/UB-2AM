@@ -2,6 +2,7 @@
 // Dùng đúng mô hình trong trận (buildViewModel), chỉ bỏ phần tay cầm.
 import * as THREE from 'three';
 import { buildViewModel } from './tactical.js';
+import { gunVariant } from './gunModels.js';
 
 const FOV = 20;
 
@@ -58,9 +59,9 @@ function makeGun(weaponId, skinId) {
   // Súng gốc ghép từ khối hộp màu rất tối: tăng độ sáng và kẻ cạnh sáng mảnh để nổi trên nền kho đồ
   const lit = new Set();
   const boxes = [];
-  group.traverse((o) => {
+  group.traverseVisible((o) => {
     const m = o.material;
-    if (!o.isMesh || !m.isMeshStandardMaterial) return;
+    if (!o.isMesh || !m.isMeshStandardMaterial || m.map) return; // súng Blender đã có ảnh bề mặt riêng
     if (!m.vertexColors) boxes.push(o);
     if (lit.has(m)) return;
     lit.add(m);
@@ -152,7 +153,7 @@ async function pumpThumbs() {
 }
 
 export function gunThumb(weaponId, skinId, kind = 'side') {
-  const key = `${weaponId}:${skinId || ''}:${kind}`;
+  const key = `${weaponId}:${skinId || ''}:${kind}${gunVariant(weaponId, skinId)}`;
   if (!thumbs.has(key)) {
     thumbs.set(key, new Promise((resolve) => thumbQueue.push({ weaponId, skinId, kind, resolve })));
     pumpThumbs();
@@ -219,7 +220,7 @@ export class GunViewer {
   }
 
   show(weaponId, skinId) {
-    const key = `${weaponId}:${skinId || ''}`;
+    const key = `${weaponId}:${skinId || ''}${gunVariant(weaponId, skinId)}`;
     if (key === this.key) return;
     if (!this.renderer) this._init();
     if (this.gun) disposeGun(this.gun);

@@ -52,6 +52,11 @@ Bảng Esc (`_showOverlay`): lớp `paused` tách bảng tạm dừng (`on-pause
 - Quy trình dựng từ ảnh nằm trong skill "dung-skin-sung-3d" trên tài khoản Claude của chủ dự án. Skill trỏ tới thư mục của project cũ; ở project mới dùng `docs/ban-giao/cong-cu/skin-sung/`.
 - Vũ khí của Bách trong ARAM cũng tên `vandal_kuronami` nhưng là mô hình khác, trong `animator.js`.
 
+## Súng dựng bằng Blender (bản thử)
+- Vandal gốc có hai mẫu, đổi trong Cài đặt > Đồ họa > "Mẫu súng Vandal" (`gfx.newVandal`, mặc định Cũ, lưu theo máy). Chủ dự án đang so hai mẫu, chưa chốt; các skin không đổi.
+- `gunModels.js` đặt `public/models/vandal.glb` chồng lên mẫu cũ và ẩn hiện tại chỗ. Người khác cầm thì dùng cùng hình nhưng một màu cho mỗi phần, vẫn là một lưới.
+- File .glb do `cong-cu/blender/vandal.py` dựng ra (khoảng 3 phút, có ghi cách chạy ở đầu file). Sửa hình thì sửa script rồi xuất lại; ba phần phải tên `body`, `mag`, `slide`. Không bật nén Draco.
+
 ## Kho đồ
 - `inventory.js`, `gunShowcase.js`, `inventory.css`. Skin mới tự hiện, không cần sửa gì ở đây. Súng lần đầu có skin thì thêm `slot`/`caseId` vào `WEAPONS` và `_skinFor` trong `tactical.js`.
 - Skin chưa sở hữu vẫn hiện để xem nhưng không trang bị được. Thanh trên không có nút PLAY/SHOP.
