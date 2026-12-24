@@ -1110,7 +1110,10 @@ function renderRosterDetail(heroId) {
 function appendChat(msg) {
   const log = document.getElementById('lobby-chat-log');
   const div = document.createElement('div');
-  div.innerHTML = `<b style="color:${msg.team === 'blue' ? '#60a5fa' : '#f87171'}">${msg.name}:</b> ${msg.text}`;
+  const who = document.createElement('b');
+  who.style.color = msg.team === 'blue' ? '#60a5fa' : '#f87171';
+  who.textContent = `${msg.name}:`;
+  div.append(who, ` ${msg.text}`); // chữ người khác gõ: chỉ chèn dạng chữ, không dùng innerHTML
   log.appendChild(div);
   log.scrollTop = log.scrollHeight;
 }

@@ -246,7 +246,8 @@ class AccountStore:
         with self._lock, self._db:
             self._db.execute("DELETE FROM sessions WHERE token_hash = ?", (_hash_token(str(token)),))
 
-    def change_password(self, user_id: int, old_password: str, new_password: str):
+    def change_password(self, user_id: int, old_password: str, new_password: str, keep_token: str = ""):
+        """Đổi mật khẩu và xóa mọi phiên đăng nhập của tài khoản, trừ phiên `keep_token`."""
         new_password = str(new_password or "")
         if not (PASSWORD_MIN <= len(new_password) <= PASSWORD_MAX):
             raise AccountError(f"Mật khẩu mới phải dài từ {PASSWORD_MIN} ký tự trở lên.")
@@ -262,6 +263,10 @@ class AccountStore:
             self._db.execute(
                 "UPDATE users SET pw_salt = ?, pw_hash = ? WHERE id = ?", (salt, pw_hash, user_id)
             )
+            self._db.execute(
+                "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
+                (user_id, _hash_token(str(keep_token))),
+            )
 
     # ---------- hồ sơ ----------
     def update_profile(self, user_id: int, display_name=None, settings=None) -> dict:
@@ -273,6 +278,9 @@ class AccountStore:
                 name = clean_display_name(display_name, fallback="")
                 if len(name) < 2:
                     raise AccountError("Tên trong game cần ít nhất 2 ký tự.")
+                # Tên đặt từ trước mà có hai ký tự này thì vẫn dùng tiếp được
+                if re.search(r"[<>]", name) and name != row["display_name"]:
+                    raise AccountError("Tên trong game không được có ký tự < hoặc >.")
                 self._db.execute("UPDATE users SET display_name = ? WHERE id = ?", (name, user_id))
             if settings is not None:
                 if not isinstance(settings, dict):

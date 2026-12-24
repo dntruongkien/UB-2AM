@@ -92,6 +92,7 @@ sessions = {}  # token -> player_id
 player_tokens = {}  # player_id -> token
 pending_leave = {}  # player_id -> asyncio.Task
 player_accounts = {}  # player_id -> hồ sơ tài khoản đã đăng nhập (dict)
+player_auth = {}  # player_id -> token đăng nhập mà kết nối đang dùng
 login_failures = {}  # ip -> [thời điểm đăng nhập sai gần đây]
 LOGIN_FAIL_LIMIT = 8
 tx_table = None  # bàn Tài Xỉu 7xbet dùng chung, tạo khi server khởi động
@@ -129,6 +130,7 @@ def _forget_player(player_id: str):
     if tok:
         sessions.pop(tok, None)
     player_accounts.pop(player_id, None)
+    player_auth.pop(player_id, None)
 
 
 def _player_name(player_id: str):
@@ -154,6 +156,7 @@ async def _attach_account(player_id: str, auth_token: str):
     profile = await asyncio.to_thread(accounts.user_for_token, auth_token) if auth_token else None
     if profile:
         player_accounts[player_id] = profile
+        player_auth[player_id] = auth_token
         room = room_manager.get_room_by_player(player_id)
         if room and player_id in room.players and profile["displayName"]:
             room.players[player_id].name = profile["displayName"]
@@ -162,7 +165,21 @@ async def _attach_account(player_id: str, auth_token: str):
             await broadcast_room(room)
     else:
         player_accounts.pop(player_id, None)
+        player_auth.pop(player_id, None)
     return profile
+
+
+def _kick_other_sessions(user_id: int, keep_token: str):
+    """Đăng xuất ngay các kết nối đang mở của tài khoản, trừ kết nối dùng `keep_token`."""
+    for pid, acc in list(player_accounts.items()):
+        if acc["id"] != user_id or player_auth.get(pid) == keep_token:
+            continue
+        player_accounts.pop(pid, None)
+        player_auth.pop(pid, None)
+        _trade_leave(pid)
+        conn = clients.get(pid)
+        if conn:
+            conn.send({"type": "account", "account": None})
 
 
 def _collect_match_results(room):
@@ -1440,12 +1457,14 @@ async def api_password(request: web.Request):
     if not profile:
         return _err("Phiên đăng nhập đã hết hạn.", 401)
     data = await _read_json(request)
+    token = _bearer(request)
     try:
         await asyncio.to_thread(
-            accounts.change_password, profile["id"], data.get("oldPassword", ""), data.get("newPassword", "")
+            accounts.change_password, profile["id"], data.get("oldPassword", ""), data.get("newPassword", ""), token
         )
     except AccountError as exc:
         return _err(str(exc))
+    _kick_other_sessions(profile["id"], token)
     return web.json_response({"ok": True})
 
 
