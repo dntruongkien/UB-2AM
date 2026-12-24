@@ -12,6 +12,7 @@ python -m unittest discover -s tests       # máy chủ dự án không có pyte
 node tests/test_skill_audio.mjs
 node tests/test_dice_rng.mjs
 node tests/test_input_blur.mjs
+node tests/test_minimap_intel.mjs
 ```
 Biến môi trường: `PORT`, `SNAPSHOT_HZ` (mặc định 60), `UB2AM_DB` (mặc định `data/accounts.db`). Khi thử nghiệm luôn trỏ `UB2AM_DB` sang file tạm.
 
