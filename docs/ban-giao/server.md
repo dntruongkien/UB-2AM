@@ -37,6 +37,9 @@ Bấm đúp `mo-server.bat` (chạy `mo_server.py`): mở server, xin link Cloud
 
 Server nén file chữ (js, css, html, json) khi gửi và cho trình duyệt giữ bản cũ nhưng luôn hỏi lại bằng ETag, nên F5 là thấy code mới.
 
+Three.js r160 nằm sẵn trong `public/vendor/three/` (bản rút gọn, cùng các addon game đang dùng, thêm `SkeletonUtils` và `RoomEnvironment`), nên game không tải gì từ trang ngoài. Cần addon khác thì chép từ gói npm `three
+0.160.0`, thư mục `examples/jsm/`, vào `public/vendor/three/addons/` đúng đường dẫn con; `tests/test_vendor.py` báo nếu thiếu file. Mô hình `.glb` xuất từ Blender thì đừng bật nén Draco, vì chưa có bộ giải nén.
+
 Mở bằng tay:
 ```powershell
 cd D:\DTK\Game
