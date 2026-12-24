@@ -19,8 +19,10 @@ Bảng Esc (`_showOverlay`): lớp `paused` tách bảng tạm dừng (`on-pause
 Bảng mua (`_shopHtml`, `_renderBuy`, `_shopState`): cột theo loại súng khai trong `BUY_COLUMNS`, thêm súng mới thì thêm vào đó và vào `PRICES`. Ảnh súng lấy từ `gunThumb` của Kho đồ theo skin đang trang bị. Phải nạp `gunShowcase.js` bằng `import()` vì file đó đã import `tactical.js`.
 
 ## Đồng bộ và bẫy
-- `WEAPONS`, `ARMORS`, `ARMOR_ABSORB` có ở cả `server/fps_match.py` và `tactical.js`: phải bằng nhau.
-- Client tính trúng đạn; server kiểm lại khoảng cách và tốc độ bắn. Trên map trường, lựu đạn nổ do máy người ném báo (`fps_detonate`).
+- `WEAPONS` (kể cả số đạn và giây nạp), `ARMORS`, `ARMOR_ABSORB` có ở cả `server/fps_match.py` và `tactical.js`: phải bằng nhau.
+- Client tính trúng đạn; server kiểm lại khoảng cách, tốc độ bắn và số đạn, **chưa** kiểm tường che. Trên map trường, lựu đạn nổ do máy người ném báo (`fps_detonate`).
+- Server chặn đi nhanh hơn 5,9 m/s (`_can_reach`; tăng tốc độ chạy trong `tactical.js` thì tăng `MOVE_SPEED`). Mạng khựng tới 3 giây thì được đi bù. Vị trí sai liên tục 1 giây thì tăng `you.fix`, client nhảy về vị trí server đang giữ. Muốn dịch chuyển ai trong trận thì server phải gọi `_reset_move`.
+- Client không báo nạp đạn: server coi như đã nạp khi súng nghỉ bắn đủ lâu (`_use_round`). `you.ammo` trả lại số đạn khi tải lại trang.
 - `close()` dựng lại DOM và cảnh 3D, nên cờ "đã gắn" hay lưới lưu sẵn phải xóa ở đó. Sau trận gọi `_startPractice()`.
 - `window.__fps` là đối tượng game để thử; `window.__fpsShowHitbox = true` hiện vùng trúng đạn.
 - Khi thử mà bỏ bước vẽ, phải gọi `scene.updateMatrixWorld()`, nếu không tia bắn cho kết quả sai.

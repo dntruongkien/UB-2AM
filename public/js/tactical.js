@@ -2857,6 +2857,8 @@ export class TacticalRange {
     net.myId = me.id;
     net.me = me;
     const p = this.p;
+    // Đạn theo server: hiệp mới và súng mới thì đầy, tải lại trang giữa hiệp thì còn bao nhiêu dùng bấy nhiêu
+    const gun = (s) => (me[s] ? { id: me[s], ammo: me.ammo?.[s]?.[0] ?? WEAPONS[me[s]].mag, reserve: me.ammo?.[s]?.[1] ?? WEAPONS[me[s]].reserve } : null);
     // Hồi sinh / hiệp mới: dịch chuyển về điểm xuất phát, nạp đầy đạn
     if (me.spawnSeq !== net.spawnSeq) {
       net.spawnSeq = me.spawnSeq;
@@ -2865,8 +2867,8 @@ export class TacticalRange {
       p.yaw = me.yaw; p.pitch = 0;
       p.deadUntil = 0;
       this._stopSpectate();
-      this.inv.primary = me.primary ? { id: me.primary, ammo: WEAPONS[me.primary].mag, reserve: WEAPONS[me.primary].reserve } : null;
-      this.inv.secondary = me.secondary ? { id: me.secondary, ammo: WEAPONS[me.secondary].mag, reserve: WEAPONS[me.secondary].reserve } : null;
+      this.inv.primary = gun('primary');
+      this.inv.secondary = gun('secondary');
       this.slot = null;
       this._equip(this.inv.primary ? 'primary' : 'secondary', true);
     }
@@ -2877,11 +2879,20 @@ export class TacticalRange {
       p.pos.set(me.x, me.y, me.z);
       p.vel.set(0, 0, 0);
     }
+    // Vị trí mình gửi lên lệch quá xa (thường do mạng đứng lâu): server kéo về chỗ đúng gần nhất
+    if (me.fix !== net.fix) {
+      if (net.fix !== undefined) {
+        p.pos.set(me.x, me.y, me.z);
+        p.vel.set(0, 0, 0);
+        this._toast('Mạng chập chờn, bạn được đưa về vị trí trước đó');
+      }
+      net.fix = me.fix;
+    }
     // Mua súng: đồng bộ súng chính / phụ
     for (const s of ['primary', 'secondary']) {
       const id = me[s];
       if ((this.inv[s]?.id || null) !== (id || null)) {
-        this.inv[s] = id ? { id, ammo: WEAPONS[id].mag, reserve: WEAPONS[id].reserve } : null;
+        this.inv[s] = gun(s);
         if (id) { this.slot = null; this._equip(s, true); }
         else if (this.slot === s) { this.slot = null; this._equip('secondary', true); }
       }
@@ -3068,7 +3079,7 @@ export class TacticalRange {
       const p = this.p;
       const c = this._cur();
       this.send({ type: 'fps_input', x: +p.pos.x.toFixed(3), y: +p.pos.y.toFixed(3), z: +p.pos.z.toFixed(3),
-        yaw: +p.yaw.toFixed(4), pitch: +p.pitch.toFixed(4), crouch: +p.crouch.toFixed(2), weapon: c.w ? c.state.id : this.slot, skin: c.w ? this._skinFor(c.state.id) : null, rl: this.reloadEnd ? 1 : 0, sc: this.scoped ? 1 : 0, ln: this.landings || 0, seq: net.spawnSeq });
+        yaw: +p.yaw.toFixed(4), pitch: +p.pitch.toFixed(4), crouch: +p.crouch.toFixed(2), weapon: c.w ? c.state.id : this.slot, skin: c.w ? this._skinFor(c.state.id) : null, rl: this.reloadEnd ? 1 : 0, sc: this.scoped ? 1 : 0, ln: this.landings || 0, seq: net.spawnSeq, fix: net.fix });
     }
     // Người chơi khác: nội suy lùi 100ms
     const rt = now - 0.1;

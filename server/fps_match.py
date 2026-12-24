@@ -63,15 +63,15 @@ ARMORS = {
 }
 ARMOR_ABSORB = 0.66
 
-# dmg: [[đến_mét, đầu, thân, chân], ...] — phải khớp với public/js/tactical.js
+# dmg: [[đến_mét, đầu, thân, chân], ...]; mag, reserve, reload (băng, dự trữ, giây nạp) — phải khớp với public/js/tactical.js
 WEAPONS = {
-    "ranger": {"slot": "secondary", "price": 0, "rate": 6.5, "pellets": 1, "dmg": [[30, 78, 26, 22], [999, 66, 22, 18]]},
-    "magnum": {"slot": "secondary", "price": 800, "rate": 2.4, "pellets": 1, "dmg": [[30, 159, 55, 46], [999, 145, 50, 43]]},
-    "hornet": {"slot": "primary", "price": 1600, "rate": 13.3, "pellets": 1, "dmg": [[20, 78, 26, 22], [999, 66, 22, 18]]},
-    "breaker": {"slot": "primary", "price": 1800, "rate": 3.5, "pellets": 12, "dmg": [[10, 34, 17, 14], [15, 24, 12, 10], [999, 12, 6, 5]]},
-    "thunder": {"slot": "primary", "price": 2900, "rate": 9.75, "pellets": 1, "dmg": [[999, 160, 40, 34]]},
-    "ghost": {"slot": "primary", "price": 2900, "rate": 11.0, "pellets": 1, "dmg": [[15, 156, 39, 33], [30, 140, 35, 29], [999, 124, 31, 26]]},
-    "longbow": {"slot": "primary", "price": 4700, "rate": 0.75, "pellets": 1, "dmg": [[999, 255, 150, 127]]},
+    "ranger": {"slot": "secondary", "price": 0, "rate": 6.5, "pellets": 1, "mag": 12, "reserve": 36, "reload": 1.75, "dmg": [[30, 78, 26, 22], [999, 66, 22, 18]]},
+    "magnum": {"slot": "secondary", "price": 800, "rate": 2.4, "pellets": 1, "mag": 6, "reserve": 24, "reload": 2.25, "dmg": [[30, 159, 55, 46], [999, 145, 50, 43]]},
+    "hornet": {"slot": "primary", "price": 1600, "rate": 13.3, "pellets": 1, "mag": 30, "reserve": 90, "reload": 2.25, "dmg": [[20, 78, 26, 22], [999, 66, 22, 18]]},
+    "breaker": {"slot": "primary", "price": 1800, "rate": 3.5, "pellets": 12, "mag": 7, "reserve": 21, "reload": 2.2, "dmg": [[10, 34, 17, 14], [15, 24, 12, 10], [999, 12, 6, 5]]},
+    "thunder": {"slot": "primary", "price": 2900, "rate": 9.75, "pellets": 1, "mag": 25, "reserve": 75, "reload": 2.5, "dmg": [[999, 160, 40, 34]]},
+    "ghost": {"slot": "primary", "price": 2900, "rate": 11.0, "pellets": 1, "mag": 30, "reserve": 90, "reload": 2.5, "dmg": [[15, 156, 39, 33], [30, 140, 35, 29], [999, 124, 31, 26]]},
+    "longbow": {"slot": "primary", "price": 4700, "rate": 0.75, "pellets": 1, "mag": 5, "reserve": 10, "reload": 3.7, "dmg": [[999, 255, 150, 127]]},
     "knife": {"slot": "melee", "price": 0, "rate": 2.0, "pellets": 1, "range": 3.0, "light": 50, "heavy": 75},
 }
 UTILS = {
@@ -80,6 +80,16 @@ UTILS = {
     "flash": {"price": 250, "max": 2, "fuse": 0.9},
 }
 SMOKE_DURATION = 15.0
+# Kiểm tra di chuyển. Client tự tính vị trí, server chỉ chặn những bước không thể có.
+MOVE_CHECK = True
+MOVE_SPEED = 5.35 * 1.1  # m/s: chạy nhanh nhất là cầm dao (RUN_SPEED 5 x 1,07 trong tactical.js), cộng 10% sai số
+RISE_SPEED = 6.0  # m/s: nhảy lên 5,3 m/s, leo cầu thang chậm hơn. Rơi xuống thì không giới hạn
+MOVE_SPARE = 3.0  # m: phần dư cho tin tới không đều
+STALL_GAP = 0.2  # im quá ngần này giây là mạng khựng: các tin dồn lại được đi bù đúng quãng đường lúc khựng
+STALL_MAX = 3.0  # chỉ bù tối đa ngần này giây
+STALL_KEEP = 1.0  # phần bù chỉ dùng được trong ngần này giây sau khi có mạng lại
+PULL_AFTER = 1.0  # vị trí sai liên tục quá ngần này giây thì kéo người chơi về chỗ đúng gần nhất
+RELOAD_GRACE = 0.8  # s: tin báo bắn có thể trễ, nên cho nạp đạn sớm hơn thật ngần này
 EYE = 1.62
 EYE_CROUCH = 1.15
 
@@ -151,7 +161,9 @@ class FpsMatch:
             "credits": START_CREDITS, "kills": 0, "deaths": 0, "assists": 0, "dmg": 0,
             "hurtBy": {},  # ai đã gây bao nhiêu sát thương lên người này từ lúc hồi sinh, để tính hỗ trợ
             "lastShot": -10.0, "rl": 0, "sc": 0, "ln": 0, "act": None, "actStart": 0.0, "actBase": 0.0, "lastMove": 0.0, "spawnSeq": 0, "online": True,
+            "ammo": {}, "fix": 0,
         }
+        self._reset_move(p, now)
         self.players[pid] = p
         if self.phase == "warmup":
             self._spawn(p, now)
@@ -206,7 +218,9 @@ class FpsMatch:
         p.update({
             "x": sx + math.cos(yaw) * offset, "y": 0.0, "z": sz - math.sin(yaw) * offset, "yaw": yaw, "pitch": 0.0, "crouch": 0.0,
             "hp": 100, "alive": True, "act": None, "bought": [], "hurtBy": {}, "spawnSeq": p["spawnSeq"] + 1,
+            "ammo": {},
         })
+        self._reset_move(p, now)
         if not p["secondary"]:
             p["secondary"] = DEFAULT_PISTOL
         p["weapon"] = p["primary"] or p["secondary"]
@@ -299,6 +313,34 @@ class FpsMatch:
             events.append({"type": "feed", "text": "Hết hiệp 1 — hai đội đổi phe"})
         return events + self._start_round(now)
 
+    # ------------------------------------------------------------------ kiểm tra di chuyển
+    def _reset_move(self, p, now: float):
+        p.update({"inAt": now, "run": MOVE_SPARE, "rise": MOVE_SPARE, "stall": 0.0, "stallEnd": 0.0, "badSince": None})
+
+    def _refill_move(self, p, now: float):
+        """Mỗi tin vị trí tới thì cộng thêm quãng đường có thể đã đi từ tin trước."""
+        gap = max(0.0, now - p["inAt"])
+        p["inAt"] = now
+        spare = MOVE_SPARE if p["badSince"] is None else 2 * MOVE_SPARE  # đang bị giữ: cho đuổi kịp
+        over = gap - (spare - p["run"]) / MOVE_SPEED  # phần thời gian mà phần dư không chứa hết
+        p["run"] = min(spare, p["run"] + gap * MOVE_SPEED)
+        p["rise"] = min(spare, p["rise"] + gap * RISE_SPEED)
+        if now > p["stallEnd"]:
+            p["stall"] = 0.0
+        if gap > STALL_GAP and over > 0:
+            p["stall"] = min(STALL_MAX, p["stall"] + over)
+            p["stallEnd"] = now + STALL_KEEP
+
+    def _can_reach(self, p, x, y, z) -> bool:
+        """Từ vị trí đang giữ có đi tới đó kịp không. Kịp thì trừ quãng đường đã dùng."""
+        need = max((_dist2d(x, z, p["x"], p["z"]) - p["run"]) / MOVE_SPEED, (y - p["y"] - p["rise"]) / RISE_SPEED, 0.0)
+        if need > p["stall"]:
+            return False
+        p["stall"] -= need
+        p["run"] = max(0.0, p["run"] - _dist2d(x, z, p["x"], p["z"]))
+        p["rise"] = max(0.0, p["rise"] - max(0.0, y - p["y"]))
+        return True
+
     # ------------------------------------------------------------------ input người chơi
     def input(self, pid: str, d: dict, now: float):
         p = self.players.get(pid)
@@ -324,6 +366,9 @@ class FpsMatch:
         buying = self.phase == "buy"
         if buying and d.get("seq") != p["spawnSeq"]:
             return  # tin gửi từ trước khi về điểm xuất phát: vị trí cũ
+        self._refill_move(p, now)
+        if d.get("fix", p["fix"]) != p["fix"]:
+            return  # tin gửi từ trước khi bị kéo về: vị trí cũ
         try:
             x, y, z = float(d["x"]), float(d.get("y", 0)), float(d["z"])
         except (KeyError, TypeError, ValueError):
@@ -339,6 +384,15 @@ class FpsMatch:
             out = _dist2d(x, z, sx, sz) / SPAWN_ZONE
             if out > 1:
                 x, z = sx + (x - sx) / out, sz + (z - sz) / out
+        if MOVE_CHECK and not self._can_reach(p, x, y, z):
+            # Giữ chỗ cũ; vẫn sai mãi thì báo client quay về đó (client theo dõi số "fix")
+            if p["badSince"] is None:
+                p["badSince"] = now
+            elif now - p["badSince"] > PULL_AFTER:
+                p["fix"] += 1
+                self._reset_move(p, now)
+            return
+        p["badSince"] = None
         if math.hypot(x - p["x"], z - p["z"]) > 0.03 or abs(y - p["y"]) > 0.05:
             p["lastMove"] = now
         p["x"], p["y"], p["z"] = x, y, z
@@ -415,6 +469,28 @@ class FpsMatch:
     def _eye(self, p):
         return (p["x"], p["y"] + EYE - (EYE - EYE_CROUCH) * p["crouch"], p["z"])
 
+    def _clip(self, p, slot):
+        """Đạn của súng đang mang ở ô này. Đổi sang súng khác hoặc hồi sinh thì đầy lại, giống client."""
+        c = p["ammo"].get(slot)
+        if not c or c["id"] != p[slot]:
+            w = WEAPONS[p[slot]]
+            c = p["ammo"][slot] = {"id": p[slot], "mag": w["mag"], "reserve": w["reserve"], "last": -10.0}
+        return c
+
+    def _use_round(self, p, wid, now: float) -> bool:
+        """Trừ một viên. Client không báo nạp đạn, nên nghỉ bắn đủ lâu thì coi như đã nạp."""
+        w = WEAPONS[wid]
+        c = self._clip(p, w["slot"])
+        if now - c["last"] >= w["reload"] - RELOAD_GRACE:
+            take = min(w["mag"] - c["mag"], c["reserve"])
+            c["mag"] += take
+            c["reserve"] -= take
+        if c["mag"] <= 0:
+            return False
+        c["mag"] -= 1
+        c["last"] = now
+        return True
+
     def _can_fight(self):
         return self.phase in ("warmup", "live", "planted")
 
@@ -429,6 +505,8 @@ class FpsMatch:
         heavy = bool(d.get("heavy")) and wid == "knife"
         min_gap = 0.75 / (1.0 if heavy else w["rate"])
         if now - p["lastShot"] < min_gap:
+            return []
+        if wid != "knife" and not self._use_round(p, wid, now):
             return []
         p["lastShot"] = now
         p["act"] = None  # bắn thì ngừng đặt / gỡ bom
@@ -827,6 +905,8 @@ class FpsMatch:
             return None
         return {"id": pid, "squad": p["squad"], "side": self.side_of(p["squad"]), "credits": p["credits"],
                 "primary": p["primary"], "secondary": p["secondary"], "utils": dict(p["utils"]),
+                "ammo": {s: [self._clip(p, s)[k] for k in ("mag", "reserve")] for s in ("primary", "secondary") if p[s]},
+                "fix": p["fix"],
                 "refund": {b["item"]: b["paid"] for b in p["bought"]} if self.phase in ("warmup", "buy") else {},
                 "spawnSeq": p["spawnSeq"], "zone": [*self.spawns[self.side_of(p["squad"])][:2], SPAWN_ZONE], "alive": p["alive"], "hp": p["hp"], "armor": p["armor"], "armorMax": p["armorMax"],
                 "x": p["x"], "y": p["y"], "z": p["z"], "yaw": p["yaw"],

@@ -1,10 +1,11 @@
 import os
+import re
 import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from server.fps_match import FpsMatch, SITES, PLANT_TIME, DEFUSE_TIME, BUY_TIME, BOMB_TIME, END_TIME, ROUND_TIME, SPAWN_ZONE
+from server.fps_match import FpsMatch, SITES, PLANT_TIME, DEFUSE_TIME, BUY_TIME, BOMB_TIME, END_TIME, ROUND_TIME, SPAWN_ZONE, WEAPONS
 
 
 def run(m, t0, seconds, step=0.05):
@@ -14,6 +15,11 @@ def run(m, t0, seconds, step=0.05):
         t += step
         ev += m.tick(t, step)
     return t, ev
+
+
+def put(m, pid, x, z, t):
+    """Đặt người chơi vào chỗ cần thử, không tính là đi tới đó."""
+    m.players[pid].update(x=x, y=0.0, z=z, lastMove=t)
 
 
 class FpsMatchTest(unittest.TestCase):
@@ -179,12 +185,12 @@ class FpsMatchTest(unittest.TestCase):
     def test_plant_then_defuse(self):
         t, _ = run(self.m, 0, BUY_TIME + 0.1)
         sx, sz, _ = SITES["A"]
-        self.m.input("a", {"x": sx, "z": sz, "yaw": 0}, t)
+        put(self.m, "a", sx, sz, t)
         self.assertIsNone(self.m.action("a", "plant", True, t + 0.01))
         t, ev = run(self.m, t, PLANT_TIME + 0.2)
         self.assertEqual(self.m.phase, "planted")
         self.assertTrue(any(e["type"] == "planted" for e in ev))
-        self.m.input("d", {"x": sx + 1, "z": sz}, t)
+        put(self.m, "d", sx + 1, sz, t)
         self.assertIsNone(self.m.action("d", "defuse", True, t + 0.01))
         t, ev = run(self.m, t, DEFUSE_TIME + 0.2)
         self.assertTrue(any(e["type"] == "round_end" and e["reason"] == "defuse" for e in ev))
@@ -192,11 +198,11 @@ class FpsMatchTest(unittest.TestCase):
     def _planted(self):
         t, _ = run(self.m, 0, BUY_TIME + 0.1)
         sx, sz, _ = SITES["A"]
-        self.m.input("a", {"x": sx, "z": sz}, t)
+        put(self.m, "a", sx, sz, t)
         self.m.action("a", "plant", True, t + 0.01)
         t, _ = run(self.m, t, PLANT_TIME + 0.2)
         self.assertEqual(self.m.phase, "planted")
-        self.m.input("d", {"x": sx + 1, "z": sz}, t)
+        put(self.m, "d", sx + 1, sz, t)
         return t
 
     def test_half_defuse_is_kept(self):
@@ -231,7 +237,7 @@ class FpsMatchTest(unittest.TestCase):
     def test_moving_cancels_plant_and_bomb_explodes(self):
         t, _ = run(self.m, 0, BUY_TIME + 0.1)
         sx, sz, _ = SITES["B"]
-        self.m.input("a", {"x": sx, "z": sz}, t)
+        put(self.m, "a", sx, sz, t)
         self.m.action("a", "plant", True, t + 0.01)
         t, _ = run(self.m, t, 1.0)
         self.m.input("a", {"x": sx + 0.5, "z": sz}, t)
@@ -264,6 +270,121 @@ class FpsMatchTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MoveAndAmmoCheckTest(unittest.TestCase):
+    """Server chặn chạy quá nhanh và bắn quá số đạn, nhưng không phạt người mạng yếu."""
+
+    def setUp(self):
+        self.m = FpsMatch(0.0, "campus")
+        self.m.join("a", "Atk", 0.0)
+        self.m.join("d", "Def", 0.0)
+        self.t, _ = run(self.m, 0, BUY_TIME + 0.1)
+        self.p = self.m.players["a"]
+        put(self.m, "a", 0.0, 0.0, self.t)
+        self.m._reset_move(self.p, self.t)
+
+    def send(self, t, x, y=0.0, **extra):
+        self.m.input("a", {"x": x, "y": y, "z": 0.0, "fix": self.p["fix"], **extra}, t)
+
+    def run_for(self, seconds, speed, x=0.0, step=0.05):
+        """Chạy đều theo trục x, mỗi tin cách nhau step giây."""
+        for _ in range(round(seconds / step)):
+            self.t += step
+            x += speed * step
+            self.send(self.t, x)
+        return x
+
+    def test_normal_run_is_never_held(self):
+        x = self.run_for(10, 5.35)
+        self.assertAlmostEqual(self.p["x"], x)
+        self.assertEqual(self.p["fix"], 0)
+
+    def test_teleport_is_ignored_then_pulled_back(self):
+        self.t += 0.05
+        self.send(self.t, 60.0)
+        self.assertEqual(self.p["x"], 0.0)
+        for _ in range(24):
+            self.t += 0.05
+            self.send(self.t, 60.0)
+        self.assertEqual((self.p["x"], self.p["fix"]), (0.0, 1))
+        self.assertEqual(self.m.private_state("a")["fix"], 1)
+        self.send(self.t + 0.05, 1.0, fix=0)  # tin gửi trước khi client biết mình bị kéo về
+        self.assertEqual(self.p["x"], 0.0)
+        self.send(self.t + 0.05, 0.2)
+        self.assertEqual(self.p["x"], 0.2)
+
+    def test_speed_hack_gains_nothing(self):
+        for step in (0.05, 0.25, 0.5):  # gửi thưa ra cũng không được cộng thêm quãng đường
+            with self.subTest(step=step):
+                self.setUp()
+                self.run_for(8, 9.0, step=step)
+                self.assertLess(self.p["x"], 8 * 5.9 + 3.1)
+                self.assertGreater(self.p["fix"], 0)
+
+    def test_two_second_stall_is_forgiven(self):
+        x = self.run_for(1, 5.35)
+        sent = self.t
+        self.t += 2.0
+        for i in range(1, 41):  # 40 tin bị dồn tới cùng lúc
+            self.send(self.t + i * 0.001, x + 5.35 * 0.05 * i)
+        self.assertAlmostEqual(self.p["x"], x + 5.35 * 2.0)
+        self.assertEqual(self.p["fix"], 0)
+        self.assertGreater(self.t, sent)
+
+    def test_jump_and_fall_allowed_but_not_flying_up(self):
+        self.t += 0.05
+        self.send(self.t, 0.0, 0.83)
+        self.assertEqual(self.p["y"], 0.83)
+        self.t += 0.05
+        self.send(self.t, 0.0, 12.0)
+        self.assertEqual(self.p["y"], 0.83)
+        self.p["y"] = 9.0
+        self.send(self.t + 0.05, 0.0, 0.0)
+        self.assertEqual(self.p["y"], 0.0)
+
+    def fire(self, weapon):
+        return bool(self.m.shot("a", {"weapon": weapon}, self.t))
+
+    def test_magazine_needs_a_reload(self):
+        self.p["primary"] = "thunder"
+        shots = 0
+        for _ in range(60):
+            self.t += 1 / 9.75
+            shots += self.fire("thunder")
+        self.assertLess(shots, 60)
+        self.assertGreaterEqual(shots, 25)
+
+    def test_ammo_runs_out_and_refills_next_life(self):
+        shots = 0
+        for _ in range(80):  # nghỉ đủ lâu để nạp giữa các phát, vẫn chỉ có 12 + 36 viên
+            self.t += 2.0
+            shots += self.fire("ranger")
+        self.assertEqual(shots, 48)
+        self.assertEqual(self.m.private_state("a")["ammo"]["secondary"], [0, 0])
+        self.m._spawn(self.p, self.t)
+        self.t += 1
+        self.assertTrue(self.fire("ranger"))
+
+    def test_early_reload_is_not_punished(self):
+        self.p["primary"] = "thunder"
+        for burst in (10, 25):
+            for _ in range(burst):
+                self.t += 1 / 9.75
+                self.assertTrue(self.fire("thunder"))
+            self.t += 2.5 - 0.5  # phát cuối tới trễ nửa giây nên khoảng nghỉ trông ngắn hơn lúc nạp
+        self.t += 0.5
+        self.assertTrue(self.fire("thunder"))
+
+    def test_weapon_numbers_match_client(self):
+        with open(os.path.join(os.path.dirname(__file__), "..", "public", "js", "tactical.js"), encoding="utf8") as f:
+            src = f.read()
+        for wid, w in WEAPONS.items():
+            if wid == "knife":
+                continue
+            block = re.search(r"\n  %s: \{\n.*?\n  \},\n" % wid, src, re.S).group()
+            for key in ("rate", "mag", "reserve", "reload"):
+                self.assertEqual(float(re.search(r"\b%s: ([\d.]+)" % key, block).group(1)), w[key], (wid, key))
 
 
 class FpsRoomsTest(unittest.TestCase):
