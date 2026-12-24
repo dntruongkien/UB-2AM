@@ -296,6 +296,7 @@ function connectWS() {
       resetToHome();
     } else if (msg.type === 'error') {
       document.getElementById('home-error').textContent = msg.message;
+      document.getElementById('lobby-msg').textContent = msg.message;
     } else if (msg.type === 'room_state') {
       handleRoomState(msg.room);
     } else if (msg.type === 'room_list') {
@@ -1176,6 +1177,12 @@ function handleRoomState(room) {
 
     const blues = room.players.filter((p) => p.team === 'blue');
     const reds = room.players.filter((p) => p.team === 'red');
+    // Server cũng chặn; ở đây chỉ báo trước lý do
+    const teamEmpty = !blues.length || !reds.length;
+    document.getElementById('btn-goto-select').disabled = teamEmpty;
+    document.getElementById('lobby-msg').textContent = teamEmpty
+      ? 'Mỗi đội cần ít nhất 1 người để bắt đầu.'
+      : '';
     document.getElementById('blue-count').textContent = blues.length;
     document.getElementById('red-count').textContent = reds.length;
     const totalEl = document.getElementById('lobby-total-count');
@@ -1666,7 +1673,9 @@ function updateHUD(snap) {
     const losingTeam = snap.surrenderedTeam === 'blue' ? 'Xanh' : 'Đỏ';
     document.getElementById('end-subtitle').textContent = snap.endReason === 'surrender'
       ? `Đội ${losingTeam} đã đầu hàng. Đang quay về phòng...`
-      : `Đội ${winningTeam} đã phá hủy Nhà chính.`;
+      : snap.endReason === 'team_left'
+        ? `Đội ${winningTeam === 'Xanh' ? 'Đỏ' : 'Xanh'} đã rời trận hết.`
+        : `Đội ${winningTeam} đã phá hủy Nhà chính.`;
     const surrenderEnded = snap.endReason === 'surrender';
     const backButton = document.getElementById('btn-back-lobby');
     backButton.classList.toggle('hidden', !surrenderEnded && currentRoom?.hostId !== myId);

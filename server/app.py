@@ -410,6 +410,10 @@ async def ws_handler(request: web.Request):
             elif mtype == "goto_select":
                 room = room_manager.get_room_by_player(player_id)
                 if room and room.host_id == player_id:
+                    err = room.start_error()
+                    if err:
+                        await send_json(conn, {"type": "error", "message": err})
+                        continue
                     room.state = "select"
                     for p in room.players.values():
                         p.ready = False
@@ -425,6 +429,10 @@ async def ws_handler(request: web.Request):
             elif mtype == "start_match":
                 room = room_manager.get_room_by_player(player_id)
                 if room and room.host_id == player_id:
+                    err = room.start_error()
+                    if err:
+                        await send_json(conn, {"type": "error", "message": err})
+                        continue
                     specs = [
                         {"id": p.id, "name": p.name, "team": p.team, "hero_id": p.hero_id}
                         for p in room.players.values()

@@ -29,6 +29,12 @@ class Room:
     def team_count(self, team: str) -> int:
         return sum(1 for p in self.players.values() if p.team == team)
 
+    def start_error(self) -> str:
+        """Lý do chưa thể chọn tướng / bắt đầu trận; chuỗi rỗng là được."""
+        if not self.team_count("blue") or not self.team_count("red"):
+            return "Mỗi đội cần ít nhất 1 người."
+        return ""
+
     def to_dict(self) -> dict:
         return {
             "code": self.code,
@@ -152,7 +158,20 @@ class RoomManager:
             return None
         if room.host_id == player_id:
             room.host_id = next(iter(room.players))
+        if room.start_error():
+            self._team_emptied(room)
         return room
+
+    @staticmethod
+    def _team_emptied(room: Room):
+        """Một đội vừa hết người: đang đấu thì đội còn lại thắng, đang chọn tướng thì về sảnh."""
+        if room.state == "playing" and room.engine and not room.engine.winner:
+            room.engine.winner = "blue" if room.team_count("blue") else "red"
+            room.engine.end_reason = "team_left"
+        elif room.state == "select":
+            room.state = "lobby"
+            for p in room.players.values():
+                p.ready = False
 
     def list_rooms(self):
         out = []
