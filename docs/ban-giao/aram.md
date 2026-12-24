@@ -29,6 +29,10 @@ Số liệu nằm trong `shared/game_config.json`. Hệ số từng chiêu (`dam
 - Đăng: địch bị khiêu khích phải đánh thường Đăng, không dùng được chiêu hay Tốc Biến. Chỉ tướng địch làm tăng Nộ.
 - Kunai R của Bách: đổi `width` trong config là cả vùng trúng lẫn hình cùng đổi.
 
+## Lên cấp
+- `expTable` là tổng EXP để đạt từng cấp. Cấp 2 đến 9 giữ nhịp cũ; từ cấp 10 đến 15 mỗi cấp cần 500 EXP, gần bằng cấp 9 (490). Trước đây tăng dần từ 580 tới 1180, chủ dự án thấy quá chậm (25/12). Số 500 là Claude chọn.
+- Bot đấu 5v5: cấp 15 từ khoảng 13 phút còn 8,5 phút; 2v2: từ khoảng 21 phút còn 13 phút.
+
 ## Luật phòng
 - Mỗi đội cần ít nhất 1 người mới được chọn tướng và bắt đầu trận (giống VALORANT). Muốn thử tướng một mình thì mở thêm một cửa sổ khác vào cùng phòng.
 - Cả đội rời trận (bấm thoát, hoặc mất kết nối quá 60 giây) thì đội còn lại thắng, `end_reason = "team_left"`. Đội còn lại được lưu trận thắng; người đã rời chưa bị tính thua, chờ chủ dự án quyết.
