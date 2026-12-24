@@ -42,6 +42,9 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
         for ws in self.ws.values():
             await ws.close()
         await self.client.close()
+        for t in list(self.m.pending_leave.values()):
+            t.cancel()
+        self.m.pending_leave.clear()
 
     async def got(self, who, kind):
         """Các tin loại `kind` đã tới máy này."""

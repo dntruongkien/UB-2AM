@@ -32,6 +32,7 @@ with socket.socket() as _s:  # cổng trống bất kỳ, để chạy nhiều l
 BASE = f"http://127.0.0.1:{PORT}"
 # Mặc định rút ngắn các quãng chờ của VALORANT; luật và thứ tự hiệp giữ nguyên
 SHORT = {"BUY_TIME": 2.0, "BOMB_TIME": 9.0, "END_TIME": 1.0, "GAMEOVER_TIME": 3.0}
+TELEPORT = {"MOVE_CHECK": False}  # bot nhảy thẳng tới chỗ cần thử; kiểm tra di chuyển có test riêng trong tests/test_fps_match.py
 SERVER = """
 import sys
 sys.path.insert(0, sys.argv[1])
@@ -373,7 +374,7 @@ def main():
         log_path = Path(tmp) / "server.log"
         env = {**os.environ, "PORT": str(PORT), "UB2AM_DB": str(Path(tmp) / "t.db"), "PYTHONIOENCODING": "utf-8"}
         with open(log_path, "w", encoding="utf-8") as log:
-            srv = subprocess.Popen([sys.executable, "-c", SERVER % ({} if args.gio_that else SHORT), str(ROOT), str(PORT)], env=env, stdout=log, stderr=log)
+            srv = subprocess.Popen([sys.executable, "-c", SERVER % {**({} if args.gio_that else SHORT), **TELEPORT}, str(ROOT), str(PORT)], env=env, stdout=log, stderr=log)
             t0 = time.time()
             try:
                 asyncio.run(run(args))
