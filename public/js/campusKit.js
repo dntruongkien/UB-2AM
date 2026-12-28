@@ -384,6 +384,13 @@ export class CampusMaterials {
       uVisInv: { value: new THREE.Vector3(1, 1, 1) },
       uNoise: { value: this.tex.cloud },
       uShade: { value: new THREE.Vector3(...shade) },
+      // Ánh sáng nướng sẵn (campusLight.js); uBaked = 0 thì dùng độ thoáng trời ở trên
+      uBaked: { value: 0 },
+      uLight: { value: blank },
+      uLightDir: { value: blank },
+      uLightMin: { value: new THREE.Vector3() },
+      uLightInv: { value: new THREE.Vector3(1, 1, 1) },
+      uLightScale: { value: 1 },
     };
     // Bầu trời thu nhỏ để kính và inox phản chiếu
     this.env = canvasTex(256, 128, (g, w, h) => {
@@ -419,7 +426,7 @@ export class CampusMaterials {
       const sway = fx === 'leaf' || fx === 'cloth';
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
-          varying vec3 vCampusPos; varying float vFold;
+          varying vec3 vCampusPos; varying vec3 vCampusN; varying float vFold;
           uniform float uTime; ${sway ? 'attribute float sway;' : ''}`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           vFold = 0.0;
@@ -439,37 +446,80 @@ export class CampusMaterials {
           #ifdef USE_INSTANCING
             campusP = instanceMatrix * campusP;
           #endif
-          vCampusPos = (modelMatrix * campusP).xyz;`);
+          vCampusPos = (modelMatrix * campusP).xyz;
+          vCampusN = normal; // hình tĩnh đã nằm theo toạ độ map`);
       let fs = sh.fragmentShader
         .replace('#include <common>', `#include <common>
           precision highp sampler3D;
-          varying vec3 vCampusPos; varying float vFold;
+          varying vec3 vCampusPos; varying vec3 vCampusN; varying float vFold;
           uniform sampler3D uVis; uniform vec3 uVisMin; uniform vec3 uVisInv;
           uniform sampler2D uNoise; uniform float uTime; uniform vec3 uShade;
           float campusSky(vec3 n) {
             vec3 q = (vCampusPos + n * 0.85 - uVisMin) * uVisInv;
             return texture(uVis, clamp(q, 0.001, 0.999)).r;
+          }
+          uniform float uBaked; uniform sampler3D uLight; uniform sampler3D uLightDir;
+          uniform vec3 uLightMin; uniform vec3 uLightInv; uniform float uLightScale;
+          // rgb: ánh sáng tới mặt có pháp tuyến n (1 = sân trống dưới trời), a: nắng rọi tới
+          vec4 campusLight(vec3 n) {
+            vec3 q = clamp((vCampusPos + n * 0.5 - uLightMin) * uLightInv, 0.0, 1.0);
+            vec4 l = texture(uLight, q);
+            #ifdef LAMBERT
+              // Đồ họa Thấp: bớt một lần đọc ảnh, coi như sáng chủ yếu từ trên xuống
+              float side = 1.0 + 0.4 * n.y * smoothstep(0.2, 0.7, l.g);
+            #else
+              float side = max(0.12, 1.0 + dot(texture(uLightDir, q).rgb * 2.0 - 1.0, n));
+            #endif
+            vec3 e = l.rgb * l.rgb * uLightScale * side;
+            // Trong phòng có đèn, mắt cũng quen dần chỗ tối: nâng phần tối, giữ nguyên phần sáng
+            return vec4(sqrt(e * e + vec3(0.27, 0.265, 0.25)) * vec3(0.97, 1.0, 1.05), l.a);
+          }
+          // Nén chỗ quá sáng để tường nắng còn giữ màu sơn, không cháy trắng
+          vec3 campusTone(vec3 c) {
+            vec3 hi = 0.62 + 0.40 * (1.0 - exp(-(c - 0.62) / 0.40));
+            return mix(c, hi, step(0.62, c));
           }`)
         .replace('#include <map_fragment>', `#include <map_fragment>
           {
             float n1 = texture2D(uNoise, vCampusPos.xz * 0.017 + vCampusPos.y * 0.023).r;
-            float n2 = texture2D(uNoise, vec2(vCampusPos.x + vCampusPos.z, vCampusPos.y * 1.6) * 0.09).r;
+            #ifdef LAMBERT
+              float n2 = n1;
+            #else
+              float n2 = texture2D(uNoise, vec2(vCampusPos.x + vCampusPos.z, vCampusPos.y * 1.6) * 0.09).r;
+            #endif
             diffuseColor.rgb *= 0.90 + 0.13 * n1 + 0.09 * n2;
             diffuseColor.rgb *= 1.0 + 0.20 * vFold;
+            // Chân tường sậm dần vì bụi và bóng sát đất
+            if (uBaked > 0.5) diffuseColor.rgb *= 1.0 - 0.2 * smoothstep(0.55, 0.0, vCampusPos.y) * (1.0 - abs(normalize(vCampusN).y));
           }`)
         .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
-          float skyV = campusSky(inverseTransformDirection(normal, viewMatrix));
+          vec3 campusN = inverseTransformDirection(normal, viewMatrix);
+          float skyV;
+          float sunV; // Tắt bóng đổ: chỗ khuất vẫn không bị nắng rọi xuyên mái
+          if (uBaked > 0.5) {
+            vec4 cl = campusLight(campusN);
+            skyV = min(1.0, dot(cl.rgb, vec3(0.34)));
+            sunV = smoothstep(0.2, 0.8, cl.a);
+            #if defined( RE_IndirectDiffuse )
+              irradiance = cl.rgb * 2.6;
+            #endif
+            reflectedLight.directDiffuse *= 1.12;
+          } else {
+            skyV = campusSky(campusN);
+            sunV = smoothstep(0.3, 0.8, skyV);
+            #if defined( RE_IndirectDiffuse )
+              irradiance *= mix(uShade, vec3(1.0), skyV);
+            #endif
+          }
           #if ! defined( USE_SHADOWMAP ) || NUM_DIR_LIGHT_SHADOWS == 0
-            // Tắt bóng đổ: chỗ khuất trời vẫn không bị nắng rọi xuyên mái
-            reflectedLight.directDiffuse *= smoothstep(0.3, 0.8, skyV);
-          #endif
-          #if defined( RE_IndirectDiffuse )
-            irradiance *= mix(uShade, vec3(1.0), skyV);
+            reflectedLight.directDiffuse *= sunV;
           #endif`)
         .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
           #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
             radiance *= 0.25 + 0.75 * skyV;
-          #endif`);
+          #endif`)
+        .replace('#include <opaque_fragment>', `if (uBaked > 0.5) outgoingLight = campusTone(outgoingLight);
+          #include <opaque_fragment>`);
       if (fx === 'leaf') {
         // Lá: pháp tuyến theo tán cây (không lật theo mặt sau) + chút sáng xuyên lá
         fs = fs.replace('#include <normal_fragment_begin>', `

@@ -157,32 +157,6 @@ export function growTree(B, mats, { x, y = 0, z, trunkR, trunkH, canopy, tint = 
   }
 }
 
-// Bụi cây / hàng rào cây cắt tỉa trong một hộp
-export function growHedge(B, mats, x, y, z, w, h, d, seed = 1, tint = 0xd8ffc8) {
-  const rng = makeRng(seed * 131 + 7);
-  const n = Math.round((w * d + (w + d) * h) * 13);
-  const col = C(tint);
-  const c = new THREE.Vector3(x, y - h, z);
-  for (let i = 0; i < n; i++) {
-    const p = new THREE.Vector3(x + (rng() - 0.5) * w, y + (0.35 + rng() * 0.65) * h, z + (rng() - 0.5) * d);
-    leafCards(B, mats.leaf, p, 0.05, 1, c, 0.42, rng, col, 0.25);
-  }
-}
-
-// Cây tùng tháp: nón lá xếp tầng
-export function growCypress(B, mats, x, y, z, h, r, seed = 1) {
-  const rng = makeRng(seed * 977 + 3);
-  const c = new THREE.Vector3(x, y, z);
-  B.tube(mats.bark, [x, y, z], [x, y + 0.4, z], 0.07, 0.06, 5);
-  const col = C(0x9fd08c);
-  for (let i = 0; i < 300; i++) {
-    const t = rng() * rng() * 0.45 + rng() * 0.55;
-    const rr = r * (1 - t) * (0.75 + rng() * 0.3);
-    const a = rng() * 6.283;
-    leafCards(B, mats.leaf, new THREE.Vector3(x + Math.cos(a) * rr, y + 0.16 + t * h, z + Math.sin(a) * rr), 0.04, 1, c, 0.24, rng, col, 0.2);
-  }
-}
-
 // Cau / cọ cảnh
 export function growPalm(B, mats, x, y, z, h, seed = 1) {
   const rng = makeRng(seed * 331 + 5);
