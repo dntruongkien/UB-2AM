@@ -12,9 +12,11 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { loadBakedLight } from './campusLight.js';
+import { photoTex, growShrubs, growCycad, growCone, dressBridge, dressGym, dressElevator, paintCourts } from './campusDetails.js';
 import { CampusMaterials, Batcher, buildSkyVisibility, canvasTex, textTex, makeRng, LOW_END } from './campusKit.js';
 import {
-  buildSky, buildTown, parkVehicles, buildTraffic, buildLife, growTree, growHedge, growCypress, HORIZON, SUN_DIR,
+  buildSky, buildTown, parkVehicles, buildTraffic, buildLife, growTree, HORIZON, SUN_DIR,
 } from './campusWorld.js';
 import { buildParkedCars } from './campusCars.js';
 
@@ -43,10 +45,12 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
   const M = new CampusMaterials();
   const T = M.tex;
   const B = new Batcher();
-  const plaster = (color, rough = 0.86) => M.std({ color, map: T.plaster, meters: 4, rough });
+  const plasterBump = photoTex('vua', { noi: true });
+  plasterBump.repeat.set(2.5, 2.5);
+  const plaster = (color, rough = 0.86) => M.std({ color, map: T.plaster, normalMap: plasterBump, meters: 4, rough });
 
   // ---------------- Bảng vật liệu theo ảnh thật: tường vàng kem, chỉ vàng nghệ, mái tôn đỏ hồng ----------------
-  const matWall = plaster(0xfff2cb);
+  const matWall = plaster(0xffeebc);
   const matWallTrim = plaster(0xfff8e2);
   const matGold = plaster(0xf2b526, 0.7);
   const matCeiling = plaster(0xfdf8ea, 0.95);
@@ -58,27 +62,65 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
   const matGraniteDark = M.std({ color: 0x5a5f68, map: T.granite, meters: 1.2, rough: 0.35, env: 0.4 });
   const matGraniteBrown = M.std({ color: 0x9a7358, map: T.granite, meters: 1.2, rough: 0.4, env: 0.35 });
   const matStair = M.std({ color: 0xd2cdc6, map: T.granite, meters: 1.6, rough: 0.55, env: 0.15 });
-  const matRoof = M.std({ color: 0xb9596a, map: T.metalRoof, meters: 1.2, rough: 0.5, metal: 0.1, env: 0.3 });
-  const matRoofE = M.std({ color: 0xc8404a, map: T.metalRoof, meters: 1.2, rough: 0.5, metal: 0.1, env: 0.3 });
+  // Bề mặt dựng bằng Blender (docs/ban-giao/cong-cu/blender/be-mat-truong.py)
+  const roofPhoto = { map: photoTex('ton', { fallback: T.metalRoof }), normalMap: photoTex('ton', { noi: true }), meters: 1.2 };
+  const matRoof = M.std({ color: 0xb23a40, ...roofPhoto, rough: 0.55, metal: 0.05, env: 0.25 });
+  const matRoofGym = M.std({ color: 0x6fa096, ...roofPhoto, rough: 0.5, metal: 0.1, env: 0.35, side: THREE.DoubleSide });
   const matRoofTeal = M.std({ color: 0x2f8784, map: T.metalRoof, meters: 1.2, rough: 0.45, metal: 0.15, env: 0.35, side: THREE.DoubleSide });
   const matRoofBlue = M.std({ color: 0x3f7fd6, map: T.metalRoof, meters: 1.2, rough: 0.45, metal: 0.15, env: 0.35 });
-  const matGlass = M.std({ color: 0x26343f, rough: 0.08, metal: 0.35, env: 1.1 });
+  const matGlass = M.std({ color: 0x34454f, rough: 0.07, metal: 0.4, env: 1.25 });
   const matFrameWhite = M.std({ color: 0xf5f5f0, rough: 0.5 });
+  // Kính cửa sổ: 8 kiểu trong một ảnh (rèm kéo hé, trong lớp tối, đèn trong phòng), hàng dưới cho cửa lớn, hàng trên cho ô thoáng
+  const matPane = M.std({
+    rough: 0.09, metal: 0.25, env: 1.0,
+    map: canvasTex(1024, 384, (g) => {
+      const rng = makeRng(505);
+      for (let i = 0; i < 8; i++) {
+        const x = i * 128;
+        for (const [y, h] of [[0, 256], [256, 128]]) {
+          const grd = g.createLinearGradient(0, y, 0, y + h);
+          grd.addColorStop(0, ['#51616b', '#6b7a82', '#475660', '#5c6d78'][i % 4]);
+          grd.addColorStop(1, ['#2a343b', '#3a464e', '#262f36', '#343f47'][i % 4]);
+          g.fillStyle = grd;
+          g.fillRect(x, y, 128, h);
+          const cover = [0.42, 0, 0.7, 0.25, 0, 1, 0.5, 0][i];
+          if (cover) {
+            // Rèm vải kem xếp nếp
+            for (let c = 0; c < 128 * cover; c += 9) {
+              const v = 150 + ((rng() * 42) | 0);
+              g.fillStyle = `rgba(${v + 8},${v},${v - 22},0.82)`;
+              g.fillRect(i % 2 ? x + 128 - c - 9 : x + c, y, 9, h);
+            }
+          }
+          g.fillStyle = 'rgba(210,230,245,0.13)';
+          g.beginPath(); g.moveTo(x + 20, y + h); g.lineTo(x + 74, y); g.lineTo(x + 104, y); g.lineTo(x + 50, y + h); g.fill();
+        }
+      }
+    }, { repeat: false }),
+  });
+  const paneUv = (seed, tall) => {
+    const i = Math.abs(Math.round(seed * 13.7)) % 8;
+    const [u0, u1] = [(i + 0.03) / 8, (i + 0.97) / 8];
+    const [v0, v1] = tall ? [0.345, 0.99] : [0.01, 0.325];
+    return [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+  };
   const matFrameDark = M.std({ color: 0x3a342f, rough: 0.5, metal: 0.2 });
   const matDoorDark = M.std({ color: 0x4a4038, rough: 0.6 });
   const matSteel = M.std({ color: 0x33485c, rough: 0.5, metal: 0.35, env: 0.4 });
-  const matBridgeSteel = M.std({ color: 0x71808e, rough: 0.45, metal: 0.4, env: 0.5 });
-  const matRail = M.std({ color: 0xa9b3bf, rough: 0.4, metal: 0.45, env: 0.6 });
+  const matBridgeSteel = M.std({ color: 0x4d5a68, rough: 0.45, metal: 0.35, env: 0.5 });
+  const matRail = M.std({ color: 0x8d98a4, rough: 0.4, metal: 0.4, env: 0.6 });
   const matChrome = M.std({ color: 0xe8edf2, rough: 0.16, metal: 0.9, env: 1.3 });
   const matFence = M.std({ color: 0x1f6652, rough: 0.5, metal: 0.25, env: 0.3 });
-  const matPoly = M.std({ color: 0xf4f8fb, transparent: true, opacity: 0.42, rough: 0.2, env: 0.5, side: THREE.DoubleSide, depthWrite: false });
+  const matPoly = M.std({ color: 0xc4e2e8, transparent: true, opacity: 0.4, rough: 0.2, env: 0.5, side: THREE.DoubleSide, depthWrite: false });
   matPoly.userData.noShadow = true;
   const matLamp = M.std({ color: 0xffffff, emissive: 0xfff3d0, emissiveIntensity: 0.9, rough: 0.4 });
   const matCrate = M.std({ map: T.crate, rough: 0.85 });
-  const matAsphalt = M.std({ map: T.asphalt, meters: 4, rough: 0.96 });
-  const matPaver = M.std({ map: T.paver, meters: 6, rough: 0.88 });
+  const matAsphalt = M.std({ color: 0xe4e4e6, map: photoTex('nhua', { fallback: T.asphalt }), normalMap: photoTex('nhua', { noi: true }), meters: 2.4, rough: 0.92 });
+  matAsphalt.color.multiplyScalar(1.7); // nhựa đường cũ bạc màu
+  const matPaver = M.std({ map: photoTex('gach', { fallback: T.paver }), normalMap: photoTex('gach', { noi: true }), meters: 6, rough: 0.82 });
   const matSidewalk = M.std({ map: T.sidewalk, meters: 3.2, rough: 0.85 });
-  const matGrass = M.std({ map: T.grass, meters: 5, rough: 1 });
+  const matSoil = M.std({ color: 0x6d5642, map: T.concrete, meters: 1.2, rough: 1 });
+  const matGrass = M.std({ color: 0xc4c8b0, map: T.grass, meters: 5, rough: 1 });
   const matLine = (color) => {
     const m = M.std({ color, rough: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     m.userData.noShadow = true;
@@ -123,11 +165,15 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
     m.userData.sway = true;
     return m;
   };
+  const barkPhoto = { map: photoTex('vo', { fallback: T.bark }), normalMap: photoTex('vo', { noi: true }) };
   const plants = {
-    leaf: foliage(T.leaf),
+    leaf: foliage(photoTex('la', { fallback: T.leaf, repeat: false })),
     palm: foliage(T.palm),
-    bark: M.std({ map: T.bark, meters: 1.6, rough: 0.95 }),
-    lime: M.std({ color: 0xf3f1ea, map: T.bark, meters: 1.6, rough: 0.95 }),
+    bark: M.std({ ...barkPhoto, meters: 1.6, rough: 0.95 }),
+    bui: foliage(photoTex('bui', { fallback: T.leaf, repeat: false })),
+    tue: foliage(photoTex('tue', { fallback: T.palm, repeat: false })),
+    tung: foliage(photoTex('tung', { fallback: T.leaf, repeat: false })),
+    lime: M.std({ color: 0xd8d4c8, normalMap: barkPhoto.normalMap, meters: 1.6, rough: 0.95 }),
   };
   const town = {
     ...plants,
@@ -158,7 +204,7 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
   const addBox = (w, h, d, mat, x, y0, z, collide = true, raycast = true, opt = undefined) => {
     const y = y0 + liftY;
     if (mat) B.box(mat, w, h, d, x, y, z, opt);
-    if (raycast) proxy(unitBox, (m) => { m.scale.set(w, h, d); m.position.set(x, y, z); });
+    if (raycast) proxy(unitBox, (m) => { m.scale.set(w, h, d); m.position.set(x, y, z); m.userData.mat = mat; }); // mat: cho công cụ nướng ánh sáng
     if (collide) {
       colliders.push({
         minX: x - w / 2, maxX: x + w / 2,
@@ -414,7 +460,7 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
   for (let z = -46; z <= 48; z += 7.2) {
     if (z > gateZ - 11 && z < gateZ + 11) continue;
     deco(1.0, 0.06, 1.0, matGranite, gateX + 3.6, 0.16, z);
-    growCypress(B, plants, gateX + 3.6, 0.16, z, 1.85, 0.6, ++n);
+    growCone(B, plants, gateX + 3.6, 0.16, z, 1.85, 0.6, ++n);
   }
 
   // Hàng 4 ghế đá đặt sát tường rào ngay phía Nam cổng chính (giống ảnh 5)
@@ -619,7 +665,7 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
   // Hệ toạ độ riêng: u dọc theo tòa nhà, v hướng từ lưng nhà ra hành lang, y tính từ sàn tầng 1.
   const dressBuilding = ({
     id, x, z, L, D, floors, horiz, sign, corrW, midV, segCount, segLen, doorW, sideW, pillarCount, colW,
-    gradePrefix, roofMat, flatRoof, goldColumns, blockCode, frontCode, backGap, frontGap, bridgeU, hasFireEscape, stairCut,
+    gradePrefix, roofMat, gableRoof, goldColumns, blockCode, frontCode, backGap, frontGap, bridgeU, hasFireEscape, stairCut,
   }) => {
     const P = (u, y, v) => (horiz ? [x + u, BASE_H + y, z + sign * v] : [x + sign * v, BASE_H + y, z + u]);
     const O = (u, y, v) => (horiz ? [u, y, sign * v] : [sign * v, y, u]);
@@ -635,17 +681,32 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
     const colU = (i) => -L / 2 + 0.5 + (i * (L - 1)) / pillarCount;
     const nearBridge = (u, r) => Math.abs(u - bridgeU) < r;
 
-    // Cửa sổ 2 cánh có ô kính, thanh chia và bệ cửa. face = +1 nhìn ra v+, -1 nhìn ra v-
-    const win = (u, y, v, face, w, h, frameMat, bars = false) => {
+    // Cửa sổ khung trắng nhiều cánh, ô thoáng phía trên, thanh chia ngang. face = +1 nhìn ra v+, -1 nhìn ra v-
+    const win = (u, y, v, face, w, h, frameMat, bars = false, leaves = 2) => {
       lb(frameMat, w, h, 0.07, u, y, v);
-      const pw = (w - 0.2) / 2;
-      for (const s of [-1, 1]) {
-        lb(matGlass, pw - 0.04, h * 0.66, 0.1, u + s * (pw / 2 + 0.02), y - h * 0.13, v);
-        lb(matGlass, pw - 0.04, h * 0.2, 0.1, u + s * (pw / 2 + 0.02), y + h * 0.35, v);
+      const pw = (w - 0.1) / leaves;
+      for (let i = 0; i < leaves; i++) {
+        const c = u - (w - 0.1) / 2 + (i + 0.5) * pw;
+        const [gw, y0, y1] = [pw - 0.1, y - h * 0.45, y + h * 0.19];
+        for (const [g0, g1] of [[y0, y1], [y + h * 0.25, y + h * 0.45]]) {
+          const vv = v + face * 0.045;
+          lp(matPane, [[c - gw / 2, g0, vv], [c + gw / 2, g0, vv], [c + gw / 2, g1, vv], [c - gw / 2, g1, vv]], [0, 0, face], { uvs: paneUv(u + c * 3 + y, g1 < y + h * 0.2) });
+        }
+        for (const k of [1, 2]) lb(frameMat, gw, 0.03, 0.1, c, y0 + ((y1 - y0) * k) / 3, v, { skip: 'tb' });
       }
       lb(matGranite, w + 0.2, 0.07, 0.2, u, y - h / 2 - 0.04, v + face * 0.05);
       if (bars) for (let k = 1; k < 8; k++) lb(matFrameWhite, 0.022, h * 0.9, 0.022, u - w / 2 + (k * w) / 8, y, v + face * 0.1, { skip: 'tb' });
     };
+    // Cục nóng điều hoà trên giá sắt
+    const airCon = (put, y) => {
+      put(matFrameWhite, 0.84, 0.56, 0.3, 0, y, 0.22);
+      put(matBlack, 0.4, 0.4, 0.02, -0.14, y, 0.375);
+      put(matFrameWhite, 0.44, 0.03, 0.03, -0.14, y, 0.385);
+      put(matFrameWhite, 0.03, 0.44, 0.03, -0.14, y, 0.385);
+      for (const s of [-1, 1]) put(matSteel, 0.04, 0.04, 0.4, s * 0.3, y - 0.31, 0.2);
+    };
+    const ledge = { top: matGold, side: matGold, bottom: matWallTrim };
+    const plain = id === 'b4'; // Tòa 4: cột thẳng trơn chạy suốt chiều cao, không vai vát (ảnh chụp 28/12)
 
     for (let f = 0; f < floors; f++) {
       const y = f * H;
@@ -655,22 +716,29 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
       // --- Cột: chỉ vàng, đầu cột, vai vát góc như ảnh hành lang ---
       for (let i = 0; i <= pillarCount; i++) {
         const u = colU(i);
-        if (!goldColumns) lb(matGold, colW + 0.1, 0.16, colW + 0.1, u, y + H - 1.12, frontV);
+        if (plain) {
+          if (i < pillarCount) {
+            // Dầm thẳng dưới trần, mép dưới có phào
+            const m = (u + colU(i + 1)) / 2;
+            const w = colU(i + 1) - u - colW;
+            lb(matWall, w, 0.34, 0.4, m, y + H - 0.5, frontV);
+          }
+        } else if (!goldColumns) lb(matGold, colW + 0.1, 0.16, colW + 0.1, u, y + H - 1.12, frontV);
         else lb(matWallTrim, colW + 0.12, 0.12, colW + 0.12, u, y + H - 1.12, frontV);
-        lb(goldColumns ? matWallTrim : matGold, colW + 0.05, 0.05, colW + 0.05, u, y + 1.85, frontV);
+        if (!plain) lb(goldColumns ? matWallTrim : matGold, colW + 0.05, 0.05, colW + 0.05, u, y + 1.85, frontV);
         if (i === pillarCount) break;
         const a = u + colW / 2;
         const b = colU(i + 1) - colW / 2;
         const yb = y + H - 0.62; // đáy dầm
         const ys = y + H - 1.05; // chân vai vát
         const hw = Math.min(1.05, (b - a) * 0.24);
-        lb(matWall, b - a, 0.3, 0.44, (a + b) / 2, yb + 0.15, frontV);
-        for (const [e, s] of [[a, 1], [b, -1]]) {
+        if (!plain) lb(matWall, b - a, 0.3, 0.44, (a + b) / 2, yb + 0.15, frontV);
+        for (const [e, s] of plain ? [] : [[a, 1], [b, -1]]) {
           for (const side of [-1, 1]) lp(matWall, [[e, ys, frontV + side * 0.22], [e + s * hw, yb, frontV + side * 0.22], [e, yb, frontV + side * 0.22]], [0, 0, side]);
           lp(matWall, [[e, ys, frontV - 0.22], [e, ys, frontV + 0.22], [e + s * hw, yb, frontV + 0.22], [e + s * hw, yb, frontV - 0.22]], [s, -1, 0]);
         }
         // Viền vàng chạy theo vòm vát (tầng trên cùng, đúng nét đặc trưng của trường)
-        if (isTop) {
+        if (isTop && !plain) {
           const v = frontV + 0.235;
           const t = 0.1;
           lp(matGold, [[a, ys, v], [a + hw, yb, v], [a + hw, yb + t, v], [a, ys + t * 1.4, v]], [0, 0, 1]);
@@ -696,11 +764,15 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
       }
       // Chỉ vàng quanh mép sàn mỗi tầng
       if (f > 0) {
-        for (const s of [-1, 1]) lb(matGold, 0.08, 0.1, D + 0.08, s * (L / 2 + 0.01), y - 0.08, 0);
+        for (const s of [-1, 1]) lb(ledge, 0.26, 0.15, D + 0.4, s * (L / 2 + 0.1), y - 0.06, 0);
         const parts = f === 1 && frontGap ? [[-L / 2, bridgeU - 2.7], [bridgeU + 2.7, L / 2]] : [[-L / 2, L / 2]];
-        for (const [u0, u1] of parts) lb(matGold, u1 - u0, 0.09, 0.08, (u0 + u1) / 2, y - 0.1, F + 0.01);
+        for (const [u0, u1] of parts) {
+          lb(matGold, u1 - u0, 0.09, 0.08, (u0 + u1) / 2, y - 0.1, F + 0.01);
+          // Gờ vàng nhô ra dưới chân lan can
+          if (plain) lb({ top: matGold, side: matGold, bottom: matWallTrim }, u1 - u0, 0.12, 0.3, (u0 + u1) / 2, y + 0.02, F + 0.12);
+        }
         const bparts = f === 1 && backGap ? [[-L / 2, bridgeU - 3.8], [bridgeU + 3.8, L / 2]] : [[-L / 2, L / 2]];
-        for (const [u0, u1] of bparts) lb(matGold, u1 - u0, 0.1, 0.08, (u0 + u1) / 2, y - 0.08, -F - 0.01);
+        for (const [u0, u1] of bparts) lb(ledge, u1 - u0, 0.15, 0.26, (u0 + u1) / 2, y - 0.06, -F - 0.1);
       }
 
       // --- Dãy phòng học dọc hành lang ---
@@ -778,15 +850,53 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
         }
       }
 
-      // --- Mặt lưng tòa nhà: cửa sổ khung sẫm, cục nóng điều hoà (Tòa 4) ---
+      // --- Mặt lưng tòa nhà: mỗi gian một cửa sổ lớn ba cánh, một cửa sổ hẹp, vài cục nóng điều hoà ---
       for (let k = 0; k < pillarCount; k++) {
         const u = (colU(k) + colU(k + 1)) / 2; // giữa 2 trụ nổi
         if (f < 2 && backGap && nearBridge(u, 5.4)) continue;
-        win(u, y + 1.9, -F - 0.02, -1, 2.3, 1.6, matFrameDark);
-        if (f > 0 && id === 'b4' && k % 2) {
-          lb(matFrameWhite, 0.86, 0.58, 0.32, u + 1.75, y + 1.05, -F - 0.22);
-          lb(matBlack, 0.42, 0.42, 0.02, u + 1.63, y + 1.05, -F - 0.39);
-        }
+        const room = colU(1) - colU(0) - 0.6;
+        const wide = Math.min(2.5, room * 0.56);
+        win(u - room * 0.19, y + 1.9, -F - 0.02, -1, wide, 1.65, matFrameWhite, false, 3);
+        win(u + room * 0.31, y + 1.9, -F - 0.02, -1, Math.min(1.1, room * 0.26), 1.65, matFrameWhite, false, 1);
+        if (f > 0 && (k * 3 + f) % 4 < 2) airCon((m, du, h, dv, ou, oy, ov) => lb(m, du, h, dv, u + room * 0.31 + ou, oy, -F - ov), y + 0.58);
+      }
+
+      // --- Hai đầu hồi: cụm cửa sổ lớp học, dãy cửa lật nhỏ, điều hoà ---
+      for (const s of horiz ? [-1, 1] : []) {
+        const e = s * (L / 2 + 0.02);
+        const pane = (v0, w, h, yy) => {
+          lb(matFrameWhite, 0.07, h, w, e, yy, v0);
+          const g = e + s * 0.045;
+          const n = w > 1 ? 2 : 1;
+          for (let q = 0; q < n; q++) {
+            const c = v0 + (n === 1 ? 0 : (q - 0.5) * (w / 2 - 0.02));
+            const hw = w / n / 2 - 0.06;
+            lp(matPane, [[g, yy - h / 2 + 0.07, c - hw], [g, yy - h / 2 + 0.07, c + hw], [g, yy + h / 2 - 0.07, c + hw], [g, yy + h / 2 - 0.07, c - hw]], [s, 0, 0], { uvs: paneUv(c * 5 + yy + s, h > 1) });
+            if (h > 1) for (const t of [-0.2, 0.08, 0.28]) lb(matFrameWhite, 0.1, 0.03, hw * 2, e, yy + h * t, c, { skip: 'tb' });
+          }
+          lb(matGranite, 0.18, 0.06, w + 0.14, e + s * 0.05, yy - h / 2 - 0.03, v0);
+        };
+        const c0 = (midV - F) / 2 - 0.9;
+        pane(c0 - 1.45, 0.75, 1.6, y + 1.95);
+        pane(c0, 1.35, 1.6, y + 1.95);
+        pane(c0 + 1.45, 0.75, 1.6, y + 1.95);
+        for (let q = 0; q < 4; q++) pane(midV - 1.35 + q * 0.58, 0.44, 0.5, y + 2.45);
+        if (f > 0) airCon((m, du, h, dv, ou, oy, ov) => lb(m, dv, h, du, s * (L / 2 + ov), oy, c0 + ou), y + 0.62);
+        // Trụ nổi chia hai phần tường đầu hồi
+        lb(matWallTrim, 0.1, H, 0.34, s * (L / 2 + 0.04), y + H / 2, midV - 2.1);
+      }
+    }
+
+    // Ống thoát nước mái dọc trụ nổi
+    for (let i = 0; i <= pillarCount; i += 2) {
+      if (backGap && nearBridge(colU(i), 4.4)) continue;
+      lt(matFrameWhite, [colU(i) + 0.34, 0.05, -F - 0.3], [colU(i) + 0.34, topY - 0.02, -F - 0.3], 0.05, 0.05, 6);
+    }
+    // Cột thẳng nhô khỏi lan can, chạy suốt năm tầng
+    if (plain) {
+      for (let i = 0; i <= pillarCount; i++) {
+        lb(matWallTrim, 0.5, topY, 0.34, colU(i), topY / 2, F + 0.13);
+        lb(matWallTrim, 0.16, topY, 0.46, colU(i) - 0.12, topY / 2, F + 0.16);
       }
     }
 
@@ -802,16 +912,17 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
     const eave = topY + 0.45;
     lb(matGold, L + 1.46, 0.09, D + 1.46, 0, topY + 0.065, 0);
     lb(matGold, L + 1.48, 0.06, D + 1.48, 0, topY + 0.42, 0);
-    if (flatRoof) {
-      // Mái bằng của Tòa 5: gờ chắn mái, bồn nước, cột thu lôi
-      const ry = topY + 0.6;
+    if (gableRoof) {
+      // Mái tôn đỏ hai dốc, hai đầu hồi xây kín (theo sa bàn của trường)
+      const [hu, hv, rh] = [L / 2 + 0.5, F + 0.75, 2.5];
+      const ey = topY + 0.6;
       for (const s of [-1, 1]) {
-        lb(matWallTrim, L + 1.0, 0.7, 0.22, 0, ry + 0.35, s * (F + 0.39));
-        lb(matWallTrim, 0.22, 0.7, D + 1.0, s * (L / 2 + 0.39), ry + 0.35, 0);
+        lp(roofMat, [[-hu, ey, s * hv], [hu, ey, s * hv], [hu, ey + rh, 0], [-hu, ey + rh, 0]], [0, 1, s], { uvFn: horiz ? (p) => [p[0], p[2]] : (p) => [p[2], p[0]] });
+        lp(matWall, [[s * (hu - 0.25), ey, -F], [s * (hu - 0.25), ey, F], [s * (hu - 0.25), ey + rh * (F / hv) + 0.02, 0]], [s, 0, 0]);
+        for (const t of [-1, 1]) lt(matGold, [s * hu, ey, t * hv], [s * hu, ey + rh, 0], 0.1, 0.1, 6);
       }
-      lb(matConcrete, L + 0.7, 0.04, D + 0.7, 0, ry + 0.02, 0);
-      for (const u of [-6, -3.8]) lt(matChrome, [u, ry + 0.9, -1.6], [u, ry + 0.9, 0.6], 0.72, 0.72, 16);
-      lt(matRail, [7, ry, 0], [7, ry + 4.2, 0], 0.04, 0.015, 5);
+      lt(roofMat, [-hu, ey + rh, 0], [hu, ey + rh, 0], 0.15, 0.15, 6);
+      lt(matRail, [7, ey + rh, 0], [7, ey + rh + 3, 0], 0.04, 0.015, 5);
     } else {
       const hu = L / 2 + 0.75;
       const hv = F + 0.75;
@@ -1058,7 +1169,7 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
 
       dressBuilding({
         id, x, z, L: w, D: d, floors, horiz, sign, corrW, midV: d / 2 - corrW, segCount, segLen, doorW, sideW, pillarCount, colW: 0.62,
-        gradePrefix, roofMat, flatRoof: false, goldColumns, blockCode, frontCode,
+        gradePrefix, roofMat, gableRoof: false, goldColumns, blockCode, frontCode,
         backGap: hasBackGap, frontGap: hasFrontBridgeGap, bridgeU: bridgeX - x, hasFireEscape, stairCut,
       });
     } else {
@@ -1145,7 +1256,7 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
       const segLen = d / segCount;
       dressBuilding({
         id, x, z, L: d, D: w, floors, horiz, sign, corrW, midV: w / 2 - corrW, segCount, segLen, doorW: 2.4, sideW: (segLen - 2.4) / 2, pillarCount, colW: 0.58,
-        gradePrefix: '10B', roofMat, flatRoof: true, goldColumns, blockCode: '', frontCode,
+        gradePrefix: '10B', roofMat, gableRoof: true, goldColumns, blockCode: '', frontCode,
         backGap: false, frontGap: false, bridgeU: 0, hasFireEscape: false, stairCut: stairCutV,
       });
     }
@@ -1235,18 +1346,24 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
   // Tòa 5: 3 tầng (Tây Bắc, chạy dọc)
   addSchoolBuilding({
     id: 'b5', label: 'TÒA 5', x: -42, z: -15, w: 12, d: 26, floors: 3,
-    corridorSide: 'east',
+    corridorSide: 'east', frontCode: { code: 'C', at: [0, 2] },
   });
   // Tòa 3 (Khối E): 3 tầng (Nam - giữa, hành lang Bắc nhìn ra sân, phía Nam mở nối cầu tầng 2 sang Site B)
   addSchoolBuilding({
     id: 'b3', label: 'TÒA 3', x: 9, z: 18, w: 64, d: 12, floors: 3,
-    corridorSide: 'north', roofMat: matRoofE, openSouthMid: true, bridgeX: -6, blockCode: 'E', frontCode: { code: 'E', at: [0, 2] },
+    corridorSide: 'north', openSouthMid: true, bridgeX: -6, blockCode: 'E', frontCode: { code: 'E', at: [0, 2] },
   });
   // Tòa 4 (Khối G): 5 tầng (cực Nam - cao nhất trường, phía Bắc mở nối cầu tầng 2 với Tòa 3 ở Site B)
   addSchoolBuilding({
     id: 'b4', label: 'TÒA 4', x: 8, z: 40, w: 66, d: 12, floors: 5,
     corridorSide: 'north', openNorthMid: true, bridgeX: -6, blockCode: 'G', frontCode: { code: 'G', at: [2.5, 2] },
   });
+
+  // Thang máy ốp đá sẫm trên vách hành lang Tòa 4, cạnh lối ra cầu
+  B.chunk = 'b4';
+  for (const fy of [BASE_H, BASE_H + FLOOR_H]) {
+    dressElevator({ B, M, mats: { granite: matGraniteDark, dark: matBlack, chrome: matChrome, lamp: matLamp }, x: 1.4, y: fy, z: 37.0, yaw: Math.PI });
+  }
 
   // Nhà để xe mái tôn xanh dọc tường rào Bắc cạnh Tòa 1 (chỉ mái phía trên đầu, cột nằm sát hàng rào)
   B.chunk = 'fenceN';
@@ -1282,7 +1399,7 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
       const len = Math.hypot(xb - xa, yb - ya);
       const [a0, a1] = [arc, arc + len];
       arc = a1;
-      B.poly(matRoofTeal, [[xa, ya, gymZ - hl], [xa, ya, gymZ + hl], [xb, yb, gymZ + hl], [xb, yb, gymZ - hl]],
+      B.poly(matRoofGym, [[xa, ya, gymZ - hl], [xa, ya, gymZ + hl], [xb, yb, gymZ + hl], [xb, yb, gymZ - hl]],
         [(xa + xb) / 2 - gymX, 2, 0], { uvs: [[gymZ - hl, a0], [gymZ + hl, a0], [gymZ + hl, a1], [gymZ - hl, a1]].map(([u, v]) => [u / 1.2, v / 1.2]) });
       for (const s of [-1, 1]) {
         B.poly(matWall, [[xa, gymH, gymZ + s * gymD / 2], [xb, gymH, gymZ + s * gymD / 2], [xb, yb - 0.08, gymZ + s * gymD / 2], [xa, ya - 0.08, gymZ + s * gymD / 2]], [0, 0, s]);
@@ -1296,32 +1413,11 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
     roofGeo.computeVertexNormals();
     proxy(roofGeo, () => {}).material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     deco(gymW + 0.3, 0.24, gymD + 0.3, matGold, gymX, gymH - 0.05, gymZ);
-    deco(gymW + 0.24, 0.55, gymD + 0.24, matGold, gymX, 0.275, gymZ);
-    for (let k = 0; k <= 5; k++) {
-      const pz = gymZ - gymD / 2 + 0.35 + (k * (gymD - 0.7)) / 5;
-      for (const s of [-1, 1]) deco(0.22, gymH - 0.2, 0.6, matWallTrim, gymX + s * (gymW / 2 + 0.05), gymH / 2, pz);
-    }
-    for (let k = 0; k < 5; k++) {
-      const wz = gymZ - 10.1 + k * 5.06;
-      for (const s of [-1, 1]) {
-        const fx = gymX + s * (gymW / 2 + 0.02);
-        for (const [wy, wh] of [[gymH - 1.45, 1.3], [2.5, 1.8]]) {
-          deco(0.1, wh + 0.14, 3.24, matFrameWhite, fx, wy, wz);
-          for (let q = -1; q <= 1; q++) deco(0.14, wh - 0.06, 0.96, matGlass, fx, wy, wz + q * 1.04);
-        }
-      }
-    }
-    // Cửa chính (khoá) và biển tên hướng ra phía DEF Spawn
-    const fz = gymZ - gymD / 2;
-    deco(4.2, 3.2, 0.1, matFrameWhite, gymX, 1.6, fz - 0.03);
-    for (const s of [-1, 1]) {
-      deco(1.95, 2.95, 0.1, M.std({ color: 0x2f6fa8, rough: 0.5, metal: 0.2 }), gymX + s * 1.0, 1.5, fz - 0.06);
-      deco(1.3, 1.1, 0.1, matGlass, gymX + s * 1.0, 2.15, fz - 0.08);
-      deco(0.05, 0.5, 0.06, matChrome, gymX + s * 0.14, 1.35, fz - 0.14);
-    }
-    deco(5.2, 0.18, 1.3, matWallTrim, gymX, 3.6, fz - 0.6);
-    addSign('NHÀ THỂ CHẤT', SLOGAN_BLUE, 6.4, 0.95, gymX, 5.2, fz - 0.03, Math.PI);
-    addSign('KHỎE ĐỂ HỌC TẬP - RÈN LUYỆN', SLOGAN_RED, 8.4, 0.6, gymX, 4.3, fz - 0.03, Math.PI);
+    deco(gymW + 0.24, 0.4, gymD + 0.24, matGraniteDark, gymX, 0.2, gymZ);
+    dressGym({
+      B, M, x: gymX, z: gymZ, w: gymW, d: gymD, h: gymH, blockSign,
+      mats: { wall: matWall, trim: matWallTrim, gold: matGold, white: matFrameWhite, glass: matGlass, stair: matStair, dark: matBlack },
+    });
   }
   minimapItems.push({ kind: 'gym', label: '6', x: gymX, z: gymZ, w: gymW, d: gymD });
 
@@ -1372,13 +1468,11 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
   // Sàn cầu gỗ nhựa nâu kẻ sọc ngang (ngang sàn tầng 2 của Tòa 3 & Tòa 4 sau khi độn đế)
   const matDeck = M.std({ map: T.deck, meters: 2.2, rough: 0.62, env: 0.15 });
   addBox(bridgeW, SLAB_T, bridgeLen, { top: matDeck, bottom: matBridgeSteel, side: matBridgeSteel }, bridgeX, bridgeY - SLAB_T / 2, bridgeZ, true, true);
-  for (let k = 0; k <= 6; k++) deco(bridgeW, 0.14, 0.12, matBridgeSteel, bridgeX, bridgeY - SLAB_T - 0.07, bridgeZ - bridgeLen / 2 + 0.3 + (k * (bridgeLen - 0.6)) / 6);
 
   // Cột đỡ tầng 1 bên dưới cầu (từ sân y=0 lên tận sàn cầu tầng 2)
   for (const bx of [bridgeX - bridgeW / 2 + 0.3, bridgeX + bridgeW / 2 - 0.3]) {
     for (const bz of [bridgeZ - 3.8, bridgeZ + 3.8]) {
-      addBox(0.45, bridgeY, 0.45, matBridgeSteel, bx, bridgeY / 2, bz);
-      deco(0.8, 0.12, 0.8, matGraniteDark, bx, 0.06, bz);
+      addBox(0.45, bridgeY, 0.45, null, bx, bridgeY / 2, bz);
     }
   }
 
@@ -1405,30 +1499,14 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
   // Khung thép xám đỡ mái vòm + các thanh vòm cong + mái nhựa polycarbonate trắng trong mờ
   const archSpringY = bridgeY + 2.35;
   const archR = bridgeW / 2;
-  const archPt = (a, k = 1) => [bridgeX + Math.cos(a) * archR * k, archSpringY + Math.sin(a) * archR * 0.56 * k];
-  const ribN = 18;
+  const archPt = (a, k = 1) => [bridgeX + Math.cos(a) * archR * k, archSpringY + Math.sin(a) * archR * 0.46 * k];
   const postZs = [-4.6, -2.76, -0.92, 0.92, 2.76, 4.6];
-  for (const dz of postZs) {
-    const pz = bridgeZ + dz;
-    // Hai trụ thép hộp vuông màu xám hai bên cầu
-    addBox(0.16, 2.4, 0.16, matBridgeSteel, bridgeX - bridgeW / 2 + 0.12, bridgeY + 1.2, pz, false, true);
-    addBox(0.16, 2.4, 0.16, matBridgeSteel, bridgeX + bridgeW / 2 - 0.12, bridgeY + 1.2, pz, false, true);
-    for (let i = 0; i < ribN; i++) {
-      const a = archPt((i / ribN) * Math.PI);
-      const b = archPt(((i + 1) / ribN) * Math.PI);
-      B.tube(matBridgeSteel, [a[0], a[1], pz], [b[0], b[1], pz], 0.075, 0.075, 6);
-    }
-  }
-  for (const ang of [0, 0.2, 0.4, 0.6, 0.8, 1]) {
-    const [px, py] = archPt(ang * Math.PI);
-    deco(0.09, 0.09, bridgeLen + 0.5, matBridgeSteel, px, py, bridgeZ);
-  }
-  for (let i = 0; i < ribN; i++) {
-    const a = archPt((i / ribN) * Math.PI, 1.035);
-    const b = archPt(((i + 1) / ribN) * Math.PI, 1.035);
-    const hl = bridgeLen / 2 + 0.25;
-    B.poly(matPoly, [[a[0], a[1], bridgeZ - hl], [a[0], a[1], bridgeZ + hl], [b[0], b[1], bridgeZ + hl], [b[0], b[1], bridgeZ - hl]], [(a[0] + b[0]) / 2 - bridgeX, 1, 0]);
-  }
+  for (const dz of postZs) for (const side of [-1, 1]) addBox(0.16, 2.4, 0.16, null, bridgeX + side * (bridgeW / 2 - 0.12), bridgeY + 1.2, bridgeZ + dz, false, true);
+  dressBridge({
+    B, M, mats: { steel: matBridgeSteel, rail: matRail, poly: matPoly, black: matBlack },
+    x: bridgeX, z: bridgeZ, w: bridgeW, len: bridgeLen, deckY: bridgeY, slabT: SLAB_T,
+    colX: bridgeW / 2 - 0.3, colZ: [bridgeZ - 3.8, bridgeZ + 3.8], postZs, arch: { y: archSpringY, at: archPt },
+  });
 
   // Vật che chiến thuật nhẹ trên cầu và dưới sân Site B
   const crate = { uv01: true };
@@ -1726,7 +1804,7 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
       deco(0.26, 0.1, pw + 0.1, matSidewalk, tx + s * (pw / 2 - 0.08), 0.74, tz);
     }
     const seed = Math.round(tx * 7 + tz * 3 + 500);
-    growHedge(B, plants, tx, 0.72, tz, pw - 0.7, 0.32, pw - 0.7, seed);
+    growShrubs(B, plants.bui, tx - pw / 2 + 0.3, tx + pw / 2 - 0.3, tz - pw / 2 + 0.3, tz + pw / 2 - 0.3, 0.72, 0.42, seed, 16);
     colliders.push({
       minX: tx - 0.5 * scale, maxX: tx + 0.5 * scale,
       minY: 0, maxY: trunkH,
@@ -1766,7 +1844,7 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
     addBox(2.4, 0.9, 0.8, null, bx, 0.45, bz);
     deco(2.4, 0.62, 0.8, matGranite, bx, 0.31, bz);
     deco(2.5, 0.08, 0.9, matSidewalk, bx, 0.63, bz);
-    growHedge(B, plants, bx, 0.62, bz, 2.1, 0.34, 0.55, bx + 40);
+    growShrubs(B, plants.bui, bx - 1.0, bx + 1.0, bz - 0.24, bz + 0.24, 0.6, 0.38, bx + 40, 26);
   }
 
   // Xe đỗ là lớp riêng: có trong trận đấu, cất đi khi khám phá map
@@ -1798,6 +1876,39 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
         const [c, d] = [Math.cos(b) * s, Math.sin(b) * s];
         B.poly(fallen, [[x - c + d, 0.014, z - d - c], [x - c - d, 0.014, z - d + c], [x + c - d, 0.014, z + d + c], [x + c + d, 0.014, z + d - c]], [0, 1, 0], { uvs: [[0, 0], [0, 1], [1, 1], [1, 0]], color: cols[(rng() * 4) | 0] });
       }
+    }
+  }
+
+  // Sân bóng rổ, cầu lông, đường chạy sơn trên mặt sân phía Tây (theo sa bàn)
+  B.chunk = 'marks';
+  paintCourts({ B, M });
+
+  // Dải cây thấp sát chân tường (dưới 40 cm, không che được người)
+  B.chunk = 'plants';
+  const bed = (x0, x1, z0, z1, h, seed, kerb) => {
+    deco(x1 - x0, 0.05, z1 - z0, matSoil, (x0 + x1) / 2, 0.025, (z0 + z1) / 2, { skip: 'b' });
+    if (kerb) deco(x1 - x0 + 0.1, 0.12, 0.12, matGranite, (x0 + x1) / 2, 0.06, kerb > 0 ? z1 : z0);
+    growShrubs(B, plants.bui, x0 + 0.1, x1 - 0.1, z0 + 0.12, z1 - 0.12, 0.04, h, seed, 11);
+  };
+  // Lưng Tòa 3 nhìn ra đường giữa hai dãy nhà, chừa chỗ quanh bãi B
+  bed(-22.8, -13, 24.42, 25.25, 0.36, 1, 1);
+  bed(1.5, 40.8, 24.42, 25.25, 0.36, 2, 1);
+  // Chân tường rào Bắc, Nam, Tây
+  bed(-65, 18, -51.65, -51.1, 0.36, 3, 1);
+  bed(-65, 56, 51.1, 51.65, 0.36, 4, -1);
+  deco(0.55, 0.05, 101, matSoil, -65.42, 0.025, 0, { skip: 'b' });
+  deco(0.1, 0.12, 101, matGranite, -65.12, 0.06, 0);
+  growShrubs(B, plants.bui, -65.62, -65.2, -50.4, 50.4, 0.04, 0.36, 5, 11);
+  // Vạn tuế và tùng tháp ngay sau tường rào, ngọn nhô lên khỏi tường (người chơi không ra được chỗ này)
+  {
+    let k = 0;
+    for (let x = -62; x < 54; x += 5.8) for (const sd of [-1, 1]) {
+      if (++k % 3) growCone(B, plants, x + (k % 5) * 0.3, 0, sd * 53.4, 3.0 + (k % 4) * 0.35, 0.75, k);
+      else growCycad(B, plants, x, 0.9, sd * 53.5, 1.5, k);
+    }
+    for (let z = -48; z < 50; z += 5.8) {
+      if (++k % 3) growCone(B, plants, -67.3, 0, z, 3.0 + (k % 4) * 0.35, 0.75, k);
+      else growCycad(B, plants, -67.4, 0.9, z, 1.5, k);
     }
   }
 
@@ -1898,7 +2009,14 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
     minY: m.position.y - m.scale.y / 2, maxY: m.position.y + m.scale.y / 2,
     minZ: m.position.z - m.scale.z / 2, maxZ: m.position.z + m.scale.z / 2,
   }));
-  const visTex = buildSkyVisibility(M, shade, CAMPUS_BOUNDS);
+  // Bình thường dùng ánh sáng nướng sẵn; không nạp được thì tự tính độ thoáng trời tại chỗ
+  let disposeLight = null;
+  let gone = false;
+  const ready = loadBakedLight(M, '/images/truong/anh-sang.bin').then((d) => { disposeLight = d; }, (err) => {
+    console.warn('Map trường: không nạp được ánh sáng nướng sẵn', err);
+    const vis = buildSkyVisibility(M, shade, CAMPUS_BOUNDS);
+    disposeLight = () => vis.dispose();
+  }).then(() => { if (gone) disposeLight(); });
 
   scene.add(group);
   // Khối khuôn đứng yên: chốt ma trận một lần rồi bỏ qua ở mọi khung hình sau
@@ -1944,7 +2062,8 @@ export function buildUongBiCampus(scene, { renderer = null } = {}) {
       updateLife(t);
       updateFans(t);
     },
-    dispose() { visTex.dispose(); },
+    ready, // xong khi ánh sáng đã nạp
+    dispose() { gone = true; disposeLight?.(); },
   };
 }
 
