@@ -113,6 +113,11 @@ class AccountStore:
                     amount INTEGER NOT NULL,
                     PRIMARY KEY (user_id, game)
                 );
+                CREATE TABLE IF NOT EXISTS fruit_progress (
+                    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                    data TEXT NOT NULL,
+                    updated_at REAL NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS trades (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     traded_at REAL NOT NULL,
@@ -389,6 +394,26 @@ class AccountStore:
                 done.append((row["user_id"], row["game"], row["amount"]))
             self._db.execute("DELETE FROM open_bets")
         return done
+
+    # ---------- chế độ Trái Lạ ----------
+    def fruit_progress(self, user_id: int) -> Optional[dict]:
+        with self._lock:
+            row = self._db.execute("SELECT data FROM fruit_progress WHERE user_id = ?", (user_id,)).fetchone()
+        try:
+            return json.loads(row["data"]) if row else None
+        except ValueError:
+            return None
+
+    def save_fruit_progress(self, rows: dict):
+        """rows: user_id -> chuỗi JSON. Tài khoản đã bị xóa thì bỏ qua."""
+        now = time.time()
+        with self._lock, self._db:
+            self._db.executemany(
+                "INSERT INTO fruit_progress (user_id, data, updated_at)"
+                " SELECT id, ?, ? FROM users WHERE id = ?"
+                " ON CONFLICT (user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
+                [(data, now, uid) for uid, data in rows.items()],
+            )
 
     # ---------- sao lưu ----------
     def backup_daily(self, keep: int = BACKUP_KEEP) -> Optional[Path]:

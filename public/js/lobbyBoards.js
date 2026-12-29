@@ -12,6 +12,7 @@ const ACTIVITY = {
   valorant_room: 'Chờ VALORANT',
   valorant: 'VALORANT',
   xbet: '7xbet',
+  fruit: 'Trái Lạ',
 };
 
 let send = () => false;

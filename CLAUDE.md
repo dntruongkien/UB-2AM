@@ -2,7 +2,7 @@
 
 Game trình duyệt nhiều người chơi: server Python (aiohttp) giữ luật chơi, client Three.js r160 thuần ES module, không có bước build. Giao diện và trao đổi với chủ dự án đều bằng tiếng Việt.
 
-Ba chế độ: **ARAM** (MOBA tối đa 5v5, một đường), **VALORANT** (bắn súng góc nhìn thứ nhất, đặt/gỡ bom, map THPT Uông Bí) và **7xbet** (Tài Xỉu, Baccarat, Bet Bóng, cược bằng tiền ảo trong game). Thẻ "FC Online" mới chỉ là nút "sắp ra mắt".
+Bốn chế độ: **ARAM** (MOBA tối đa 5v5, một đường), **VALORANT** (bắn súng góc nhìn thứ nhất, đặt/gỡ bom, map THPT Uông Bí), **7xbet** (Tài Xỉu, Baccarat, Bet Bóng, cược bằng tiền ảo trong game) và **Trái Lạ** (thế giới chung, cày cấp, ăn trái lấy chiêu, boss, trên map trường). Thẻ "FC Online" mới chỉ là nút "sắp ra mắt".
 
 ## Lệnh
 ```bash
@@ -41,10 +41,12 @@ Kiểm tra 5v5 qua server thật (10 kết nối mỗi trận, tự dùng DB t�
 | Hình ARAM | `renderer.js`, `aram*.js`, `animator.js`, `heroAnim.js`, `heroPolish.js`, `fx.js` |
 | VALORANT client | `tactical.js`, `viewAnim.js`, `fpsBodyAnim.js`, `fpsHero.js`, `mapUongBi.js`, `campus*.js`, `mapTheRange.js` |
 | Kho đồ, shop | `inventory.js`, `gunShowcase.js`, `shop.js`, `trade.js` |
+| Trái Lạ | `server/fruit_world.py`, `shared/fruit_config.json`, `public/js/fruit*.js` |
 | Bảng online, bảng đại gia (màn PLAY, 7xbet) | `lobbyBoards.js` |
 
 ## Dễ vấp
 - Số liệu súng, giáp và điểm xuất phát nằm ở **cả** `server/fps_match.py` và client (`tactical.js`, `mapUongBi.js`). Sửa một bên phải sửa bên kia.
+- Đổi khuôn map trường thì chạy lại `docs/ban-giao/cong-cu/map-truong/xuat-va-cham.js`: server của Trái Lạ đọc va chạm từ `shared/campus_colliders.json`.
 - `HITBOX` trong `fpsHero.js` phải giống class `Dummy` trong `tactical.js`.
 - Khống chế mới trong `game_engine.py` phải hỏi `self._cc_immune(target)`; hồi chiêu mới phải nằm trong `_tick_cooldowns`.
 - Phần tử trong `effects` của server cần `maxTtl` không đổi suốt đời hiệu ứng, nếu không client vẽ chồng mỗi snapshot. `_step` tự điền khi thiếu; đừng bỏ dòng đó.
@@ -56,5 +58,6 @@ Kiểm tra 5v5 qua server thật (10 kết nối mỗi trận, tự dùng DB t�
 - Bắt đầu ở đây, trạng thái và việc còn dở: `docs/ban-giao/README.md`
 - Tướng, cân bằng, animation, map ARAM: `docs/ban-giao/aram.md`
 - VALORANT, skin súng, kho đồ, map trường: `docs/ban-giao/valorant.md`
+- Trái Lạ: `docs/ban-giao/trai-la.md`
 - Tài Xỉu, Baccarat, Bet Bóng: `docs/ban-giao/7xbet.md`
 - Netcode, tài khoản, mở server cho bạn bè: `docs/ban-giao/server.md`

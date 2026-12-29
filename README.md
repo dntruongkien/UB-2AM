@@ -9,6 +9,7 @@ Game nhiều người chơi chạy thẳng trên trình duyệt, đồ họa 3D.
 | **ARAM** | MOBA tối đa 5v5, một đường, 10 tướng. Phá nhà chính của đối phương để thắng. Vào bằng mã phòng 6 ký tự. |
 | **VALORANT** | Bắn súng góc nhìn thứ nhất, tối đa 10 người, đặt và gỡ bom trên map THPT Uông Bí. Đội thắng 8 hiệp trước là thắng. Vào bằng mã phòng 5 ký tự. Có thêm bãi tập The Range. |
 | **7xbet** | Tài Xỉu, Baccarat và Bet Bóng, mọi người ngồi chung bàn. Chỉ dùng tiền ảo trong game, không nạp hay rút tiền thật. |
+| **Trái Lạ** | Thế giới chung trên map THPT Uông Bí, góc nhìn thứ ba. Cày quái, làm nhiệm vụ, ăn trái lấy chiêu, hạ boss, săn người chơi khác. Tiến trình lưu theo tài khoản. |
 
 FC Online mới có thẻ "sắp ra mắt", chưa chơi được.
 
@@ -89,6 +90,21 @@ Cách mở bằng tay và các lựa chọn khác nằm trong [docs/ban-giao/ser
 | `Tab` | Bảng điểm |
 | `Enter`, `Shift` + `Enter` | Chat với đội, chat cả phòng |
 
+**Trái Lạ** (cần chuột và bàn phím)
+
+| Phím | Việc |
+|---|---|
+| `W` `A` `S` `D` | Di chuyển |
+| `Space` | Nhảy, bấm lần nữa để nhảy tiếp |
+| `Q` | Lướt né đòn |
+| Chuột trái | Đấm, giữ để đấm liên tục |
+| `Z` `X` `C` `V`, hoặc `1` đến `4` | Bốn chiêu của trái |
+| `E` | Nói chuyện, nhặt trái |
+| `B` | Túi trái, chỉ số, ngoại hình |
+| `Tab` | Người đang chơi |
+| `Enter` | Chat |
+| Lăn chuột | Kéo camera gần, xa |
+
 ## Dành cho người sửa code
 
 Server Python (aiohttp) giữ luật chơi, client là Three.js r160 viết bằng ES module, không có bước build.
@@ -97,6 +113,7 @@ Server Python (aiohttp) giữ luật chơi, client là Three.js r160 viết bằ
 |---|---|
 | `server/` | HTTP, WebSocket, luật từng chế độ, tài khoản |
 | `shared/game_config.json` | Số liệu tướng và bản đồ ARAM |
+| `shared/fruit_config.json` | Số liệu Trái Lạ |
 | `public/` | Giao diện, đồ họa, âm thanh |
 | `tests/` | Kiểm thử |
 | `docs/ban-giao/` | Tài liệu chi tiết từng phần |
