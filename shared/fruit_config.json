@@ -1,0 +1,70 @@
+{
+  "_ghiChu": "Số liệu chế độ Trái Lạ, dùng chung cho server/fruit_world.py và public/js/fruit*.js. Mọi con số là Claude chọn. Mét, giây; mul nhân với sức mạnh trái.",
+  "maxLevel": 50,
+  "newbieLevel": 5,
+  "move": { "speed": 7.2, "dash": 9, "dashCd": 1.6, "jump": 7.6, "gravity": 19 },
+  "punch": { "cd": 0.42, "range": 2.6, "angle": 75, "combo": [1, 1, 1.15, 1.7] },
+  "stats": { "me": "Cận chiến", "hp": "Phòng thủ", "fr": "Sức mạnh trái" },
+  "roll": { "base": 1500, "perLevel": 150 },
+  "groundFruit": { "every": 420, "life": 300 },
+  "safe": { "minX": 58.5 },
+  "spawn": { "x": 66, "z": -3, "yaw": 1.5708 },
+  "npcs": [
+    { "id": "quest", "name": "Bác Bảo Vệ", "title": "Nhiệm vụ", "x": 62.5, "z": -8.5, "yaw": -0.9 },
+    { "id": "fruit", "name": "Cô Ba Trái Cây", "title": "Quay trái lạ", "x": 62.5, "z": 5, "yaw": -2.2 }
+  ],
+  "zones": [
+    { "id": "san", "name": "Sân trước", "lv": [1, 7], "mob": "giangho", "count": 8, "rect": [29, -27, 53, -5] },
+    { "id": "giua", "name": "Sân giữa Tòa 2", "lv": [8, 17], "mob": "thophi", "count": 8, "rect": [-26, -17, 10, 1] },
+    { "id": "than", "name": "Khe Tòa 3 và Tòa 4", "lv": [18, 29], "mob": "nguoithan", "count": 8, "rect": [-20, 25.5, 38, 31.5] },
+    { "id": "da", "name": "Sân sau Tòa 5", "lv": [30, 50], "mob": "nguoida", "count": 8, "rect": [-63, -24, -51, 15] }
+  ],
+  "mobs": {
+    "giangho": { "name": "Giang Hồ Cổng Trường", "lv": 3, "hp": 62, "dmg": 6, "speed": 3.6, "exp": 22, "xu": 12, "r": 0.45, "h": 1.8, "reach": 1.9, "atk": 1.7, "wind": 0.5, "aggro": 0, "scale": 1 },
+    "thophi": { "name": "Thổ Phỉ Mỏ Than", "lv": 11, "hp": 300, "dmg": 14, "speed": 4.1, "exp": 54, "xu": 28, "r": 0.5, "h": 1.95, "reach": 2.2, "atk": 1.7, "wind": 0.5, "aggro": 8, "scale": 1.08 },
+    "nguoithan": { "name": "Người Than Vàng Danh", "lv": 21, "hp": 640, "dmg": 23, "speed": 3.4, "exp": 94, "xu": 48, "r": 0.6, "h": 2.2, "reach": 2.3, "atk": 2.0, "wind": 0.6, "aggro": 9, "scale": 1.2, "shoot": { "range": 13, "speed": 13, "r": 0.5 } },
+    "nguoida": { "name": "Người Đá Rừng Thông", "lv": 34, "hp": 1250, "dmg": 34, "speed": 4.0, "exp": 150, "xu": 80, "r": 0.75, "h": 2.6, "reach": 2.7, "atk": 2.0, "wind": 0.6, "aggro": 10, "scale": 1.42 },
+    "vuathan": { "name": "Vua Than", "boss": true, "lv": 20, "hp": 9000, "dmg": 58, "speed": 3.8, "exp": 1500, "xu": 900, "r": 1.3, "h": 4.4, "reach": 4.2, "atk": 2.6, "wind": 0.9, "aggro": 13, "scale": 2.4, "at": [49, 31], "leash": 17, "respawn": 300, "drop": 0.2, "slam": 5.5, "rock": { "range": 22, "r": 3.2, "delay": 1.1, "n": 3 } },
+    "thanda": { "name": "Đá Tổ Rừng Thông", "boss": true, "lv": 40, "hp": 26000, "dmg": 108, "speed": 4.2, "exp": 5200, "xu": 2600, "r": 1.6, "h": 5.4, "reach": 4.8, "atk": 2.4, "wind": 0.9, "aggro": 15, "scale": 2.95, "at": [-54, -39], "leash": 20, "respawn": 480, "drop": 0.3, "slam": 6.5, "rock": { "range": 26, "r": 3.6, "delay": 1.0, "n": 5 } }
+  },
+  "quests": [
+    { "id": "q1", "mob": "giangho", "n": 6, "lv": 1, "exp": 80, "xu": 120 },
+    { "id": "q2", "mob": "thophi", "n": 8, "lv": 8, "exp": 270, "xu": 320 },
+    { "id": "q3", "mob": "nguoithan", "n": 8, "lv": 18, "exp": 480, "xu": 560 },
+    { "id": "q4", "mob": "vuathan", "n": 1, "lv": 18, "exp": 1200, "xu": 1200 },
+    { "id": "q5", "mob": "nguoida", "n": 8, "lv": 30, "exp": 800, "xu": 900 },
+    { "id": "q6", "mob": "thanda", "n": 1, "lv": 36, "exp": 4000, "xu": 3000 }
+  ],
+  "fruits": {
+    "gio": { "name": "Mơ Gió", "rarity": "Thường", "weight": 32, "color": "#8fd3c4", "skills": {
+      "Z": { "name": "Lưỡi Gió", "lv": 1, "cd": 3, "mul": 1.5, "type": "proj", "speed": 30, "range": 26, "r": 0.9, "pierce": true, "note": "Chém gió bay thẳng, xuyên qua mọi mục tiêu" },
+      "X": { "name": "Lốc Sân Trường", "lv": 4, "cd": 8, "mul": 0.62, "type": "area", "range": 20, "r": 3.4, "delay": 0.3, "ticks": 5, "every": 0.4, "pull": 3, "note": "Dựng lốc tại chỗ ngắm, hút và gây sát thương liên tục" },
+      "C": { "name": "Cưỡi Gió", "lv": 8, "cd": 7, "mul": 1.3, "type": "dash", "dist": 15, "dur": 0.35, "r": 1.6, "knock": 5, "note": "Lướt xa, hất văng kẻ trên đường" },
+      "V": { "name": "Bão Yên Tử", "lv": 15, "cd": 28, "mul": 0.95, "type": "area", "range": 0, "r": 8.5, "delay": 0.4, "ticks": 6, "every": 0.35, "pull": 4, "note": "Bão quanh người, hút kẻ địch vào giữa" } } },
+    "lua": { "name": "Vải Lửa", "rarity": "Thường", "weight": 28, "color": "#e8743b", "skills": {
+      "Z": { "name": "Hạt Vải Nổ", "lv": 1, "cd": 3, "mul": 1.45, "type": "proj", "speed": 28, "range": 30, "r": 0.5, "boom": 2.2, "burn": 0.5, "note": "Cầu lửa nổ khi chạm, gây cháy" },
+      "X": { "name": "Cột Lửa", "lv": 4, "cd": 7, "mul": 2.3, "type": "area", "range": 22, "r": 3.4, "delay": 0.6, "burn": 0.8, "note": "Lửa phụt lên tại chỗ ngắm" },
+      "C": { "name": "Chạy Lửa", "lv": 8, "cd": 8, "mul": 1.5, "type": "dash", "dist": 12, "dur": 0.3, "r": 1.7, "burn": 0.8, "note": "Lao tới, đốt mọi thứ trên đường" },
+      "V": { "name": "Hè Phương Nam", "lv": 15, "cd": 28, "mul": 5.4, "type": "proj", "speed": 15, "range": 34, "r": 1.6, "boom": 6.5, "burn": 1.5, "note": "Cầu lửa lớn bay chậm, nổ vùng rộng" } } },
+    "bang": { "name": "Na Băng", "rarity": "Hiếm", "weight": 17, "color": "#7fb8de", "skills": {
+      "Z": { "name": "Mũi Băng", "lv": 1, "cd": 3, "mul": 0.6, "type": "proj", "speed": 32, "range": 28, "r": 0.5, "n": 3, "spread": 7, "slow": 0.35, "slowT": 2, "note": "Ba mũi băng làm chậm" },
+      "X": { "name": "Gai Băng", "lv": 4, "cd": 7.5, "mul": 2.1, "type": "line", "len": 15, "w": 2.6, "delay": 0.35, "stun": 0.6, "note": "Gai mọc thành hàng phía trước, làm choáng" },
+      "C": { "name": "Trượt Băng", "lv": 8, "cd": 7, "mul": 1.2, "type": "dash", "dist": 14, "dur": 0.35, "r": 1.7, "slow": 0.45, "slowT": 2.5, "note": "Trượt tới, làm chậm kẻ trên đường" },
+      "V": { "name": "Sương Muối", "lv": 15, "cd": 30, "mul": 4.2, "type": "area", "range": 0, "r": 9.5, "delay": 0.6, "stun": 1.7, "note": "Đóng băng mọi thứ quanh người" } } },
+    "set": { "name": "Cam Sét", "rarity": "Hiếm", "weight": 13, "color": "#c9b45a", "skills": {
+      "Z": { "name": "Tia Sét", "lv": 1, "cd": 3.2, "mul": 1.95, "type": "beam", "len": 32, "w": 0.7, "note": "Tia sét trúng tức thì, xuyên mục tiêu" },
+      "X": { "name": "Sét Cột Cờ", "lv": 4, "cd": 7, "mul": 2.6, "type": "area", "range": 28, "r": 3.2, "delay": 0.35, "stun": 0.5, "note": "Sét đánh xuống chỗ ngắm" },
+      "C": { "name": "Chớp Bước", "lv": 8, "cd": 7, "mul": 1.3, "type": "blink", "dist": 17, "r": 2.6, "note": "Dịch chuyển tức thì, sét nổ ở nơi đến" },
+      "V": { "name": "Giông Sông Uông", "lv": 15, "cd": 30, "mul": 0.85, "type": "area", "range": 26, "r": 7, "delay": 0.5, "ticks": 8, "every": 0.35, "note": "Sét giáng liên hồi xuống một vùng" } } },
+    "bongtoi": { "name": "Sim Đêm", "rarity": "Sử thi", "weight": 7, "color": "#7a5aa8", "skills": {
+      "Z": { "name": "Hạt Sim Đen", "lv": 1, "cd": 3.2, "mul": 1.75, "type": "proj", "speed": 24, "range": 28, "r": 0.7, "boom": 2.6, "pull": 5, "note": "Cầu tối nổ rồi hút vào tâm" },
+      "X": { "name": "Vũng Tối", "lv": 4, "cd": 9, "mul": 0.62, "type": "area", "range": 22, "r": 4.6, "delay": 0.4, "ticks": 6, "every": 0.35, "pull": 6, "slow": 0.4, "slowT": 0.6, "note": "Vũng tối hút và giữ chân kẻ địch" },
+      "C": { "name": "Lẩn Bóng", "lv": 8, "cd": 7, "mul": 1.6, "type": "blink", "dist": 15, "r": 3, "slow": 0.4, "slowT": 1.5, "note": "Biến vào bóng rồi hiện ra phía trước" },
+      "V": { "name": "Cúp Điện", "lv": 15, "cd": 30, "mul": 5.2, "type": "area", "range": 20, "r": 7, "delay": 0.9, "pull": 7, "heal": 0.25, "note": "Bóng tối khép lại, hồi máu theo sát thương gây ra" } } },
+    "chandong": { "name": "Mít Địa Chấn", "rarity": "Huyền thoại", "weight": 3, "color": "#cfd8dc", "skills": {
+      "Z": { "name": "Nện Gai Mít", "lv": 1, "cd": 3.4, "mul": 2.1, "type": "cone", "len": 9, "angle": 70, "knock": 7, "note": "Sóng chấn động hình quạt, đẩy lùi" },
+      "X": { "name": "Nứt Đất", "lv": 4, "cd": 7.5, "mul": 2.6, "type": "line", "len": 20, "w": 3.4, "delay": 0.4, "stun": 0.6, "note": "Vết nứt chạy dài phía trước" },
+      "C": { "name": "Dậm Đất", "lv": 8, "cd": 8, "mul": 2.1, "type": "dash", "dist": 12, "dur": 0.4, "r": 0, "boom": 4.8, "slow": 0.35, "slowT": 2, "note": "Nhảy tới và dậm, làm chậm quanh chỗ đáp" },
+      "V": { "name": "Nổ Mìn Vàng Danh", "lv": 15, "cd": 32, "mul": 2.1, "type": "area", "range": 0, "r": 12, "delay": 0.5, "ticks": 3, "every": 0.55, "stun": 0.4, "note": "Ba đợt rung chuyển cả sân" } } }
+  }
+}

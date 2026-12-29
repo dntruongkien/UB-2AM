@@ -34,6 +34,7 @@
   <link rel="stylesheet" href="/css/trade.css" />
   <link rel="stylesheet" href="/css/matchChat.css" />
   <link rel="stylesheet" href="/css/lobbyBoards.css" />
+  <link rel="stylesheet" href="/css/fruit.css" />
   <script type="importmap">
     {
       "imports": {
@@ -331,6 +332,30 @@
               </div>
             </div>
             <button id="btn-mode-tactical" type="button" class="btn secondary mode-cta mode-cta-tactical">Vào Valorant →</button>
+          </div>
+
+          <!-- Mode 5: Trái Lạ (thế giới chung, cày cấp) -->
+          <div class="mode-card mode-fruit" data-mode="fruit" role="button" tabindex="0">
+            <div class="mode-card-glow" aria-hidden="true"></div>
+            <div class="mode-card-top">
+              <div class="mode-icon fruit" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="24" height="24">
+                  <circle cx="12" cy="14" r="7.5"/>
+                  <path d="M12 6.5c0-2 1-3.5 3-4"/>
+                  <path d="M12 14a1.5 1.5 0 0 1 1.5 1.5 3 3 0 0 1-3 0 3.4 3.4 0 0 1 1.5-5 4.5 4.5 0 0 1 4.5 4.5"/>
+                </svg>
+              </div>
+              <span class="mode-badge live"><i class="live-dot"></i>Bản thử</span>
+            </div>
+            <div class="mode-card-body">
+              <div class="mode-index">05 • CÀY CẤP</div>
+              <h3>Trái Lạ</h3>
+              <div class="mode-tags">
+                <span>Thế giới chung</span>
+                <span>THPT Uông Bí</span>
+              </div>
+            </div>
+            <button id="btn-mode-fruit" type="button" class="btn secondary mode-cta mode-cta-fruit">Vào chơi →</button>
           </div>
         </div>
 
@@ -806,6 +831,7 @@
   <!-- Màn hình 7xbet — Tài Xỉu (Tiền ảo VNĐ) -->
   <!-- Màn hình UB Tactical (FPS) — nội dung do js/tactical.js dựng -->
   <section id="screen-fps" class="screen fps-screen"></section>
+  <section id="screen-fruit" class="screen fw-screen"></section>
 
   <!-- Sảnh 7xbet: chọn trò chơi -->
   <section id="screen-xbet" class="screen tx-screen xb-screen">

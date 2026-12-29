@@ -25,6 +25,7 @@ from server.taixiu import TaiXiuTable
 from server.baccarat import BaccaratTable
 from server.football import FootballTable
 from server.fps_rooms import FpsRooms
+from server.fruit_world import FruitWorld
 from server.trade import INVITE_SECONDS, Side, TradeDesk, TradeError
 
 PUBLIC_DIR = ROOT / "public"
@@ -108,6 +109,8 @@ fb_table = None  # trận Bet Bóng 7xbet dùng chung
 fb_viewers = set()  # player_id đang xem trận
 fb_slips = {}  # player_id -> các cửa đang chọn trên phiếu xiên, để server báo giá theo từng giây
 fps_rooms = None  # các phòng đấu Valorant (UB Tactical), tạo khi server khởi động
+fruit_world = None  # thế giới chung của chế độ Trái Lạ
+fruit_saving = None  # khóa: mỗi lúc chỉ một lượt ghi tiến trình, để bản cũ không đè bản mới
 trade_desk = TradeDesk()  # lời mời và bàn trao đổi đồ ở sảnh
 SERVER_START_BONUS = 1_000_000
 LOGIN_FAIL_WINDOW = 300.0
@@ -197,6 +200,8 @@ def _sign_out(player_id: str):
     player_accounts.pop(player_id, None)
     player_auth.pop(player_id, None)
     _trade_leave(player_id)
+    if fruit_world:
+        fruit_world.leave(player_id)  # fruit_loop sẽ ghi tiến trình
     conn = clients.get(player_id)
     if conn:
         conn.send({"type": "account", "account": None})
@@ -371,6 +376,7 @@ async def ws_handler(request: web.Request):
                 profile = await _attach_account(player_id, str(data.get("token", "")))
                 if (profile or {}).get("id") != before:
                     _trade_leave(player_id)  # đăng xuất hoặc đổi tài khoản
+                    await _fruit_leave(player_id)
                 await send_json(conn, {"type": "account", "account": _public_account(profile)})
             elif isinstance(mtype, str) and mtype.startswith("trade_"):
                 await _handle_trade(player_id, conn, mtype, data)
@@ -384,6 +390,8 @@ async def ws_handler(request: web.Request):
                 await _handle_football(player_id, conn, mtype, data)
             elif isinstance(mtype, str) and mtype.startswith("fps_"):
                 await _handle_fps(player_id, conn, mtype, data)
+            elif isinstance(mtype, str) and mtype.startswith("fr_"):
+                await _handle_fruit(player_id, conn, mtype, data)
             elif mtype == "list_rooms":
                 await send_json(conn, {"type": "room_list", "rooms": room_manager.list_rooms()})
             elif mtype == "create_room":
@@ -508,6 +516,7 @@ async def ws_handler(request: web.Request):
             fb_viewers.discard(player_id)
             fb_slips.pop(player_id, None)
             _trade_leave(player_id, "Người kia đã mất kết nối.")
+            await _fruit_leave(player_id)
             room = room_manager.get_room_by_player(player_id)
             fps_room = fps_rooms.room_of(player_id) if fps_rooms else None
             if room or fps_room:
@@ -542,6 +551,8 @@ def _activity(player_id: str) -> str:
         return "valorant" if fps_room.state == "playing" else "valorant_room"
     if player_id in tx_viewers or player_id in bac_viewers or player_id in fb_viewers:
         return "xbet"
+    if fruit_world and player_id in fruit_world.players:
+        return "fruit"
     return "trade" if trade_desk.trade_of(player_id) else "home"
 
 
@@ -575,9 +586,11 @@ async def _send_lobby_boards(player_id: str, conn):
 
 # ---------------- Trao đổi ở sảnh ----------------
 def _trade_busy(player_id: str) -> bool:
-    """Đang chọn tướng, trong trận ARAM hoặc trong phòng VALORANT thì không mời trao đổi."""
+    """Đang chọn tướng, trong trận ARAM, trong phòng VALORANT hoặc đang chơi Trái Lạ thì không mời trao đổi."""
     room = room_manager.get_room_by_player(player_id)
     if room and room.state != "lobby":
+        return True
+    if fruit_world and player_id in fruit_world.players:
         return True
     return bool(fps_rooms and fps_rooms.room_of(player_id))
 
@@ -1298,6 +1311,113 @@ async def fps_loop():
             print(f"[fps_loop error] {exc}", flush=True)
 
 
+# ===================== Trái Lạ — thế giới chung trên map trường =====================
+FRUIT_DT = 0.05  # mô phỏng và gửi trạng thái 20 lần mỗi giây
+FRUIT_SAVE_SECONDS = 20.0
+
+
+def _fruit_flush():
+    """Gửi các sự kiện thế giới vừa sinh ra. Mỗi người nhận một gói, đúng thứ tự."""
+    events, fruit_world.events = fruit_world.events, []
+    out = {}
+    for to, ev in events:
+        for pid in (fruit_world.players if to is None else to):
+            out.setdefault(pid, []).append(ev)
+    for pid, evs in out.items():
+        conn = clients.get(pid)
+        if conn:
+            conn.send({"type": "fr_ev", "l": evs})
+
+
+async def _fruit_leave(player_id: str):
+    if fruit_world and player_id in fruit_world.players:
+        fruit_world.leave(player_id)
+        _fruit_flush()
+        await _fruit_save()
+
+
+async def _fruit_save():
+    async with fruit_saving:
+        dirty, fruit_world.dirty = fruit_world.dirty, set()
+        rows = {uid: json.dumps(fruit_world.saves[uid], separators=(",", ":")) for uid in dirty}
+        if not rows:
+            return
+        try:
+            await asyncio.to_thread(accounts.save_fruit_progress, rows)
+        except Exception as exc:
+            fruit_world.dirty |= dirty  # lần sau ghi lại
+            print(f"[fruit] lưu tiến trình lỗi: {exc}", flush=True)
+
+
+async def _handle_fruit(player_id: str, conn, mtype: str, data: dict):
+    now = time.monotonic()
+    if mtype == "fr_join":
+        acc, name = player_accounts.get(player_id), _player_name(player_id)
+        if not acc or not name:
+            conn.send({"type": "fr_error", "message": NEED_LOGIN})
+            return
+        room = room_manager.get_room_by_player(player_id)
+        if room or fps_rooms.room_of(player_id):
+            conn.send({"type": "fr_error", "message": "Bạn đang ở trong phòng khác, thoát phòng đó trước."})
+            return
+        if player_id not in fruit_world.players:
+            uid = acc["id"]
+            raw = None if uid in fruit_world.saves else await asyncio.to_thread(accounts.fruit_progress, uid)
+            if clients.get(player_id) is not conn or (player_accounts.get(player_id) or {}).get("id") != uid:
+                return  # rời đi trong lúc đọc DB
+            other = fruit_world.pid_of(uid)
+            if other and other != player_id:  # một tài khoản chỉ có một nhân vật: tab mới thế chỗ tab cũ
+                fruit_world.leave(other)
+                _fps_send([other], {"type": "fr_error", "message": "Tài khoản này vừa vào Trái Lạ ở nơi khác."})
+            if player_id not in fruit_world.players:
+                _trade_leave(player_id)
+                fruit_world.now = max(fruit_world.now, now)
+                fruit_world.join(player_id, uid, name, raw)
+        p = fruit_world.players[player_id]
+        conn.send({"type": "fr_joined", "id": player_id, "x": p["x"], "y": p["y"], "z": p["z"], "yaw": p["yaw"],
+                   "fix": p["fix"], "me": fruit_world.me(player_id),
+                   "roster": [fruit_world.card(q) for q in fruit_world.players.values()]})
+        fruit_world._send_fruits([player_id])
+        _fruit_flush()
+    elif mtype == "fr_leave":
+        await _fruit_leave(player_id)
+    elif player_id not in fruit_world.players:
+        return
+    elif mtype == "fr_chat":
+        text = _chat_text(conn, data)
+        if text:
+            _fps_send(fruit_world.players, {"type": "fr_chat", "name": fruit_world.players[player_id]["name"], "text": text})
+    else:
+        fruit_world.handle(player_id, mtype[3:], data, now)
+        _fruit_flush()
+
+
+async def fruit_loop():
+    prev = saved = time.monotonic()
+    due = prev
+    while True:
+        due = max(due + FRUIT_DT, time.monotonic())
+        await asyncio.sleep(due - time.monotonic())
+        try:
+            now = time.monotonic()
+            dt, prev = min(0.2, now - prev), now
+            if fruit_world.players:  # không ai chơi thì thế giới đứng yên
+                fruit_world.step(now, dt)
+                _fruit_flush()
+                text = json.dumps(fruit_world.state(), separators=(",", ":"))
+                for pid in fruit_world.players:
+                    conn = clients.get(pid)
+                    if conn:
+                        you = json.dumps(fruit_world.private(pid), separators=(",", ":"))
+                        conn.send_state('{"type":"fr_state","s":%s,"you":%s}' % (text, you))
+            if now - saved > FRUIT_SAVE_SECONDS:
+                saved = now
+                if fruit_world.dirty:
+                    asyncio.create_task(_fruit_save())
+        except Exception as exc:
+            print(f"[fruit_loop error] {exc}", flush=True)
+
+
 async def backup_loop():
     """Mỗi ngày một bản sao lưu tài khoản. Kiểm tra mỗi giờ để server mở nhiều ngày vẫn có bản mới."""
     while True:
@@ -1343,6 +1463,10 @@ async def on_startup(app: web.Application):
     global fps_rooms
     fps_rooms = FpsRooms(list(load_config()["heroes"].keys()))
     app["fps_task"] = asyncio.create_task(fps_loop())
+    global fruit_world, fruit_saving
+    fruit_world = FruitWorld(time.monotonic(), load_config()["heroes"].keys())
+    fruit_saving = asyncio.Lock()
+    app["fruit_task"] = asyncio.create_task(fruit_loop())
 
 
 async def on_cleanup(app: web.Application):
@@ -1353,6 +1477,8 @@ async def on_cleanup(app: web.Application):
     app["baccarat_task"].cancel()
     app["football_task"].cancel()
     app["fps_task"].cancel()
+    app["fruit_task"].cancel()
+    await _fruit_save()
 
 
 # File chữ được nén khi gửi: cả game từ 1,7 MB còn khoảng 0,5 MB. Ghi rõ kiểu nội dung vì

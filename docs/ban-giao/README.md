@@ -16,6 +16,7 @@ Sau đó (23/12): `test_bach` đã sửa theo chiêu Q mới, sau khi gộp PR 6
 - **ARAM:** 10 tướng, cả 10 đủ Q/E/R. Map, trụ, lính, animation mới. Phòng bằng mã, tự kết nối lại, đầu hàng, thoát trận, đổi phím.
 - **VALORANT:** phòng 2 đội tối đa 10 người, thắng 8 hiệp, mua súng/giáp/lựu đạn, hoàn đồ, gỡ bom một nửa, xem đồng đội sau khi chết, tiếng bước chân, map THPT Uông Bí, bãi tập The Range, chế độ khám phá map.
 - **7xbet:** Tài Xỉu, Baccarat (Đăng chia bài), Bet Bóng 3 phút có kèo đổi theo trận, cược xiên, rút tiền sớm.
+- **Trái Lạ:** thế giới chung trên map trường, cày quái theo cấp, nhiệm vụ, 6 trái mỗi trái 4 chiêu, 2 boss, đánh người chơi, lưu tiến trình theo tài khoản. Xem `trai-la.md`.
 - **Chung:** bắt buộc đăng nhập, ví tiền ảo, shop, hòm súng, kho đồ kiểu VALORANT, trao đổi vật phẩm ở sảnh (không đổi VNĐ), bảng người online và bảng đại gia (màn PLAY và 7xbet), ba mức đồ họa.
 
 ## Đang chờ chủ dự án
@@ -26,6 +27,7 @@ Sau đó (23/12): `test_bach` đã sửa theo chiêu Q mới, sau khi gộp PR 6
 Đã chốt 23/12: giữ nguyên R của Kiên (sống lại có R ngay nếu chưa bắn Mũi Tên Indra) và khói Q của Bách (cả hai đội đều thấy).
 
 ## Chưa làm
+- Chủ dự án chưa chơi thử **Trái Lạ**; mọi con số là Claude chọn.
 - Chủ dự án chưa chơi thử chiêu mới của **Vanh** và **Kai**; mọi con số là Claude chọn.
 - Chế độ FC Online.
 

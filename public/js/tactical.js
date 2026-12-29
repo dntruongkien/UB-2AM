@@ -11,7 +11,7 @@ import {
 } from './mapUongBi.js';
 import { minimapIntel } from './minimapIntel.js';
 import { buildTheRange } from './mapTheRange.js';
-import { gfx, onGfxChange, pixelRatio, setLiteMaterials, thinLeaves, setSunShadow, FramePacer, LEAF_KEEP } from './graphics.js';
+import { gfx, onGfxChange, pixelRatio, applyMapGraphics, FramePacer } from './graphics.js';
 import { updateHeroMesh } from './animator.js';
 import { fitGunModel } from './gunModels.js';
 import { buildHeroAvatar, Outline, HITBOX, HERO_H, CROUCH_DROP } from './fpsHero.js';
@@ -1296,16 +1296,9 @@ export class TacticalRange {
   /** Áp cài đặt đồ họa đang chọn (graphics.js) lên bãi tập, map trường và đèn hiệu ứng. */
   _applyGraphics() {
     if (!this.renderer) return;
-    const lite = gfx.detail === 0;
     for (const map of [this.range, this.campus]) {
       if (!map) continue;
-      setLiteMaterials(map.group, lite);
-      map.group.traverse((o) => {
-        if (o.isMesh && o.material.userData?.fx === 'leaf') thinLeaves(o, LEAF_KEEP[gfx.detail]);
-        if (o.name === 'extra') { o.visible = !lite; o.userData.hide = lite; }
-        if (o.name === 'fill') { o.userData.full ??= o.intensity; o.intensity = o.userData.full * (lite ? 1.5 : 1); }
-      });
-      if (map.group.visible) setSunShadow(this.renderer, map.sun, map === this.campus ? [2048, 4096] : [1024, 2048], true);
+      applyMapGraphics(this.renderer, map, map === this.campus ? [2048, 4096] : [1024, 2048]);
     }
     this.muzzleLight.visible = gfx.fx > 0;
     if (this.bombLight) this.bombLight.visible = gfx.fx > 0;

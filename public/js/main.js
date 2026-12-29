@@ -14,6 +14,7 @@ import { BaccaratGame } from './baccarat.js';
 import { FootballGame } from './football.js';
 import { renderDealerPortrait } from './baccaratTable.js';
 import { TacticalRange } from './tactical.js';
+import { FruitWorld } from './fruitWorld.js';
 import { initShopUI, openShopView, refreshShopUI, applyCosmeticsToLobby, getCosmeticClasses } from './shop.js';
 import { initInventoryUI, openInventoryView, refreshInventoryUI, getMatchSkins, rollShuffledSkins } from './inventory.js';
 import { initLobbyBoards, onLobbyBoards, refreshLobbyBoards } from './lobbyBoards.js';
@@ -32,6 +33,7 @@ const screens = {
   baccarat: document.getElementById('screen-baccarat'),
   football: document.getElementById('screen-football'),
   fps: document.getElementById('screen-fps'),
+  fruit: document.getElementById('screen-fruit'),
 };
 
 function showScreen(name) {
@@ -55,6 +57,7 @@ let baccaratGame = null;
 let footballGame = null;
 let tacticalGame = null;
 let openTactical = null; // gán trong bindUI
+let fruitGame = null;
 window.addEventListener('beforeunload', (event) => {
   if (currentRoom?.state !== 'playing') return;
   // Chrome owns Ctrl+W, so ask for confirmation instead of trying to cancel the shortcut.
@@ -268,6 +271,7 @@ function connectWS() {
     if (ws !== sock) return;
     ws = null;
     tacticalGame?.onDisconnect();
+    fruitGame?.onDisconnect();
     setNetBanner('Mất kết nối tới server, đang kết nối lại...');
     setTimeout(connectWS, reconnectDelay);
     reconnectDelay = Math.min(5000, reconnectDelay * 2);
@@ -286,6 +290,7 @@ function connectWS() {
       if (msg.fpsRoom && !tacticalGame) openTactical?.(); // tải lại trang giữa trận: vào lại phòng cũ
       else if (msg.fpsRoom && !tacticalGame.active) send({ type: 'fps_room_leave' }); // đã bấm thoát lúc mất mạng
       else tacticalGame?.onReconnect(!!msg.fpsRoom);
+      fruitGame?.onReconnect();
       if (net) net.reset();
       currSnap = null;
       if (!msg.resumed && currentRoom) {
@@ -323,6 +328,8 @@ function connectWS() {
     } else if (typeof msg.type === 'string' && msg.type.startsWith('fps_')) {
       if (msg.type === 'fps_room') updateFpsChat(msg.room);
       tacticalGame?.onServerMessage(msg);
+    } else if (typeof msg.type === 'string' && msg.type.startsWith('fr_')) {
+      fruitGame?.onMessage(msg);
     } else if (typeof msg.type === 'string' && msg.type.startsWith('tx_')) {
       taiXiuGame?.onServerMessage(msg);
     } else if (typeof msg.type === 'string' && msg.type.startsWith('bac_')) {
@@ -566,6 +573,22 @@ function bindUI() {
       showScreen('fps');
       rollShuffledSkins();
       tacticalGame.open();
+    } else if (mode === 'fruit') {
+      if (modesNotice) modesNotice.textContent = '';
+      fruitGame ||= new FruitWorld({
+        root: document.getElementById('screen-fruit'),
+        send,
+        getHeroPortrait,
+        openSettings: openSettingsModal,
+        chat: matchChat,
+        onExit: () => {
+          matchChat.setMatch(null);
+          showScreen('home');
+          setHomeView('modes');
+        },
+      });
+      showScreen('fruit');
+      fruitGame.open();
     }
   };
 

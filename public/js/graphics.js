@@ -217,6 +217,18 @@ export function setSunShadow(renderer, sun, sizes, once = false) {
   if (once) sun.shadow.needsUpdate = true;
 }
 
+/** Áp mức đồ họa đang chọn lên một map của VALORANT ({ group, sun }), dùng chung với Trái Lạ. */
+export function applyMapGraphics(renderer, map, shadowSizes) {
+  const lite = gfx.detail === 0;
+  setLiteMaterials(map.group, lite);
+  map.group.traverse((o) => {
+    if (o.isMesh && o.material.userData?.fx === 'leaf') thinLeaves(o, LEAF_KEEP[gfx.detail]);
+    if (o.name === 'extra') { o.visible = !lite; o.userData.hide = lite; }
+    if (o.name === 'fill') { o.userData.full ??= o.intensity; o.intensity = o.userData.full * (lite ? 1.5 : 1); }
+  });
+  if (map.group.visible) setSunShadow(renderer, map.sun, shadowSizes, true);
+}
+
 // ------------------------------------------------------------------ Bảng cài đặt
 function mark(b, on) {
   b.classList.toggle('active', on);
