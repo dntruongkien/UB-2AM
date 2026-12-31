@@ -48,4 +48,4 @@ Khảo sát này dựa trên trang cửa hàng và bản tổng hợp đánh gi�
 Tốc độ chạy, tầm với, lực đập, thể lực (`js/sim.js`) và ba mức độ khó (`LEVELS` trong `js/ai.js`) đều tự chọn, chưa qua người chơi thật. Quả cầu vẽ to gấp khoảng hai lần thật để dễ nhìn. Hai bên không đổi sân giữa các ván.
 
 ## File
-`js/sim.js` luật và vật lý, `js/ai.js` máy, `js/body.js` người và động tác, `js/arena.js` nhà thi đấu, `js/view.js` vẽ và camera, `js/audio.js` âm thanh, `js/main.js` phím, menu, vòng lặp, `js/net.js` kết nối online. `choi.py` mở game một máy, `mo_online.py` và `online_server.py` cho online.
+`js/sim.js` luật và vật lý, `js/ai.js` máy, `js/body.js` người và động tác, `js/arena.js` nhà thi đấu, `js/view.js` vẽ và camera, `js/audio.js` âm thanh, `js/main.js` phím, menu, vòng lặp, `js/ui.js` vẽ bảng điểm, bảng phím, màn kết quả và hộp cài đặt, `js/net.js` kết nối online. `choi.py` mở game một máy, `mo_online.py` và `online_server.py` cho online.
