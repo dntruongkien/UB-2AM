@@ -6,6 +6,7 @@
 <title>Cầu Lông 2AM</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/account.css">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -24,6 +25,7 @@
   </button>
 
   <div class="top-actions">
+    <button id="accBtn" class="icon-btn" type="button">Đăng nhập</button>
     <button id="playerBadge" class="player-pill" type="button" title="Mở tùy chỉnh nhân vật &amp; vợt">
       <span class="jersey-mini" id="badgeJersey"><i id="badgeTrim"></i><b id="badgeNum">2</b></span>
       <span class="player-meta">
@@ -68,6 +70,17 @@
         <span class="nav-copy">
           <strong>CUSTOMIZE</strong>
           <small>Chỉnh quần áo nhân vật · Tên &amp; số áo · Vợt thi đấu</small>
+        </span>
+        <span class="nav-arrow" aria-hidden="true">›</span>
+      </button>
+
+      <button id="rankBtn" class="nav-card" type="button">
+        <span class="nav-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="25" height="25"><path d="M7.5 4h9v5.5a4.5 4.5 0 0 1-9 0V4zM7.5 5.5H4.2c0 3.2 1.2 5 3.6 5.3M16.5 5.5h3.3c0 3.2-1.2 5-3.6 5.3M12 14v4M8 20h8M9.5 18h5v2h-5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        </span>
+        <span class="nav-copy">
+          <strong>XẾP HẠNG</strong>
+          <small>Bảng Elo của cả nhóm</small>
         </span>
         <span class="nav-arrow" aria-hidden="true">›</span>
       </button>
@@ -345,6 +358,7 @@
   <p id="endGames"></p>
   <table id="endStats"></table>
   <p id="endRally"></p>
+  <p id="endElo" role="status" hidden></p>
   <div class="pair">
     <button id="endMenu" type="button">Về sảnh chính</button>
     <button class="go" id="again" type="button">Đấu lại</button>
@@ -425,6 +439,52 @@
     <button type="button" data-sheet="howto">Xem cách đánh</button>
     <button class="go close" type="button">Đóng</button>
   </div>
+</section>
+
+<!-- TÀI KHOẢN -->
+<section id="account" class="panel sheet" hidden>
+  <div class="sheet-head">
+    <h2 id="accTitle">Đăng nhập</h2>
+    <button class="close icon-close" type="button" aria-label="Đóng">✕</button>
+  </div>
+  <p id="accNote" role="status"></p>
+  <form id="accForm">
+    <label><span>Tên đăng nhập</span><input id="accUser" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      <small id="accUserHint" hidden>2 đến 20 ký tự: chữ không dấu, số, dấu chấm, gạch dưới</small></label>
+    <label><span>Mật khẩu (ít nhất 6 ký tự)</span><input id="accPass" type="password" minlength="6" maxlength="128" required></label>
+    <button class="go" id="accGo" type="submit">Đăng nhập</button>
+    <button id="accSwitch" type="button">Chưa có tài khoản? Tạo mới</button>
+  </form>
+  <div id="accProfile" hidden>
+    <p id="accName"></p>
+    <div id="accElo"></div>
+    <dl id="accStats"></dl>
+    <h3 id="accRecentHead">Trận gần đây</h3>
+    <table><tbody id="accRecent"></tbody></table>
+    <details id="accPassBox">
+      <summary>Đổi mật khẩu</summary>
+      <form id="accPassForm">
+        <label><span>Mật khẩu cũ</span><input id="accOld" type="password" autocomplete="current-password" maxlength="128" required></label>
+        <label><span>Mật khẩu mới</span><input id="accNew" type="password" autocomplete="new-password" minlength="6" maxlength="128" required></label>
+        <button type="submit">Đổi mật khẩu</button>
+      </form>
+    </details>
+    <button id="accLogout" type="button">Đăng xuất</button>
+  </div>
+</section>
+
+<!-- BẢNG XẾP HẠNG -->
+<section id="ranking" class="panel sheet" hidden>
+  <div class="sheet-head">
+    <h2>Bảng xếp hạng</h2>
+    <button class="close icon-close" type="button" aria-label="Đóng">✕</button>
+  </div>
+  <div class="seg" id="rankModes" hidden><button type="button" data-k="don">Đánh đơn</button><button type="button" data-k="doi">Đánh đôi</button></div>
+  <table id="rankTable" hidden>
+    <thead><tr><th class="num">Hạng</th><th>Người chơi</th><th class="num">Thắng - thua</th><th class="num">Elo</th></tr></thead>
+    <tbody id="rankRows"></tbody>
+  </table>
+  <p id="rankNote" role="status"></p>
 </section>
 
 <noscript>Game cần bật JavaScript.</noscript>

@@ -1,6 +1,6 @@
 # Cầu Lông 2AM
 
-Game cầu lông đơn 3D chạy trên trình duyệt, không cần tài khoản. Chơi một máy thì không cần mạng; có thêm chế độ online cho hai máy.
+Game cầu lông đơn 3D chạy trên trình duyệt. Tài khoản là tùy chọn, dùng để lưu dữ liệu và tính Elo khi chơi online. Chơi một máy thì không cần mạng; có thêm chế độ online cho hai máy.
 
 ## Chơi
 Bấm đúp `choi-cau-long.bat` (cần Python 3, không phải cài thêm gì), hoặc chạy `python choi.py`. Trình duyệt tự mở `http://localhost:8090`.
@@ -32,6 +32,17 @@ Rớt mạng hoặc lỡ tải lại trang thì được giữ chỗ 60 giây, t
 
 **Cách đồng bộ** (`js/net.js`, phần `remote` trong `js/sim.js`, `online_server.py`): server chỉ ghép phòng và chuyển tin. Máy nào quyết người của máy đó: chạm cầu do máy người đánh quyết, cầu rơi do máy bên sân cầu rơi quyết. Sau mỗi cú đánh hai máy tự tính cùng một đường bay, nên **sửa vật lý thì hai bên phải cùng bản code**. Cầu mình đánh đi bay chậm lại vừa đủ bù trễ mạng, còn người đỡ luôn thấy cầu bay đúng tốc độ. Vì mỗi máy tự quyết nên cách này hợp để chơi với bạn, không chống gian lận.
 
+## Tài khoản và Elo
+Bấm **Đăng nhập** ở màn hình chính để tạo tài khoản, **Xếp hạng** để xem bảng Elo. Cần mở game bằng `choi-online.bat`. Mỗi người một tài khoản; khách không đăng nhập vẫn chơi được.
+
+- **Lưu theo tài khoản:** tên, trang phục, vợt, phím; lịch sử trận online và số liệu (thắng thua, điểm ăn trực tiếp, lỗi, đập nhanh nhất). Đồ họa và âm lượng là của từng máy.
+- **Elo** chỉ tính khi mọi người trong trận đăng nhập bằng tài khoản khác nhau và không có máy đánh thay. Đánh đơn và đánh đôi có Elo riêng, đánh đôi so Elo trung bình hai đội.
+- **Bỏ trận:** bấm rời phòng khi đã có điểm là xử thua. Rớt mạng quá 60 giây chỉ bị xử thua nếu đang bị dẫn.
+- **Quên mật khẩu:** chủ máy bấm đúp `dat-lai-mat-khau.bat`.
+- **Dữ liệu** nằm ở `cau-long/data/players.db` trên máy mở server, sao lưu mỗi ngày vào `data/sao-luu/` (giữ 14 bản), không đưa lên GitHub. Thử nghiệm thì trỏ `CAU_LONG_DB` sang file khác. Link Cloudflare đổi mỗi lần mở nên bạn bè phải đăng nhập lại khi có link mới.
+- **Số tự chọn** (đầu file `ranking.py`): bắt đầu 1000 Elo; K = 40 trong 10 trận đầu, sau đó 24; thấp nhất 100.
+- Kết quả do máy người chơi báo, server chỉ lưu khi hai bên khớp nhau hoặc bên thua xác nhận. Đủ dùng với bạn bè, không chống được người cố tình gian lận.
+
 ## Khảo sát (31/12/2026)
 
 | Game | Cách chơi | Rút ra |
@@ -50,7 +61,7 @@ Khảo sát này dựa trên trang cửa hàng và bản tổng hợp đánh gi�
 Tốc độ chạy, tầm với, lực đập, thể lực (`js/sim.js`) và ba mức độ khó (`LEVELS` trong `js/ai.js`) đều tự chọn, chưa qua người chơi thật. Nhịp độ đã tăng ngày 31/12/2026 theo ý Kien: tốc độ trận (`tempo` trong `LEVELS`, `TEMPO` trong `js/sim.js` cho 2 người và online), tốc độ chạy (`RUN_SPEED`), góc cầu cao sâu thấp hơn và nghỉ giữa điểm ngắn hơn (`POINT_TIME`). Quả cầu vẽ to gấp khoảng hai lần thật để dễ nhìn. Hai bên không đổi sân giữa các ván.
 
 ## File
-`js/sim.js` luật và vật lý, `js/ai.js` máy, `js/body.js` người và động tác, `js/arena.js` nhà thi đấu, `js/human.js` hình dáng vận động viên (tay chân, mặt, tóc, giày), `js/effects.js` hạt và bóng dưới chân, `js/gfx.js` phản chiếu, quầng sáng và tự hạ độ phân giải, `js/geo.js` gộp khối, `js/flight.js` đường bay và vệt cầu, `js/view.js` vẽ và camera, `js/audio.js` âm thanh, `js/main.js` phím, menu, vòng lặp, `js/ui.js` vẽ bảng điểm, bảng phím, màn kết quả và hộp cài đặt, `js/net.js` kết nối online. `choi.py` mở game một máy, `mo_online.py` và `online_server.py` cho online.
+`js/sim.js` luật và vật lý, `js/ai.js` máy, `js/body.js` người và động tác, `js/arena.js` nhà thi đấu, `js/human.js` hình dáng vận động viên (tay chân, mặt, tóc, giày), `js/effects.js` hạt và bóng dưới chân, `js/gfx.js` phản chiếu, quầng sáng và tự hạ độ phân giải, `js/geo.js` gộp khối, `js/flight.js` đường bay và vệt cầu, `js/view.js` vẽ và camera, `js/audio.js` âm thanh, `js/main.js` phím, menu, vòng lặp, `js/ui.js` vẽ bảng điểm, bảng phím, màn kết quả và hộp cài đặt, `js/net.js` kết nối online. `choi.py` mở game một máy, `mo_online.py` và `online_server.py` cho online, `ranking.py` và `js/account.js` cho tài khoản, lưu trận, Elo (test: `tests/test_cau_long_ranking.py`).
 
 ## Đồ họa
 Ba mức trong Cài đặt: **Thấp** bỏ bóng đổ và vật liệu bóng, **Vừa** có bóng đổ, **Cao** thêm quầng sáng, luồng đèn và sàn gỗ phản chiếu. Máy không giữ nổi 60 hình/giây thì game tự hạ độ phân giải từng nấc (`tune` trong `js/gfx.js`). Phần hình không đụng tới `js/sim.js` nên online vẫn khớp.

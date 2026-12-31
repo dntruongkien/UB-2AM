@@ -12,6 +12,7 @@ import {
   buildActionMap, keyLabel, actionLabel,
 } from './keys.js';
 import * as ui from './ui.js';
+import * as account from './account.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'cau-long-2am';
@@ -30,7 +31,7 @@ try {
     cfg.camMode = saved.camMode === 1 ? 1 : 0;
   }
 } catch { /* cấu hình hỏng thì dùng mặc định */ }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch { /* chế độ ẩn danh */ } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch { /* chế độ ẩn danh */ } account.changed(); };
 
 const view = new View($('c'));
 let match, bots = [], humans = [], names = ['', ''], playing = false, paused = false, tempo = 1, acc = 0;
@@ -299,6 +300,7 @@ function setPause(v) {
 
 function finish(w) {
   const mine = online ? w === me : cfg.mode !== 'hai' && w === 0;
+  if (online) account.report(net, match, w, me); else account.hideResult();
   ui.drawEnd(match, names, mine ? 'Bạn thắng' : `${names[w]} thắng`, w);
   playing = false; setScreen('end');
 }
@@ -331,6 +333,7 @@ function handle(e) {
       const who = match.practice ? (e.w === 0 ? 'Tốt lắm' : 'Thử lại nhé') : `Điểm cho ${names[e.w]}`;
       say(who, `${e.why}${e.rally > 5 ? ` · ${e.rally} lần chạm` : ''}`, 1, match.practice ? -1 : e.w);
       drawScore();
+      if (online) account.score(net, match);
     }
   }
   if (!playing) { if (e.type === 'over' && !online) newMatch(true); return; }
@@ -368,7 +371,7 @@ const net = new Net({
   resumed(d, state) {
     if (!d.playing) { showRoom(d); return; }
     if (!online) {                                   // tải lại trang: dựng lại trận từ tỉ số đã giữ
-      startOnline({ me: d.me, names: d.names, looks: d.looks, rules: d.rules, first: 0 });
+      startOnline({ me: d.me, names: d.names, looks: d.looks, rules: d.rules, first: 0, acc: d.acc });
       if (state) { match.load(state); match.events.length = 0; drawScore(); if (match.state === 'over') finish(match.winner); }
     }
     if (match.state !== 'over') wait(d.peer ? 'Đang nối lại trận' : `Đang chờ ${names[1 - me]} quay lại`);
@@ -394,7 +397,8 @@ const net = new Net({
     drawScore();
   },
   again() { $('again').textContent = `${names[1 - me]} muốn đấu lại`; },
-  gone(text) { backHome(text); },
+  elo(d) { forfeitNote = account.result(d); },
+  gone(text) { backHome([text, forfeitNote].filter(Boolean).join(' ')); forfeitNote = ''; },
   error(text) { backHome(text); },
   game(k, d) {
     if (!online) return;
@@ -431,7 +435,7 @@ function joinRoom() {
   if (code.length !== 5) { $('note').textContent = 'Mã phòng có 5 ký tự.'; return; }
   unlock(); save(); $('note').textContent = 'Đang vào phòng…'; net.join(cfg.name, code, cfg.custom);
 }
-let roomCode = '', linkTimer = 0;
+let roomCode = '', linkTimer = 0, forfeitNote = '';
 function setLink(d) {
   const local = ['localhost', '127.0.0.1'].includes(location.hostname);
   const text = `${local ? d.link : location.origin}/?phong=${roomCode}`;
@@ -464,7 +468,7 @@ function startOnline(d) {
   cfg.mode = 'online';
   openHud();
   $('note').textContent = '';
-  sfx.beep(); say(`${names[0]} gặp ${names[1]}`, 'Sẵn sàng thi đấu!', 1.6, me);
+  sfx.beep(); say(`${names[0]} gặp ${names[1]}`, account.startNote(d.acc) || 'Sẵn sàng thi đấu!', 1.6, me);
 }
 let lastInput = '', pingT = 0;
 function sendMe(dt) {
@@ -814,6 +818,21 @@ if (invited) {
 const old = Net.saved();
 if (old && (!invited || invited.toUpperCase() === old.code)) net.resume();   // vừa tải lại trang giữa trận
 requestAnimationFrame(frame);
+
+// Tài khoản: những gì đi theo người chơi sang máy khác. Đồ họa và âm lượng là của từng máy nên không gửi.
+account.mount({
+  collect: () => ({ name: cfg.name, custom: cfg.custom, keys: cfg.keys, camMode: cfg.camMode, guide: cfg.guide }),
+  apply(d) {
+    if (typeof d.name === 'string') cfg.name = d.name.trim().slice(0, 12) || 'Bạn';
+    if (d.custom) cfg.custom = sanitizeCustom(d.custom);
+    if (d.keys) cfg.keys = sanitizeKeys(d.keys);
+    if ('camMode' in d) cfg.camMode = d.camMode === 1 ? 1 : 0;
+    if ('guide' in d) cfg.guide = !!d.guide;
+    rebuildMaps(); syncAppearance(); refresh();
+  },
+  openSheet: (id) => ui.openSheet(id),
+  click() { unlock(); sfx.ui(); },
+});
 
 // Để kiểm tra bằng console
 window.__cl = {
