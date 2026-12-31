@@ -169,7 +169,7 @@ class TestKai(Base):
         self.assertEqual(len(eng.projectiles), 3)
         eng.clear_input("a")
         self._run(eng, 0.4)
-        self.assertAlmostEqual(5000.0 - e["hp"], 3 * 0.6 * a["damage"], places=3)  # đứng gần: dính cả ba
+        self.assertAlmostEqual(5000.0 - e["hp"], 3 * 0.8 * a["damage"], places=3)  # đứng gần: dính cả ba
         self._run(eng, 0.5)
         eng.set_input("a", {"aimAngle": 0.0, "attack": True})
         eng.step(1 / 120)
@@ -209,11 +209,32 @@ class TestKai(Base):
         eng._apply_damage_to_hero(e, 1e6, "a")
         self.assertEqual(a["betWinUntil"], 0.0)
 
-    def test_r_target_dying_to_something_else_loses(self):
-        eng, a, (e,) = self._setup("kai", (200, 0))
+    def test_r_wins_whatever_kills_the_target(self):
+        for killer in (None, "e1"):  # None: trụ, lính; e1: không phải đội Kai
+            eng, a, (e, o) = self._setup("kai", (200, 0), (0, 200))
+            self._cast(eng, a, "R")
+            a["cdQ"] = a["cdE"] = 9.0
+            eng._apply_damage_to_hero(e, 1e6, killer)
+            self.assertFalse(e["alive"])
+            self.assertEqual((a["cdQ"], a["cdE"], a["betTarget"]), (0.0, 0.0, None))
+            self.assertGreater(a["betWinUntil"], eng.time)
+            self.assertAlmostEqual(a["cdR"], 28.0)
+
+    def test_r_weakens_the_target_until_the_bet_ends(self):
+        eng, a, (e, o) = self._setup("kai", (200, 0), (0, 200), ally="bach")
+        b = eng.heroes["b"]
         self._cast(eng, a, "R")
-        eng._apply_damage_to_hero(e, 1e6)
-        self.assertAlmostEqual(a["cdR"], 34.0)
+        for victim in (a, b):  # yếu với mọi tướng, không riêng Kai
+            victim["hp"] = 5000.0
+            eng._apply_damage_to_hero(victim, 100.0, "e0")
+            self.assertAlmostEqual(5000.0 - victim["hp"], 85.0)
+        a["hp"] = 5000.0
+        eng._apply_damage_to_hero(a, 100.0, "e1")
+        self.assertAlmostEqual(5000.0 - a["hp"], 100.0)
+        self._run(eng, 6.1)
+        a["hp"] = 5000.0
+        eng._apply_damage_to_hero(a, 100.0, "e0")
+        self.assertAlmostEqual(5000.0 - a["hp"], 100.0)
 
 
 if __name__ == "__main__":
