@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { COURT } from './sim.js';
+import { COURT, teamOf } from './sim.js';
 import { buildArena } from './arena.js';
 import { Body } from './body.js';
 import { Gfx } from './gfx.js';
@@ -88,7 +88,7 @@ export class View {
     this.trail = this.flight.trail; this.drop = this.flight.drop;
 
     // Vòng gợi ý chỗ đứng và vòng canh nhịp cho từng người
-    this.marks = [0xe0b84e, 0x7fb0d8].map((c) => {
+    this.marks = [0xe0b84e, 0x7fb0d8, 0xe0b84e, 0x7fb0d8].map((c) => {
       const mk = (a, b, o) => {
         const m = new THREE.Mesh(new THREE.RingGeometry(a, b, 48), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false }));
         m.rotation.x = -Math.PI / 2; m.position.y = 0.02; m.visible = false; this.scene.add(m); return m;
@@ -181,11 +181,7 @@ export class View {
   setPlayers(names, looks = null) {
     this.bodies.forEach((b) => { this.scene.remove(b.root); b.dispose(); });
     const k0 = looks?.[0] || DEFAULT_CUSTOM;
-    const k1 = looks?.[1] || pickOpponentCustom(k0, 0);
-    this.bodies = [
-      new Body({ side: 1, name: names[0], custom: k0 }),
-      new Body({ side: -1, name: names[1], custom: k1 }),
-    ];
+    this.bodies = names.map((name, i) => new Body({ side: teamOf(i) ? -1 : 1, name, custom: looks?.[i] || (i ? pickOpponentCustom(k0, 0) : k0) }));
     const showHero = this.isShowcaseStage();
     this.bodies.forEach((b) => { b.root.visible = !showHero; this.scene.add(b.root); });
   }
@@ -227,9 +223,9 @@ export class View {
       const b = this.bodies[i];
       if (!b) return;
       const est = p.swing ? m.estimate(p, 0.5, Math.max(0, 0.06 - p.swing.age)) : null;
-      const incoming = m.state === 'rally' && m.lastHitter === 1 - i && s.y > 2.2 && Math.hypot(s.x - p.x, s.z - p.z) < 5.5 && s.vy < 4;
+      const incoming = m.state === 'rally' && m.canHit(i) && m.taker[teamOf(i)] === i && s.y > 2.2 && Math.hypot(s.x - p.x, s.z - p.z) < 5.5 && s.vy < 4;
       b.look = Math.max(-0.2, Math.min(0.6, Math.atan2(s.y - 1.65, Math.hypot(s.x - p.x, s.z - p.z) + 0.3)));
-      const mood = ended ? ((m.state === 'over' ? m.winner : m.lastWinner) === i ? 'win' : 'lose') : null;
+      const mood = ended ? ((m.state === 'over' ? m.winner : m.lastWinner) === teamOf(i) ? 'win' : 'lose') : null;
       b.update(dt, p, est, incoming, mood);
       b.root.position.x += p.vx * lead; b.root.position.z += p.vz * lead;
     });
@@ -307,6 +303,6 @@ export function idealSpot(m, p) {
     if (c.vy < 0 && c.y < 2.4) { pt = c; break; }
   }
   pt = pt || end;
-  const out = Math.abs(end.x) > COURT.halfW || Math.abs(end.z) > COURT.halfL;
+  const out = Math.abs(end.x) > m.halfW || Math.abs(end.z) > COURT.halfL;
   return { x: pt.x - 0.15 * p.side, z: Math.max(0.5, pt.z * p.side + 0.35) * p.side, out };
 }

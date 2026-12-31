@@ -22,6 +22,9 @@ export const RULES = {
   bwf21: { target: 21, cap: 30, games: 3, label: 'Luật 21 điểm: 3 ván' },
 };
 
+/** Đội của người số i: 0 và 2 một đội, 1 và 3 một đội. Đánh đơn chỉ có người 0 và 1. */
+export const teamOf = (i) => i % 2;
+
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
 const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 0.75; // khoảng -2..2
@@ -91,7 +94,7 @@ export function solveShot(from, target, { angle, speed = null, margin = 0.1 }) {
 
 function makePlayer(i) {
   return {
-    i, side: i === 0 ? 1 : -1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
+    i, side: teamOf(i) === 0 ? 1 : -1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
     stam: 1, swing: null, recover: 0, inReach: 0,
     input: { mx: 0, mz: 0, jump: false },
     speedMul: 1, smashMul: 1, quality: null,   // máy tự đặt ba số này
@@ -100,14 +103,22 @@ function makePlayer(i) {
 }
 
 export class Match {
-  /** me: số của người ngồi máy này khi chơi online (-1: không online). Máy kia tự quyết phần của người kia. */
-  constructor({ rules = 'bwf15', practice = false, me = -1, first = -1 } = {}) {
-    this.remote = me < 0 ? -1 : 1 - me;
-    this.rtt = 0;                   // trễ khứ hồi, giây trong trận
+  /**
+   * doubles: đánh đôi, 4 người. me: số của người ngồi máy này khi chơi online (-1: không online).
+   * owners[i]: máy của ai quyết phần của người i. Máy của chủ phòng quyết cả những chỗ do máy đánh.
+   * Tỉ số, số ván, winner, lastWinner tính theo đội; server và lastHitter là số của người.
+   */
+  constructor({ rules = 'bwf15', practice = false, doubles = false, me = -1, owners = [0, 1, 2, 3], first = -1 } = {}) {
+    this.online = me >= 0; this.me = me; this.owners = owners;
+    this.lag = () => 0;             // trễ khứ hồi tới máy của ai đó, giây trong trận
     this.flyRate = 1; this.flyAcc = 0; this.waiting = false;
     this.rules = RULES[rules];
     this.practice = practice;
-    this.players = [makePlayer(0), makePlayer(1)];
+    this.doubles = doubles;
+    this.halfW = doubles ? COURT.halfWD : COURT.halfW;
+    this.players = (doubles ? [0, 1, 2, 3] : [0, 1]).map(makePlayer);
+    this.court = [[0, 2], [1, 3]];  // mỗi đội: ai đứng ô phải, ai đứng ô trái
+    this.taker = [0, 1];            // mỗi đội: ai đỡ quả đang bay tới
     this.score = [0, 0];
     this.games = [0, 0];
     this.history = [];
@@ -126,17 +137,30 @@ export class Match {
     this.setState('walk');
   }
 
+  /** Máy này có quyết phần của người i không. */
+  mine(i) { return !this.online || this.owners[i] === this.me; }
+  team(t) { return this.players.filter((p) => teamOf(p.i) === t); }
+  canHit(i) {
+    return this.lastHitter >= 0 && teamOf(this.lastHitter) !== teamOf(i) && (this.rally !== 1 || i === this.receiver());
+  }
+
   setState(s) { this.state = s; this.stateT = 0; }
   emit(type, data = {}) { this.events.push({ type, ...data }); }
 
+  even() { return this.score[teamOf(this.server)] % 2 === 0; }
+  /** Người đỡ giao cầu: đứng ô chéo với người giao. */
+  receiver() {
+    const t = 1 - teamOf(this.server);
+    return this.doubles ? this.court[t][this.even() ? 0 : 1] : t;
+  }
+
   /** Chỗ đứng lúc giao cầu: điểm chẵn đứng ô phải, điểm lẻ đứng ô trái. */
   spot(i) {
-    const sv = this.players[this.server];
-    const even = this.score[this.server] % 2 === 0;
-    const sx = sv.side * (even ? 1 : -1);
-    return i === this.server
-      ? { x: sx * 0.65, z: sv.side * 2.35 }
-      : { x: -sx * 1.1, z: -sv.side * 3.7 };
+    const sv = this.players[this.server], sx = sv.side * (this.even() ? 1 : -1), D = this.doubles;
+    if (i === this.server) return { x: sx * 0.65, z: sv.side * 2.35 };
+    if (teamOf(i) === teamOf(this.server)) return { x: -sx * 0.5, z: sv.side * 4.5 };
+    if (i === this.receiver()) return { x: -sx * 1.1, z: -sv.side * (D ? 3.1 : 3.7) };
+    return { x: sx * 1.1, z: -sv.side * 4.6 };
   }
 
   holdPos() {
@@ -151,21 +175,21 @@ export class Match {
       if (i === this.server && this.stateT > 0.2) this.serve(p, shot, ax, az);
       return;
     }
-    if (this.state !== 'rally' || p.swing || p.recover > 0 || this.lastHitter === i) return;
+    if (this.state !== 'rally' || p.swing || p.recover > 0 || !this.canHit(i)) return;
     p.swing = { shot, ax, az, age: 0 };
-    this.emit('swing', { i });
+    this.emit('swing', { i, shot });
   }
 
   serve(p, shot, ax, az) {
-    const even = this.score[p.i] % 2 === 0;
-    const tx = -p.side * (even ? 1 : -1);             // ô chéo
-    const wide = clamp(1.3 + ax * tx * 0.85, 0.35, 2.2);
+    const tx = -p.side * (this.even() ? 1 : -1);      // ô chéo
+    const wide = clamp(1.3 + ax * tx * 0.85, 0.35, this.halfW - 0.4);
     const q = p.quality ? p.quality() : 0.95;
     const spread = 0.08 + (1 - q) * 0.45;
     let depth, angle, margin;
     if (shot === 'clear') { depth = 6.2; angle = 50; margin = 0.5; }
     else if (shot === 'smash' || shot === 'drive') { depth = 5.9; angle = 38; margin = 0.4; }
     else { depth = 2.4; angle = 18; margin = 0.1; }
+    if (this.doubles) depth = Math.min(depth, 5.45);  // giao đôi không được quá vạch dài trong
     Object.assign(this.shuttle, this.holdPos());
     const target = { x: tx * wide + gauss() * spread, z: -p.side * (depth + gauss() * spread) };
     Object.assign(this.shuttle, solveShot(this.shuttle, target, { angle, margin }));
@@ -224,7 +248,7 @@ export class Match {
     let shot = sw.shot;
     if (shot === 'smash' && s.y < 1.95) shot = s.y > 1.15 ? 'drive' : 'clear';
     const deep = clamp(sw.az * -p.side, -1, 1);       // +1: đánh sâu về phía đối thủ
-    let tx = sw.ax * 2.15, depth, opt;
+    let tx = sw.ax * (this.halfW - 0.44), depth, opt;
     if (shot === 'clear') {
       depth = 6.05 + (deep > 0 ? deep * 0.25 : deep * 1.1);
       opt = { angle: s.y > 1.9 ? 34 : 47, margin: 0.4 };
@@ -256,10 +280,11 @@ export class Match {
     this.afterHit(p, shot, q, p.quality ? null : timing);
   }
 
-  afterHit(p, shot, q, timing) {
+  afterHit(p, shot, q, timing, own = true) {
     const s = this.shuttle;
     const kmh = Math.round(Math.hypot(s.vx, s.vy, s.vz) * 3.6);
     if (shot === 'smash') p.stats.topSmash = Math.max(p.stats.topSmash, kmh);
+    const prev = this.lastHitter < 0 ? null : this.lastHitter;
     this.lastHitter = p.i;
     this.lastShot = shot;
     this.netTouched = false;
@@ -269,8 +294,36 @@ export class Match {
     p.recover = shot === 'smash' ? 0.3 : 0.2;
     this.players.forEach((o) => { o.inReach = 0; });
     this.waiting = false; this.flyRate = 1; this.flyAcc = 0;
-    if (this.remote === 1 - p.i) this.flyRate = this.outgoingRate();
-    this.emit('hit', { i: p.i, n: this.rally, vx: s.vx, vy: s.vy, vz: s.vz, shot, q, timing, kmh, x: s.x, y: s.y, z: s.z, jump: p.y > 0.12 });
+    this.assign();
+    this.flyRate = this.outgoingRate();
+    this.emit('hit', { i: p.i, own, prev, n: this.rally, vx: s.vx, vy: s.vy, vz: s.vz, shot, q, timing, kmh, x: s.x, y: s.y, z: s.z, jump: p.y > 0.12 });
+  }
+
+  /** Chấm từng điểm trên đường cầu xem p đón ở đâu là tốt nhất. slack: giây còn dư khi chạy tới đó. */
+  intercept(p, path = this.path()) {
+    const v = RUN_SPEED * p.speedMul * (0.78 + 0.22 * p.stam) * 0.88;
+    let best = null, score = -1e9;
+    for (let k = 0; k < path.length; k += 4) {
+      const c = path[k];
+      if (c.z * p.side < 0.1 || c.y > 2.75 || c.y < 0.25) continue;
+      const x = c.x, z = Math.max(0.5, c.z * p.side + (c.y > 1.8 ? 0.35 : 0.6)) * p.side;
+      const need = Math.max(0, Math.hypot(x - p.x, z - p.z) - 0.75) / v + 0.12;
+      const slack = c.t - need;
+      const sc = slack >= 0 ? c.y * 1.1 - c.t * 0.5 : slack * 6 - 1;
+      if (sc > score) { score = sc; best = { x, z, y: c.y, sx: c.x, sz: c.z, t: c.t, slack }; }
+    }
+    return best && { ...best, score };
+  }
+
+  /** Đánh đôi: chọn ai trong đội đón quả này, một lần cho mỗi đường bay để hai người không tranh nhau. */
+  assign() {
+    if (this.lastHitter < 0) return;
+    const t = 1 - teamOf(this.lastHitter), pair = this.team(t);
+    if (this.rally === 1 || pair.length < 2) { this.taker[t] = this.rally === 1 ? this.receiver() : pair[0].i; return; }
+    const path = this.path(), [a, b] = pair.map((p) => this.intercept(p, path));
+    const far = (p) => Math.hypot(p.x - this.shuttle.x, p.z - this.shuttle.z);
+    const first = a && b ? (Math.abs(a.score - b.score) < 0.05 ? far(pair[0]) <= far(pair[1]) : a.score > b.score) : !b;
+    this.taker[t] = pair[first ? 0 : 1].i;
   }
 
   movePlayer(p, dt) {
@@ -292,6 +345,11 @@ export class Match {
       p.vx += (mx * top - p.vx) * f; p.vz += (mz * top - p.vz) * f;
       if (jump) { p.vy = 3.3; p.y = 0.001; p.stam = Math.max(0, p.stam - 0.03); }
     }
+    const mate = this.doubles && this.players[(p.i + 2) % 4];
+    if (mate && p.y === 0) {                          // hai người cùng đội không đứng chồng lên nhau
+      const dx = p.x - mate.x, dz = p.z - mate.z, d = Math.hypot(dx, dz);
+      if (d < 0.7) { const f = (0.7 - d) * 5 * dt / (d || 1); p.x += (dx || (p.i < 2 ? 0.1 : -0.1)) * f; p.z += dz * f; }
+    }
     p.x = clamp(p.x + p.vx * dt, -3.9, 3.9);
     const z = clamp((p.z + p.vz * dt) * p.side, 0.45, 8.2);
     p.z = z * p.side;
@@ -302,7 +360,7 @@ export class Match {
   step(dt = DT) {
     this.time += dt; this.stateT += dt;
     for (const p of this.players) {
-      if (p.i === this.remote) this.moveRemote(p, dt); else this.movePlayer(p, dt);
+      if (this.mine(p.i)) this.movePlayer(p, dt); else this.moveRemote(p, dt);
       p.recover = Math.max(0, p.recover - dt);
     }
     if (this.state === 'rally') this.stepRally(dt);
@@ -343,13 +401,14 @@ export class Match {
   /** Một bước bay kèm chạm lưới. Hai máy chạy cùng bước này nên đường cầu giống hệt nhau. */
   fly(dt) {
     const s = this.shuttle, pz = s.z, py = s.y, px = s.x;
+    let bent = false;
     stepShuttle(s, dt);
     if (pz * s.z < 0 || (pz !== 0 && s.z === 0)) {
       const f = pz / (pz - s.z), y = py + (s.y - py) * f, x = px + (s.x - px) * f;
       if (Math.abs(x) < COURT.halfWD && y < COURT.netY + 0.02 && y > 0.75) {
         const from = Math.sign(pz);
         this.netTouched = true;
-        this.trajId++;
+        this.trajId++; bent = true;
         if (y > COURT.netY - 0.035) {             // chạm mép băng trắng rồi lăn qua
           s.vz *= 0.22; s.vx *= 0.3; s.vy = 0.7; s.y = COURT.netY + 0.03;
           this.emit('net', { soft: true, x, y });
@@ -360,22 +419,24 @@ export class Match {
         }
       }
     }
+    if (bent) this.assign();
   }
 
   stepRally(dt) {
     const s = this.shuttle;
     let rate = this.flyRate;
-    // Online: cầu mình đánh sang sân bên kia, sắp chạm đất mà chưa nghe tin đối thủ đỡ thì rơi chậm lại,
-    // thay vì nằm sàn rồi bật ngược lên khi tin tới. Chỉ ảnh hưởng màn hình máy này; máy kia vẫn phán điểm.
-    if (this.remote >= 0 && this.lastHitter !== this.remote && (s.z >= 0 ? 0 : 1) === this.remote && s.vy < 0 && s.y < 1.4) {
-      const k = clamp(this.rtt / 0.15, 0, 1);
+    // Online: cầu sang sân bên kia, sắp chạm đất mà chưa nghe tin người ta đỡ thì rơi chậm lại, thay vì nằm sàn
+    // rồi bật ngược lên khi tin tới. Chỉ ảnh hưởng màn hình máy này; máy bên sân cầu rơi vẫn phán điểm.
+    const land = s.z >= 0 ? 0 : 1, to = this.taker[land];
+    if (this.online && this.lastHitter >= 0 && teamOf(this.lastHitter) !== land && !this.judge(land) && s.vy < 0 && s.y < 1.4) {
+      const k = clamp(this.lag(to) / 0.15, 0, 1);
       rate *= 1 - k * (1 - clamp(0.3 + s.y / 2, 0.3, 1));
     }
     this.flyAcc += rate;
     while (this.flyAcc >= 1) { this.flyAcc--; if (!this.waiting) this.fly(dt); }
     for (const p of this.players) {
-      if (p.i === this.remote) continue;
-      if (this.lastHitter === p.i) { p.swing = null; continue; }
+      if (!this.mine(p.i)) continue;
+      if (!this.canHit(p.i)) { p.swing = null; continue; }
       const inR = this.canReach(p, s);
       p.inReach = inR ? p.inReach + dt : 0;
       if (!p.swing) continue;
@@ -387,24 +448,38 @@ export class Match {
     }
     if (s.y <= 0.03 && !this.waiting) {
       // Online: cầu rơi bên sân nào thì máy bên đó phán, vì chỉ máy đó biết chắc có đỡ được không.
-      if (this.remote >= 0 && (s.z >= 0 ? 0 : 1) === this.remote) {
-        this.waiting = true; s.y = 0.03; s.vx = s.vy = s.vz = 0;
-      } else this.landed();
+      // Đánh đôi mà hai người bên đó ngồi hai máy thì cả hai cùng báo "không đỡ được", server mới chốt điểm.
+      const land = s.z >= 0 ? 0 : 1;
+      if (this.judge(land) && this.judges(land).length < 2) this.landed();
+      else {
+        const { x, z } = s;
+        if (this.judge(land)) this.emit('claim', this.verdict());
+        this.waiting = true; s.x = x; s.z = z; s.y = 0.03; s.vx = s.vy = s.vz = 0;
+      }
     }
   }
 
+  judges(t) { return this.online ? [...new Set(this.team(t).map((p) => this.owners[p.i]))] : [-1]; }
+  judge(t) { return !this.online || this.judges(t).includes(this.me); }
+
   landed() {
-    const s = this.shuttle, h = this.lastHitter, hp = this.players[h];
-    s.y = 0.03;
+    const s = this.shuttle, v = this.verdict();
+    s.vy = Math.abs(s.vy) * 0.18; s.vx *= 0.18; s.vz *= 0.18; s.y = 0.05;
+    this.award(v);
+  }
+
+  /** Cầu vừa chạm đất: ai được điểm, vì sao. */
+  verdict() {
+    const s = this.shuttle, h = this.lastHitter, t = teamOf(h), hp = this.players[h];
     const r = 0.03;                                 // chạm vạch là trong sân
-    let good = s.z * hp.side < 0 && Math.abs(s.x) <= COURT.halfW + r && Math.abs(s.z) <= COURT.halfL + r;
+    let good = s.z * hp.side < 0 && Math.abs(s.x) <= this.halfW + r && Math.abs(s.z) <= COURT.halfL + r;
     let why = this.netTouched && s.z * hp.side > 0 ? 'Cầu không qua lưới' : 'Cầu ra ngoài';
     if (this.rally === 1 && good) {
       if (Math.abs(s.z) < COURT.shortService - r || s.x * this.serveSign < -r) { good = false; why = 'Giao cầu sai ô'; }
+      else if (this.doubles && Math.abs(s.z) > COURT.doublesLong + r) { good = false; why = 'Giao cầu quá dài'; }
     }
-    s.vy = Math.abs(s.vy) * 0.18; s.vx *= 0.18; s.vz *= 0.18; s.y = 0.05;
     if (good) why = this.rally === 1 ? 'Giao cầu ăn điểm' : 'Cầu trong sân';
-    this.award({ w: good ? h : 1 - h, h, good, why, x: s.x, z: s.z });
+    return { w: good ? t : 1 - t, h, good, why, rally: this.rally, x: s.x, z: s.z };
   }
 
   award({ w, h, good, why, x, z }) {
@@ -424,29 +499,38 @@ export class Match {
    * thì tin người kia đỡ cầu cũng vừa về. Người đỡ luôn thấy cầu bay đúng tốc độ thật.
    */
   outgoingRate() {
-    const o = this.players[this.remote], path = this.path();
+    const o = this.players[this.taker[1 - teamOf(this.lastHitter)]];
+    if (this.mine(o.i)) return 1;
+    // Người ngoài cuộc nghe tin cú đánh trước cũng đã trễ rồi, nên chỉ cần bù một nửa.
+    const wait = this.lag(o.i) * (this.mine(this.lastHitter) ? 1 : 0.5), path = this.path();
     let t = path.length ? path[path.length - 1].t : 0.5;
     for (const c of path) if (c.z * o.side >= Math.abs(o.z) - 0.8 && c.y < 2.8) { t = c.t; break; }
-    return clamp(t / (t + this.rtt), 0.4, 1);
+    return clamp(t / (t + wait), 0.4, 1);
   }
 
-  /** Tin từ máy kia: đã chạm cầu. */
+  /**
+   * Tin đã được server chốt: người h.i chạm cầu. Nếu máy này lỡ cho người của mình đánh cùng quả đó
+   * (hai người cùng đội với tới một lúc) thì tin của server thắng.
+   */
   remoteHit(h) {
-    if (this.state === 'over' || this.lastHitter === this.remote && h.n !== 1) return;
-    const p = this.players[this.remote];
+    const p = this.players[h.i];
+    if (!p || this.state === 'over') return;
     if (h.n === 1) {
       if (this.state === 'point') this.nextPoint();
-      if (this.state === 'over' || this.server !== this.remote) return;
-      this.serveSign = -p.side * (this.score[p.i] % 2 === 0 ? 1 : -1);
+      if (this.state === 'over' || this.server !== h.i || this.state === 'rally') return;
+      this.serveSign = -p.side * (this.even() ? 1 : -1);
       this.setState('rally');
-    } else if (this.state !== 'rally' || h.n !== this.rally + 1) return;
+    } else {
+      const clash = h.n === this.rally && this.lastHitter !== h.i && teamOf(this.lastHitter) === teamOf(h.i);
+      if (this.state !== 'rally' || (!clash && h.n !== this.rally + 1)) return;
+    }
     for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz']) this.shuttle[k] = h[k];
     if (h.shot === 'smash') p.stats.smashes++;
     this.rally = h.n;
-    this.afterHit(p, h.shot, h.q, null);
+    this.afterHit(p, h.shot, h.q, null, false);
   }
 
-  /** Tin từ máy kia: cầu chạm đất bên đó, kết quả thế này. */
+  /** Tin đã được server chốt: cầu chạm đất, kết quả thế này. */
   remotePoint(d) {
     if (this.state !== 'rally' || d.rally !== this.rally) return;
     Object.assign(this.shuttle, { x: d.x, y: 0.03, z: d.z, vx: 0, vy: 0, vz: 0 });
@@ -456,14 +540,14 @@ export class Match {
   /** Trạng thái đủ để chơi tiếp sau khi rớt mạng; pha cầu dở dang thì đánh lại. */
   save() {
     if (this.state === 'point') this.nextPoint();
-    const { server, score, games, history, longest, winner } = this;
-    return { server, score, games, history, longest, winner, stats: this.players.map((p) => p.stats) };
+    const { server, court, score, games, history, longest, winner } = this;
+    return { server, court, score, games, history, longest, winner, stats: this.players.map((p) => p.stats) };
   }
 
   load(d) {
-    const { server, score, games, history, longest, winner } = d;
-    Object.assign(this, { server, score: [...score], games: [...games], history: [...history], longest, winner });
-    this.players.forEach((p, i) => { Object.assign(p.stats, d.stats[i]); p.swing = null; p.recover = 0; });
+    const { server, court, score, games, history, longest, winner } = d;
+    Object.assign(this, { server, court: court.map((c) => [...c]), score: [...score], games: [...games], history: [...history], longest, winner });
+    this.players.forEach((p, i) => { Object.assign(p.stats, d.stats[i] || {}); p.swing = null; p.recover = 0; });
     this.replay();
   }
 
@@ -481,7 +565,9 @@ export class Match {
   nextPoint() {
     const w = this.lastWinner;
     if (this.practice) { this.server = 1; this.setState('walk'); return; }
-    this.server = w;
+    if (this.doubles && teamOf(this.server) === w) this.court[w].reverse();   // đang giao mà ăn điểm thì hai người đổi ô
+    if (!this.doubles) this.server = w;
+    else this.server = this.court[w][this.score[w] % 2 === 0 ? 0 : 1];
     if (this.gameWon(w)) {
       this.games[w]++;
       this.history.push([...this.score]);
@@ -490,6 +576,7 @@ export class Match {
       }
       this.emit('game', { w, score: [...this.score] });
       this.score = [0, 0];
+      this.server = this.court[w][0];
       this.players.forEach((p) => { p.stam = 1; });
     }
     this.setState('walk');

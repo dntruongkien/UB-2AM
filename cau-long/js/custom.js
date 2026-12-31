@@ -254,7 +254,7 @@ export function contrastInk(hex) {
   return luminance(hex) > 0.44 ? '#13191e' : '#f4f1ea';
 }
 
-function colorDist(a, b) {
+export function colorDist(a, b) {
   const [r1, g1, b1] = rgb(a), [r2, g2, b2] = rgb(b);
   return Math.hypot(r1 - r2, g1 - g2, b1 - b2);
 }

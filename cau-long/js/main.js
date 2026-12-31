@@ -1,14 +1,14 @@
-import { Match, RULES, DT, TEMPO } from './sim.js';
+import { Match, RULES, DT, TEMPO, teamOf } from './sim.js';
 import { Bot, LEVELS } from './ai.js';
 import { View, idealSpot } from './view.js';
 import { Net } from './net.js';
 import { sfx, unlock, setVolume } from './audio.js';
 import {
   DEFAULT_CUSTOM, sanitizeCustom, cleanNumber, pickOpponentCustom,
-  randomOutfit, randomRacket,
+  randomOutfit, randomRacket, colorDist,
 } from './custom.js';
 import {
-  DEFAULT_KEYS, FORBIDDEN_CODES, sanitizeKeys, bindKey, resetProfileKeys,
+  DEFAULT_KEYS, FORBIDDEN_CODES, sanitizeKeys, bindKey, cloneDefaultKeys,
   buildActionMap, keyLabel, actionLabel,
 } from './keys.js';
 import * as ui from './ui.js';
@@ -28,6 +28,7 @@ try {
     cfg.custom = sanitizeCustom(saved.custom);
     cfg.keys = sanitizeKeys(saved.keys);
     cfg.camMode = saved.camMode === 1 ? 1 : 0;
+    if (!['may', 'doi', 'online', 'tap'].includes(cfg.mode)) cfg.mode = 'may';   // chế độ đã bỏ
   }
 } catch { /* cấu hình hỏng thì dùng mặc định */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch { /* chế độ ẩn danh */ } };
@@ -38,42 +39,28 @@ let menuOpen = false;
 let currentScreen = 'home'; // 'home' | 'play' | 'customize' | 'hud' | 'room' | 'end'
 let custTab = 'outfit';     // 'outfit' | 'racket'
 let setTab = 'general';     // 'general' | 'keys'
-let keyProfile = 'solo';    // 'solo' | 'p1' | 'p2'
-let listening = null;       // { profile, action, shared } | null
+let listening = null;       // hành động đang chờ phím mới
 let lastVol = cfg.volume > 0 ? cfg.volume : 0.7;
 let me = 0, online = false, frozen = '', sendT = 0;     // me: người ngồi máy này; frozen: lý do đang đứng chờ
-let spots = [null, null], spotId = [-1, -1], msgT = 0, tipT = 0;
+let spot = null, spotId = -1, msgT = 0, tipT = 0;
 let saveFlashT = 0;
 
 // ---------- Phím ----------
 const down = new Set();
-let SOLO = buildActionMap(cfg.keys, 'solo');
-let P1 = buildActionMap(cfg.keys, 'p1');
-let P2 = buildActionMap(cfg.keys, 'p2');
+let map = buildActionMap(cfg.keys);
 let boundCodes = new Set();
-let maps = [SOLO, null];
 function rebuildMaps() {
   cfg.keys = sanitizeKeys(cfg.keys);
-  SOLO = buildActionMap(cfg.keys, 'solo');
-  P1 = buildActionMap(cfg.keys, 'p1');
-  P2 = buildActionMap(cfg.keys, 'p2');
-  boundCodes = new Set([
-    ...Object.values(SOLO).flat(),
-    ...Object.values(P1).flat(),
-    ...Object.values(P2).flat(),
-    ...Object.values(cfg.keys.util),
-  ]);
-  if (playing) {
-    maps = online ? [SOLO, SOLO] : cfg.mode === 'hai' ? [P1, P2] : [SOLO, null];
-    ui.drawKeys(cfg.mode === 'hai', cfg.keys);
-  }
+  map = buildActionMap(cfg.keys);
+  boundCodes = new Set([...Object.values(map).flat(), ...Object.values(cfg.keys.util)]);
+  ui.drawKeys(cfg.keys);
   ui.drawHowto(cfg.keys);
 }
-const held = (m, a) => m[a].some((k) => down.has(k));
-// Người 2 online nhìn sân từ phía bên kia nên hướng phím đảo lại.
-const axes = (m) => {
-  const f = online && me === 1 ? -1 : 1;
-  return [f * (held(m, 'right') - held(m, 'left')), f * (held(m, 'back') - held(m, 'up'))];
+const held = (a) => map[a].some((k) => down.has(k));
+// Đội 2 online nhìn sân từ phía bên kia nên hướng phím đảo lại.
+const axes = () => {
+  const f = teamOf(me) ? -1 : 1;
+  return [f * (held('right') - held('left')), f * (held('back') - held('up'))];
 };
 
 function setKeyNote(text, tone = '') {
@@ -86,7 +73,7 @@ function stopListening(resetNote = false) {
   if (!listening) return;
   listening = null;
   if (resetNote) setKeyNote('Bấm vào phím bất kỳ để đổi nút. Phím Esc để hủy.');
-  keyUi?.sync(cfg.keys, keyProfile, listening);
+  keyUi?.sync(cfg.keys, listening);
 }
 
 addEventListener('keydown', (e) => {
@@ -103,8 +90,8 @@ addEventListener('keydown', (e) => {
       setKeyNote(`Phím ${keyLabel(e.code)} do hệ thống giữ riêng, hãy chọn phím khác.`, 'warn');
       return;
     }
-    const { profile, action } = listening;
-    const res = bindKey(cfg.keys, profile, action, e.code);
+    const action = listening;
+    const res = bindKey(cfg.keys, action, e.code);
     cfg.keys = res.keys;
     listening = null;
     save();
@@ -133,15 +120,14 @@ addEventListener('keydown', (e) => {
   if (!playing || paused || frozen) return;
   if (e.code === cfg.keys.util.cam) view.camMode = 1 - view.camMode;
   if (e.code === cfg.keys.util.guide) { cfg.guide = !cfg.guide; save(); say(cfg.guide ? 'Bật vòng gợi ý' : 'Tắt vòng gợi ý', '', 0.9); }
-  humans.forEach((i) => {
+  for (const i of humans) {
     for (const shot of ['clear', 'smash', 'drop', 'drive']) {
-      if (maps[i][shot].includes(e.code)) {
-        const [x, z] = axes(maps[i]);
+      if (map[shot].includes(e.code)) {
+        const [x, z] = axes();
         match.press(i, shot, x, z);
-        if (online && match.players[i].swing?.age === 0) net.game('sw', shot);
       }
     }
-  });
+  }
 }, true);
 addEventListener('keyup', (e) => down.delete(e.code));
 addEventListener('blur', () => { down.clear(); if (playing && !online && match.state !== 'over') setPause(true); });
@@ -234,31 +220,43 @@ function flashSaved() {
 }
 
 // ---------- Bắt đầu và kết thúc trận ----------
-function matchLooks(demo) {
-  if (demo) {
-    const k0 = sanitizeCustom(cfg.custom);
-    return [k0, pickOpponentCustom(k0, 0)];
-  }
+/** Hai người cùng đội mặc cùng bộ áo của người đứng đầu đội; hai đội phải khác màu. */
+function teamKits(looks) {
   const mine = sanitizeCustom(cfg.custom);
-  return [mine, pickOpponentCustom(mine, cfg.mode === 'hai' ? 0 : cfg.level === 'kho' ? 1 : 0)];
+  const out = looks.map((l, i) => (l ? sanitizeCustom(l) : i === me ? mine : null));
+  out[0] = out[0] || (out[2] && sanitizeCustom(out[2])) || (teamOf(me) === 0 ? mine : pickOpponentCustom(mine, 0));
+  out[1] = out[1] || (out[3] && sanitizeCustom(out[3])) || pickOpponentCustom(out[0], cfg.level === 'kho' ? 1 : 0);
+  if (looks.length < 4) return out;
+  if (colorDist(out[0].outfit.shirt, out[1].outfit.shirt) < 90) out[1] = { ...out[1], outfit: { ...out[1].outfit, ...pickKit(pickOpponentCustom(out[0], 0)) } };
+  for (const i of [2, 3]) {
+    const own = out[i] || randomRacket(randomOutfit(out[i - 2]));
+    out[i] = { ...own, number: out[i] ? own.number : String(10 + i), outfit: { ...own.outfit, ...pickKit(out[i - 2]) } };
+  }
+  return out;
+}
+const pickKit = ({ outfit: { shirt, trim, shorts, pattern } }) => ({ shirt, trim, shorts, pattern });
+
+/** Tên một đội, dùng ở bảng điểm và lúc hết trận. */
+const teamName = (t, join = ' · ') => (match.doubles ? `${names[t]}${join}${names[t + 2]}` : names[t]);
+const teamNames = () => [teamName(0), teamName(1)];
+
+function setPlayers(looks) {
+  const kits = teamKits(looks);
+  ui.applyTeamColors(kits);
+  view.setPlayers(names, kits);
 }
 
 function newMatch(demo) {
   online = false; me = 0; frozen = ''; view.me = 0;
-  const practice = !demo && cfg.mode === 'tap';
-  match = new Match({ rules: demo ? 'bwf21' : cfg.rules, practice });
-  bots = []; humans = [];
-  if (demo) { bots = [new Bot(match, 0, 'kho'), new Bot(match, 1, 'kho')]; names = [cfg.name, 'Bách']; tempo = 0.95; }
-  else if (cfg.mode === 'hai') { humans = [0, 1]; maps = [P1, P2]; names = [cfg.name, 'Bạn 2']; tempo = TEMPO; }
-  else {
-    const lv = practice ? 'tap' : cfg.level;
-    humans = [0]; maps = [SOLO, null]; bots = [new Bot(match, 1, lv)]; tempo = LEVELS[lv].tempo;
-    names = [cfg.name, practice ? 'HLV' : 'Máy'];
-  }
-  spotId = [-1, -1]; spots = [null, null]; acc = 0;
-  const looks = matchLooks(demo);
-  ui.applyTeamColors(looks);
-  view.setPlayers(names, looks);
+  const practice = !demo && cfg.mode === 'tap', doubles = cfg.mode === 'doi';
+  match = new Match({ rules: demo ? 'bwf21' : cfg.rules, practice, doubles });
+  const lv = demo ? 'kho' : practice ? 'tap' : cfg.level;
+  humans = demo ? [] : [0];
+  bots = match.players.filter((p) => !humans.includes(p.i)).map((p) => new Bot(match, p.i, lv));
+  tempo = demo ? 0.95 : LEVELS[lv].tempo;
+  names = doubles ? [cfg.name, 'Máy A', 'Máy B', 'Máy C'] : [cfg.name, demo ? 'Bách' : practice ? 'HLV' : 'Máy'];
+  spotId = -1; spot = null; acc = 0;
+  setPlayers(names.map(() => null));
   if (!demo) view.setStage('match');
 }
 
@@ -266,9 +264,11 @@ function start() {
   unlock(); save(); down.clear();
   document.activeElement?.blur();
   newMatch(false);
-  view.camMode = cfg.mode === 'hai' ? 1 : cfg.camMode;
+  view.camMode = cfg.camMode;
   openHud();
 }
+
+function drawNames() { $('n0').textContent = teamName(0); $('n1').textContent = teamName(1); }
 
 function openHud() {
   playing = true; setPause(false);
@@ -276,12 +276,9 @@ function openHud() {
   $('wait').hidden = true; $('ping').textContent = '';
   $('restart').hidden = online; $('pauseNote').hidden = !online;
   $('again').disabled = false; $('again').textContent = 'Đấu lại';
-  $('n0').textContent = names[0]; $('n1').textContent = names[1];
-  $('hud').classList.toggle('two', cfg.mode === 'hai');
-  $('st1').hidden = cfg.mode !== 'hai';
-  $('st0').className = `stam p${online ? me : 0}`;
-  [0, 1].forEach((i) => { $(`st${i}`).firstElementChild.textContent = cfg.mode === 'hai' ? `Thể lực ${names[i]}` : 'Thể lực'; });
-  ui.drawKeys(cfg.mode === 'hai', cfg.keys);
+  drawNames();
+  $('st0').className = `stam p${teamOf(me)}`;
+  ui.drawKeys(cfg.keys);
   drawScore();
 }
 
@@ -298,8 +295,7 @@ function setPause(v) {
 }
 
 function finish(w) {
-  const mine = online ? w === me : cfg.mode !== 'hai' && w === 0;
-  ui.drawEnd(match, names, mine ? 'Bạn thắng' : `${names[w]} thắng`, w);
+  ui.drawEnd(match, teamNames(), w === teamOf(me) ? (match.doubles ? 'Đội bạn thắng' : 'Bạn thắng') : `${teamName(w, ' và ')} thắng`, w);
   playing = false; setScreen('end');
 }
 
@@ -309,39 +305,43 @@ function say(big, small = '', dur = 1.7, who = -1) {     // who: tô theo màu �
   $('msg').className = `on${who < 0 ? '' : ` p${who}`}`; msgT = dur;
 }
 function tip(text, cls) { $('tip').textContent = text; $('tip').className = `on ${cls}`; tipT = 0.9; }
-const drawScore = () => ui.drawBoard(match, names);
+const drawScore = () => ui.drawBoard(match, teamNames());
 
 function handle(e) {
   if (e.type === 'hit') {
-    view.onHit(e, online && e.i !== me);
-    if (online && e.i === me) net.game('hit', { n: e.n, shot: e.shot, q: e.q, x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz });
+    view.onHit(e, !match.mine(e.i));
+    if (online && match.mine(e.i) && e.own) net.game('hit', { i: e.i, prev: e.prev, n: e.n, shot: e.shot, q: e.q, x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz });
     if (playing) sfx.hit(e.shot, e.q);
     if (playing && humans.includes(e.i) && e.timing) {
-      const who = cfg.mode === 'hai' ? `${names[e.i]}: ` : '';
-      tip(e.shot === 'smash' ? `${who}${e.timing} · ${e.kmh} km/h` : who + e.timing, e.q > 0.8 ? 'good' : e.q > 0.55 ? 'mid' : 'bad');
+      tip(e.shot === 'smash' ? `${e.timing} · ${e.kmh} km/h` : e.timing, e.q > 0.8 ? 'good' : e.q > 0.55 ? 'mid' : 'bad');
     } else if (playing && e.shot === 'smash') tip(`${names[e.i]} đập ${e.kmh} km/h`, 'mid');
   } else if (e.type === 'net') { view.arena.hitNet(); if (playing) sfx.net(); }
+  else if (e.type === 'claim') net.game('pt', { w: e.w, h: e.h, good: e.good, why: e.why, rally: e.rally, x: e.x, z: e.z });
+  else if (e.type === 'swing') { if (online) net.game('sw', [e.i, e.shot]); }
   else if (e.type === 'point') {
-    if (online && (e.z >= 0 ? 0 : 1) === me) {
+    // Bên cầu rơi chỉ có máy mình thì mình phán luôn; có hai máy thì điểm này là tin server đã chốt.
+    const land = e.z >= 0 ? 0 : 1;
+    if (online && match.judge(land) && match.judges(land).length < 2) {
       net.game('pt', { w: e.w, h: e.h, good: e.good, why: e.why, rally: e.rally, x: e.x, z: e.z });
     }
     view.excite = Math.min(1, 0.35 + e.rally * 0.05);
     if (playing) {
       sfx.land(); sfx.cheer(view.excite);
-      const who = match.practice ? (e.w === 0 ? 'Tốt lắm' : 'Thử lại nhé') : `Điểm cho ${names[e.w]}`;
+      const who = match.practice ? (e.w === 0 ? 'Tốt lắm' : 'Thử lại nhé') : match.doubles ? (e.w === teamOf(me) ? 'Điểm cho đội bạn' : 'Điểm cho đối thủ') : `Điểm cho ${names[e.w]}`;
       say(who, `${e.why}${e.rally > 5 ? ` · ${e.rally} lần chạm` : ''}`, 1, match.practice ? -1 : e.w);
       drawScore();
     }
   }
   if (!playing) { if (e.type === 'over' && !online) newMatch(true); return; }
-  if (e.type === 'whiff' && humans.includes(e.i)) { sfx.whiff(); tip(cfg.mode === 'hai' ? `${names[e.i]}: Đánh hụt` : 'Đánh hụt', 'bad'); }
+  if (e.type === 'whiff' && humans.includes(e.i)) { sfx.whiff(); tip('Đánh hụt', 'bad'); }
   if (e.type === 'step') sfx.step();
-  if (e.type === 'game') { sfx.beep(); say(`${names[e.w]} thắng ván`, e.score.join(' - '), 2.2, e.w); drawScore(); }
+  if (e.type === 'game') { sfx.beep(); say(`${teamName(e.w, ' và ')} thắng ván`, e.score.join(' - '), 2.2, e.w); drawScore(); }
   if (e.type === 'serveReady') {
     if (online) net.remember(match.save());
     drawScore();
     const dropK = keyLabel(cfg.keys.solo.drop), clearK = keyLabel(cfg.keys.solo.clear);
-    if (humans.includes(e.i)) say(`${online ? 'Bạn' : names[e.i]} giao cầu`, cfg.mode === 'hai' ? 'Bỏ nhỏ: giao ngắn. Cao sâu: giao dài' : `${dropK}: giao ngắn. ${clearK}: giao cao sâu`, 1.6, e.i);
+    if (humans.includes(e.i)) say('Bạn giao cầu', `${dropK}: giao ngắn. ${clearK}: giao cao sâu`, 1.6, teamOf(e.i));
+    else if (match.doubles && match.receiver() === me) say('Bạn đỡ giao cầu', `${names[e.i]} giao`, 1.2);
   }
   if (e.type === 'over') finish(e.w);
 }
@@ -350,11 +350,12 @@ const drain = () => { if (match.events.length) match.events.splice(0).forEach(ha
 
 function guide(i) {
   const p = match.players[i];
-  if (!playing || !cfg.guide || !humans.includes(i) || match.state !== 'rally' || match.lastHitter === i) return null;
-  if (spotId[i] !== match.trajId) { spotId[i] = match.trajId; spots[i] = idealSpot(match, p); }
-  if (!spots[i]) return null;
+  if (!playing || !cfg.guide || !humans.includes(i) || match.state !== 'rally' || !match.canHit(i)) return null;
+  if (match.taker[teamOf(i)] !== i) return null;      // quả này đồng đội đỡ
+  if (spotId !== match.trajId) { spotId = match.trajId; spot = idealSpot(match, p); }
+  if (!spot) return null;
   const est = p.swing || p.inReach > 0 ? (p.inReach > 0 ? { t: 0 } : null) : match.estimate(p, 1);
-  return { x: spots[i].x, z: spots[i].z, beat: est ? est.t : null };
+  return { x: spot.x, z: spot.z, beat: est ? est.t : null };
 }
 
 // ---------- Online ----------
@@ -363,22 +364,34 @@ const net = new Net({
   room(d) {
     if (d.link) showRoom(d);
   },
+  lobby(d) {
+    match.rules = RULES[d.rules];
+    ui.drawSlots(d, (i) => { sfx.ui(); net.raw({ t: 'slot', i }); });
+    $('roomStart').hidden = !d.host;
+    $('roomHelp').textContent = `Gửi link hoặc mã cho bạn bè. ${d.host ? 'Đủ người thì bấm Bắt đầu.' : 'Chờ chủ phòng bấm Bắt đầu.'} Chỗ trống do máy đánh, mức ${LEVELS[d.level].label}.`;
+  },
   link(d) { setLink(d); },
   start(d) { startOnline(d); },
   resumed(d, state) {
     if (!d.playing) { showRoom(d); return; }
     if (!online) {                                   // tải lại trang: dựng lại trận từ tỉ số đã giữ
-      startOnline({ me: d.me, names: d.names, looks: d.looks, rules: d.rules, first: 0 });
+      startOnline({ ...d, first: 0 });
       if (state) { match.load(state); match.events.length = 0; drawScore(); if (match.state === 'over') finish(match.winner); }
     }
-    if (match.state !== 'over') wait(d.peer ? 'Đang nối lại trận' : `Đang chờ ${names[1 - me]} quay lại`);
+    else setOwners(d);
+    if (match.state !== 'over') wait(d.peer || d.alone ? 'Đang nối lại trận' : `Đang chờ ${d.away} quay lại`);
   },
-  peer(on) {
+  owners(d) {
+    if (!online) return;
+    setOwners(d);
+    if (playing) say(`${d.left} đã rời phòng`, 'Máy vào đánh thay', 1.8);
+  },
+  peer(on, who) {
     if (!online) { if (on === null) $('roomNote').textContent = 'Mất kết nối, đang thử lại…'; return; }
     const ended = match.state === 'over' && !playing;
     if (ended && !on) return;
     if (on === null) wait('Mất kết nối, đang thử lại');
-    else if (on === false) wait(`${names[1 - me]} rớt mạng, giữ chỗ 60 giây`);
+    else if (on === false) wait(`${who} rớt mạng, giữ chỗ 60 giây`);
     else {                                           // người kia đã về: gửi tỉ số, đánh lại pha đang dở
       const s = match.save();
       net.sync(s); match.replay(); wait('');
@@ -393,24 +406,40 @@ const net = new Net({
     if (ended) match.events.length = 0; else drain();
     drawScore();
   },
-  again() { $('again').textContent = `${names[1 - me]} muốn đấu lại`; },
+  again(who) { if (!$('again').disabled) $('again').textContent = `${who} muốn đấu lại`; },
   gone(text) { backHome(text); },
   error(text) { backHome(text); },
   game(k, d) {
     if (!online) return;
-    const p = match.players[1 - me];
-    if (k === 'p' && Array.isArray(d) && d.length === 7 && d.every(Number.isFinite)) {
-      // Tin vị trí đã cũ khoảng nửa độ trễ: đẩy trước theo vận tốc để đối thủ trên màn hình đúng chỗ hơn.
-      const lead = Math.min(0.1, net.rtt / 2000);
-      const x = Math.max(-3.9, Math.min(3.9, d[0] + d[2] * lead));
-      const z = p.side * Math.max(0.45, Math.min(8.2, (d[1] + d[3] * lead) * p.side));
-      p.net = { x, z, vx: d[2], vz: d[3], y: d[4], vy: d[5], age: 0 }; p.stam = d[6];
-    } else if (k === 'sw' && match.state === 'rally') p.swing = { shot: d, ax: 0, az: 0, age: 0 };
-    else if (k === 'hit' && finite(d, ['n', 'q', 'x', 'y', 'z', 'vx', 'vy', 'vz'])) match.remoteHit(d);
-    else if (k === 'pt' && finite(d, ['w', 'h', 'rally', 'x', 'z'])) match.remotePoint({ ...d, w: d.w ? 1 : 0, h: d.h ? 1 : 0 });
+    if (k === 'p' && Array.isArray(d)) d.forEach(moveOther);
+    else if (k === 'sw' && Array.isArray(d)) {
+      const p = match.players[d[0]];
+      if (p && !match.mine(p.i) && match.state === 'rally') p.swing = { shot: d[1], ax: 0, az: 0, age: 0 };
+    } else if (k === 'hit' && finite(d, ['i', 'n', 'q', 'x', 'y', 'z', 'vx', 'vy', 'vz'])) match.remoteHit(d);
+    else if (k === 'pt' && finite(d, ['w', 'h', 'rally', 'x', 'z']) && match.players[d.h]) match.remotePoint({ ...d, w: d.w ? 1 : 0 });
     drain();
   },
 });
+
+/** Vị trí một người do máy khác điều khiển. */
+function moveOther(d) {
+  if (!Array.isArray(d) || d.length !== 8 || !d.every(Number.isFinite)) return;
+  const p = match.players[d[0]];
+  if (!p || match.mine(p.i)) return;
+  // Tin vị trí đã cũ khoảng nửa độ trễ: đẩy trước theo vận tốc để người đó trên màn hình đúng chỗ hơn.
+  const lead = Math.min(0.1, net.rtt(match.owners[p.i]) / 2000);
+  const x = Math.max(-3.9, Math.min(3.9, d[1] + d[3] * lead));
+  const z = p.side * Math.max(0.45, Math.min(8.2, (d[2] + d[4] * lead) * p.side));
+  p.net = { x, z, vx: d[3], vz: d[4], y: d[5], vy: d[6], age: 0 }; p.stam = d[7];
+}
+
+/** Máy nào điều khiển ai. Chỗ không có người thật thì máy chủ phòng cho bot đánh. */
+function setOwners(d) {
+  match.owners = d.owners; names = d.names;
+  bots = match.players.filter((p) => p.i !== me && match.mine(p.i)).map((p) => new Bot(match, p.i, d.level || onlineLevel));
+  drawNames(); drawScore();
+}
+let onlineLevel = 'vua';
 
 function backHome(text) {
   newMatch(true);
@@ -425,7 +454,7 @@ function backHome(text) {
   refresh();
 }
 function wait(text) { frozen = text; $('wait').hidden = !text; $('waitText').textContent = text; last = performance.now(); }
-function createRoom() { unlock(); save(); $('note').textContent = 'Đang tạo phòng…'; net.create(cfg.name, cfg.rules, cfg.custom); }
+function createRoom() { unlock(); save(); $('note').textContent = 'Đang tạo phòng…'; net.create({ name: cfg.name, rules: cfg.rules, look: cfg.custom, doubles: cfg.mode === 'doi', level: cfg.level }); }
 function joinRoom() {
   const code = $('code').value.trim().toUpperCase();
   if (code.length !== 5) { $('note').textContent = 'Mã phòng có 5 ký tự.'; return; }
@@ -442,29 +471,28 @@ function setLink(d) {
 }
 function showRoom(d) {
   roomCode = d.code; $('roomCode').textContent = d.code; $('note').textContent = '';
+  $('slots').hidden = !d.doubles; $('roomStart').hidden = true;
+  $('roomHelp').textContent = 'Gửi link này cho bạn. Bạn vào là trận tự bắt đầu.';
+  $('roomMenu').textContent = d.doubles ? 'Rời phòng' : 'Hủy phòng';
   setLink(d); setScreen('room');
   clearInterval(linkTimer);
   linkTimer = setInterval(() => { if ($('room').hidden) clearInterval(linkTimer); else net.raw({ t: 'link' }); }, 3000);
 }
 function startOnline(d) {
   down.clear(); document.activeElement?.blur();
-  match = new Match({ rules: d.rules, me: d.me, first: d.first });
-  me = d.me; online = true; frozen = ''; bots = []; humans = [me]; names = d.names; tempo = TEMPO;
-  maps = [SOLO, SOLO];
-  spotId = [-1, -1]; spots = [null, null]; acc = 0; sendT = 0; last = performance.now();
+  match = new Match({ rules: d.rules, doubles: d.doubles, me: d.me, owners: d.owners, first: d.first });
+  match.lag = (i) => net.rtt(match.owners[i]) / 1000 * tempo;
+  me = d.me; online = true; frozen = ''; humans = [me]; tempo = TEMPO;
+  onlineLevel = d.level || 'vua';
+  setOwners(d);
+  spotId = -1; spot = null; acc = 0; sendT = 0; last = performance.now();
 
-  const mine = sanitizeCustom(cfg.custom);
-  const rawLooks = Array.isArray(d.looks) ? d.looks : [null, null];
-  const looks = [0, 1].map((i) => (
-    rawLooks[i] ? sanitizeCustom(rawLooks[i]) : i === me ? mine : pickOpponentCustom(mine, 0)
-  ));
-  ui.applyTeamColors(looks);
-  view.setPlayers(names, looks);
+  setPlayers(names.map((_, i) => d.looks?.[i] || null));
   view.camMode = cfg.camMode; view.me = me;
-  cfg.mode = 'online';
+  cfg.mode = d.doubles ? 'doi' : 'online';
   openHud();
   $('note').textContent = '';
-  sfx.beep(); say(`${names[0]} gặp ${names[1]}`, 'Sẵn sàng thi đấu!', 1.6, me);
+  sfx.beep(); say(`${teamName(0, ' và ')} gặp ${teamName(1, ' và ')}`, 'Sẵn sàng thi đấu!', 1.6, teamOf(me));
 }
 let lastInput = '', pingT = 0;
 function sendMe(dt) {
@@ -477,11 +505,11 @@ function sendMe(dt) {
     lastInput = sig;
     sendT = 1 / 30;
     const r = (v) => Math.round(v * 1000) / 1000;
-    net.game('p', [p.x, p.z, p.vx, p.vz, p.y, p.vy, p.stam].map(r));
+    net.game('p', match.players.filter((o) => match.mine(o.i)).map((o) => [o.i, o.x, o.z, o.vx, o.vz, o.y, o.vy, o.stam].map(r)));
   }
   if (pingT <= 0) {
     pingT = 0.5;
-    const ms = Math.round(net.rtt);
+    const ms = Math.round(net.worst);
     const el = $('ping');
     el.textContent = `Trễ ${ms} ms`;
     el.className = ms < 80 ? 'good' : ms < 160 ? 'mid' : 'bad';
@@ -492,13 +520,12 @@ function sendMe(dt) {
 let last = performance.now(), stepT = 0;
 function advance(dt) {
   if (frozen) return;
-  if (online) match.rtt = net.rtt / 1000 * tempo;
   acc += dt * tempo;
   while (acc >= DT) {
     acc -= DT;
     humans.forEach((i) => {
-      const p = match.players[i], [x, z] = axes(maps[i]);
-      p.input.mx = x; p.input.mz = z; p.input.jump = held(maps[i], 'jump');
+      const p = match.players[i], [x, z] = axes();
+      p.input.mx = x; p.input.mz = z; p.input.jump = held('jump');
     });
     bots.forEach((b) => b.update());
     match.step();
@@ -522,13 +549,13 @@ function frame(now) {
   if (playing && !paused) {
     msgT -= dt; if (msgT < 0) $('msg').classList.remove('on');
     tipT -= dt; if (tipT < 0) $('tip').classList.remove('on');
-    match.players.forEach((p, i) => { $(`b${online ? (i === me ? 0 : 1) : i}`).style.transform = `scaleX(${p.stam})`; });
+    $('b0').style.transform = `scaleX(${match.players[me].stam})`;
     // Sau vài điểm thì cất bảng phím lúc cầu đang bay, khỏi che góc sân
     $('hud').classList.toggle('calm', match.state === 'rally' && match.score[0] + match.score[1] + match.games[0] + match.games[1] > 2);
     const p = match.players[me], v = Math.hypot(p.vx, p.vz);
     stepT += v * dt; if (stepT > 1.3 && match.state === 'rally') { stepT = 0; if (v > 2.5) sfx.step(); }
   }
-  view.render(paused || frozen ? 0 : dt * tempo, match, [guide(0), guide(1)], now / 1000);
+  view.render(paused || frozen ? 0 : dt * tempo, match, match.players.map((_, i) => guide(i)), now / 1000);
 }
 
 // ---------- Gắn sự kiện UI ----------
@@ -588,21 +615,12 @@ const customUi = ui.mountCustomize({
 });
 
 const keyUi = ui.mountKeybinds({
-  onSelectProfile(profile) {
+  onListen(action) {
     unlock(); sfx.ui();
-    stopListening(true);
-    keyProfile = profile;
-    keyUi.sync(cfg.keys, keyProfile, listening);
-  },
-  onListen(profile, action, shared) {
-    unlock(); sfx.ui();
-    if (listening && listening.action === action && (shared || listening.profile === profile)) {
-      stopListening(true);
-      return;
-    }
-    listening = { profile, action, shared };
+    if (listening === action) { stopListening(true); return; }
+    listening = action;
     setKeyNote(`Đang chờ phím mới cho "${actionLabel(action)}"… Nhấn Esc để hủy.`, 'hot');
-    keyUi.sync(cfg.keys, keyProfile, listening);
+    keyUi.sync(cfg.keys, listening);
   },
 });
 
@@ -612,7 +630,7 @@ function syncSettingsTabs() {
   $('setTabKeys').setAttribute('aria-selected', String(setTab === 'keys'));
   $('setPaneGeneral').hidden = setTab !== 'general';
   $('setPaneKeys').hidden = setTab !== 'keys';
-  if (setTab === 'keys') keyUi.sync(cfg.keys, keyProfile, listening);
+  if (setTab === 'keys') keyUi.sync(cfg.keys, listening);
 }
 
 [$('setTabGeneral'), $('setTabKeys')].forEach((btn) => {
@@ -626,7 +644,7 @@ function syncSettingsTabs() {
 $('keyReset').onclick = () => {
   unlock(); sfx.ui();
   stopListening(false);
-  cfg.keys = resetProfileKeys(cfg.keys, keyProfile);
+  cfg.keys = cloneDefaultKeys();
   save();
   rebuildMaps();
   refresh();
@@ -639,6 +657,8 @@ ui.mountModes($('mode'), (k) => {
   unlock(); sfx.ui();
   cfg.mode = k;
   save();
+  newMatch(true);                                    // trận nền cũng đổi giữa đánh đơn và đánh đôi
+  view.setStage('play');
   refresh();
 });
 
@@ -654,18 +674,19 @@ function refresh() {
   }
   [...$('camDefault').children].forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.k) === cfg.camMode)));
   $('qualityHint').textContent = QUALITY_HINTS[cfg.quality] || '';
-  $('levelRow').hidden = cfg.mode !== 'may';
+  $('levelRow').hidden = cfg.mode !== 'may' && cfg.mode !== 'doi';
   $('rulesRow').hidden = cfg.mode === 'tap';
-  $('joinRow').hidden = cfg.mode !== 'online';
-  $('play').textContent = cfg.mode === 'online' ? 'Tạo phòng mới' : 'Vào sân';
+  $('joinRow').hidden = cfg.mode !== 'online' && cfg.mode !== 'doi';
+  $('playRoom').hidden = cfg.mode !== 'doi';
+  $('play').textContent = cfg.mode === 'online' ? 'Tạo phòng mới' : cfg.mode === 'doi' ? 'Chơi ngay với máy' : 'Vào sân';
   $('guideBox').checked = cfg.guide;
   $('vol').value = cfg.volume;
   $('volVal').textContent = `${Math.round(cfg.volume * 100)}%`;
   ui.drawMuteIcon($('muteBtn'), cfg.volume <= 0.001);
   ui.drawPlayerSummary(cfg.name, cfg.custom);
   customUi.sync(cfg.name, cfg.custom);
-  keyUi.sync(cfg.keys, keyProfile, listening);
-  ui.drawKeys(cfg.mode === 'hai', cfg.keys);
+  keyUi.sync(cfg.keys, listening);
+  ui.drawKeys(cfg.keys);
 }
 
 // Điều hướng sảnh chính
@@ -782,9 +803,11 @@ document.querySelectorAll('.sheet .close').forEach((b) => { b.onclick = () => { 
 $('play').onclick = () => (cfg.mode === 'online' ? createRoom() : start());
 $('again').onclick = () => {
   if (!online) { start(); return; }
+  $('again').disabled = true; $('again').textContent = match.doubles ? 'Đang chờ cả phòng' : `Đang chờ ${names[1 - me]}`;
   net.raw({ t: 'again' });
-  $('again').disabled = true; $('again').textContent = `Đang chờ ${names[1 - me]}`;
 };
+$('playRoom').onclick = createRoom;
+$('roomStart').onclick = () => { unlock(); sfx.ui(); net.raw({ t: 'begin' }); };
 $('endMenu').onclick = toMenu;
 $('resume').onclick = () => setPause(false);
 $('restart').onclick = start;

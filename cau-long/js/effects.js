@@ -28,7 +28,7 @@ export class Effects {
     r.addColorStop(0, 'rgba(0,0,0,.62)'); r.addColorStop(0.5, 'rgba(0,0,0,.26)'); r.addColorStop(1, 'rgba(0,0,0,0)');
     k.fillStyle = r; k.fillRect(0, 0, 64, 64);
     const soft = new THREE.CanvasTexture(c);
-    this.blobs = [0, 1].map(() => {
+    this.blobs = [0, 1, 2, 3].map(() => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: soft, transparent: true, depthWrite: false }));
       m.rotation.x = -Math.PI / 2; m.position.y = 0.0165; scene.add(m); return m;
     });

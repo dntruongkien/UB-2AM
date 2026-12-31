@@ -5,7 +5,8 @@ import {
   RACKET_STRING_COLORS, RACKET_GRIP_COLORS, RACKET_PRESETS,
   getRacketModel, contrastInk,
 } from './custom.js';
-import { PROFILES, ACTION_GROUPS, sanitizeKeys, keyLabel, moveSummary } from './keys.js';
+import { teamOf } from './sim.js';
+import { ACTION_GROUPS, sanitizeKeys, keyLabel, moveSummary } from './keys.js';
 
 // Phần nhìn của sảnh chính, tùy chỉnh, bảng điểm và màn kết quả. Không giữ trạng thái trận.
 const $ = (id) => document.getElementById(id);
@@ -22,14 +23,9 @@ export const SHOTS = {
 export const arc = (shot) => `<svg class="arc" viewBox="0 0 64 27" aria-hidden="true"><path class="ground" d="M2 25H62M32 25V13"/><path class="fly" d="${ARC[shot]}"/></svg>`;
 
 const shotKeys = (keys) => Object.keys(SHOTS).map((s) => `<span><b>${keyLabel(keys[s])}</b>${arc(s)}${SHOTS[s][0]}</span>`).join('');
-export function drawKeys(two, keysCfg) {
-  const k = sanitizeKeys(keysCfg);
-  const p0 = two ? k.p1 : k.solo;
-  $('keys').innerHTML = `<span><b>${moveSummary(p0)}</b>${two ? 'Chạy' : 'Chạy, ngắm'}</span>${shotKeys(p0)}<span><b>${keyLabel(p0.jump)}</b>Nhảy</span>`;
-  $('keysB').hidden = !two;
-  if (two) {
-    $('keysB').innerHTML = `<span><b>${moveSummary(k.p2)}</b>Chạy</span>${shotKeys(k.p2)}<span><b>${keyLabel(k.p2.jump)}</b>Nhảy</span>`;
-  }
+export function drawKeys(keysCfg) {
+  const k = sanitizeKeys(keysCfg), p = k.solo;
+  $('keys').innerHTML = `<span><b>${moveSummary(p)}</b>Chạy, ngắm</span>${shotKeys(p)}<span><b>${keyLabel(p.jump)}</b>Nhảy</span>`;
   $('keys2').innerHTML = `<span><b>${keyLabel(k.util.cam)}</b>Góc nhìn</span><span><b>${keyLabel(k.util.guide)}</b>Vòng gợi ý</span><span><b>Esc</b>Tạm dừng</span>`;
   const hint = $('guideKeyHint');
   if (hint) hint.textContent = `Phím ${keyLabel(k.util.guide)} để bật tắt nhanh trong trận`;
@@ -39,31 +35,23 @@ export function drawHowto(keysCfg) {
   $('shots').innerHTML = Object.entries(SHOTS).map(([s, [name, text]]) => `<li>${arc(s)}<div><h3><b>${keyLabel(k[s])}</b>${name}</h3><p>${text}</p></div></li>`).join('');
 }
 
-export function mountKeybinds({ onSelectProfile, onListen }) {
-  $('keyProfiles').replaceChildren(...PROFILES.map((p) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.textContent = p.label; b.dataset.p = p.id;
-    b.onclick = () => onSelectProfile(p.id);
-    return b;
-  }));
-
+export function mountKeybinds({ onListen }) {
   return {
-    sync(keysCfg, profile, listening) {
+    sync(keysCfg, listening) {
       const k = sanitizeKeys(keysCfg);
-      [...$('keyProfiles').children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.p === profile)));
       $('keyBindList').replaceChildren(...ACTION_GROUPS.map((g) => {
         const box = el('div', 'key-group');
         box.append(el('h3', '', g.title));
         const grid = el('div', 'key-grid');
         for (const a of g.actions) {
           const row = el('div', 'key-row');
-          const code = g.shared ? k.util[a.id] : k[profile][a.id];
-          const active = listening && listening.action === a.id && (g.shared || listening.profile === profile);
+          const code = g.shared ? k.util[a.id] : k.solo[a.id];
+          const active = listening === a.id;
           const cap = el('button', `key-cap${active ? ' listening' : ''}`, active ? 'Nhấn phím...' : keyLabel(code));
           cap.type = 'button';
           cap.dataset.action = a.id;
           cap.setAttribute('aria-label', `Đổi phím ${a.label}, hiện tại là ${keyLabel(code)}`);
-          cap.onclick = () => onListen(profile, a.id, !!g.shared);
+          cap.onclick = () => onListen(a.id);
           row.append(el('span', '', a.label), cap);
           grid.append(row);
         }
@@ -74,7 +62,7 @@ export function mountKeybinds({ onSelectProfile, onListen }) {
   };
 }
 
-/** Đồng bộ màu áo 2 người vào bảng điểm và màn kết quả, đảm bảo chữ dễ đọc. */
+/** Đồng bộ màu áo hai đội vào bảng điểm và màn kết quả, đảm bảo chữ dễ đọc. */
 export function applyTeamColors(looks) {
   const root = document.documentElement.style;
   [0, 1].forEach((i) => {
@@ -125,11 +113,11 @@ const MODE_META = [
     ico: '<svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="6" width="16" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9.5" cy="12" r="1.4" fill="currentColor"/><circle cx="14.5" cy="12" r="1.4" fill="currentColor"/><path d="M12 3v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   },
   {
-    id: 'hai', label: '2 người chung máy', desc: 'Chia bàn phím thi đấu',
+    id: 'doi', label: 'Đánh đôi 2vs2', desc: 'Cùng bạn bè hoặc máy',
     ico: '<svg viewBox="0 0 24 24" width="20" height="20"><circle cx="8.5" cy="8.5" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="16" cy="9.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M3.5 19a5 5 0 0 1 10 0M13.5 19a4.2 4.2 0 0 1 7 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
   },
   {
-    id: 'online', label: 'Online với bạn', desc: 'Tạo phòng hoặc nhập mã',
+    id: 'online', label: 'Online 1vs1', desc: 'Tạo phòng hoặc nhập mã',
     ico: '<svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M3.8 12h16.4M12 3.5c2.5 2.4 2.5 14.6 0 17M12 3.5c-2.5 2.4-2.5 14.6 0 17" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
   },
   {
@@ -302,6 +290,22 @@ export function mountCustomize({ onOutfit, onRacket, onOutfitPreset, onRacketPre
   };
 }
 
+/** Phòng chờ 2vs2: bốn chỗ, bấm vào chỗ trống để đổi sang. */
+export function drawSlots(d, onPick) {
+  $('slots').replaceChildren(...[0, 1].map((t) => {
+    const box = el('div', 'slot-team');
+    box.append(el('h3', '', `Đội ${t + 1}`));
+    for (const i of [t, t + 2]) {
+      const name = d.names[i], b = el('button', `slot${i === d.me ? ' me' : name ? ' taken' : ''}`);
+      b.type = 'button'; b.disabled = !!name;
+      b.append(el('strong', '', name || 'Máy'), el('small', '', i === d.me ? 'Bạn' : name ? 'Đã vào' : 'Bấm để ngồi đây'));
+      b.onclick = () => onPick(i);
+      box.append(b);
+    }
+    return box;
+  }));
+}
+
 /** Ai đang còn đúng một điểm nữa là thắng ván. Trả về -1 nếu chưa ai. */
 export function gamePoint(m) {
   const { target, cap } = m.rules;
@@ -317,7 +321,7 @@ export function drawBoard(m, names) {
   for (const i of [0, 1]) {
     $(`s${i}`).textContent = m.practice ? '' : m.score[i];
     $(`g${i}`).replaceChildren(...live.map((s) => el('span', s[i] > s[1 - i] ? 'won' : '', s[i])));
-    $(`sv${i}`).classList.toggle('on', m.server === i);
+    $(`sv${i}`).classList.toggle('on', teamOf(m.server) === i);
   }
   const gp = m.practice || m.state === 'over' ? -1 : gamePoint(m);
   const last = gp >= 0 && (m.rules.games === 1 || m.games[gp] === 1);
@@ -338,7 +342,10 @@ export function drawEnd(m, names, title, w) {
   }));
   $('endGames').hidden = !multi;
   $('endGames').textContent = m.history.map((s) => s.join('-')).join('    ');
-  const [a, b] = m.players.map((p) => p.stats);
+  const [a, b] = [0, 1].map((t) => {                  // đánh đôi thì cộng số của hai người
+    const all = m.team(t).map((p) => p.stats), sum = (k) => all.reduce((n, x) => n + x[k], 0);
+    return { winners: sum('winners'), errors: sum('errors'), smashes: sum('smashes'), topSmash: Math.max(...all.map((x) => x.topSmash)) };
+  });
   const rows = [['Điểm ăn trực tiếp', 'winners'], ['Lỗi tự đánh hỏng', 'errors'], ['Số cú đập', 'smashes'], ['Đập nhanh nhất', 'topSmash', ' km/h']];
   $('endStats').replaceChildren(...rows.map(([label, key, unit = '']) => {
     const tr = el('tr'), top = Math.max(a[key], b[key], 1);

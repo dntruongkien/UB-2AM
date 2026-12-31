@@ -469,8 +469,6 @@ input[type=range] { width: 100%; accent-color: var(--shuttle); cursor: pointer; 
   min-width: 26px; text-align: center; border-radius: 5px;
 }
 #keys2 { position: absolute; right: 24px; top: 20px; }
-.two .corner { width: 410px; }
-.two .keys { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
 #ping:empty { display: none; }
 #ping { position: absolute; right: 24px; top: 66px; background: rgba(11, 22, 19, 0.88); border: 1px solid var(--rule); border-radius: 8px; padding: 3px 12px; font-size: 15px; }
 .arc { width: 44px; height: 19px; flex: none; }
@@ -560,6 +558,15 @@ input[type=range] { width: 100%; accent-color: var(--shuttle); cursor: pointer; 
 #shots h3 { font: 600 20px/1.35 Barlow, sans-serif; display: flex; align-items: center; gap: 9px; margin-top: 8px; }
 #shots p { font-size: 15.5px; color: var(--soft); margin-top: 3px; }
 
+#slots { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#slots[hidden] { display: none; }
+.slot-team { display: grid; gap: 8px; }
+.slot-team h3 { margin: 0; font: 600 16px/1.2 inherit; color: var(--soft); }
+.slot { display: grid; gap: 2px; padding: 9px 12px; text-align: left; border: 1px dashed var(--rule); border-radius: 10px; background: transparent; color: var(--line); }
+.slot strong { font-size: 19px; overflow-wrap: anywhere; } .slot small { color: var(--soft); font-size: 14px; }
+.slot.taken, .slot.me { border-style: solid; background: rgba(255, 255, 255, 0.07); opacity: 1; }
+.slot.me { border-color: var(--shuttle); }
+.panel-foot .ghost-btn.full { width: 100%; margin-top: 8px; }
 #roomCode { font: 400 58px/1.15 Anton, sans-serif; color: var(--shuttle) !important; letter-spacing: 8px; text-align: center; }
 #wait h2 { font-size: 30px; text-align: center; }
 
@@ -599,7 +606,6 @@ input[type=range] { width: 100%; accent-color: var(--shuttle); cursor: pointer; 
   .stage-bar { right: 16px; bottom: 14px; }
   .drag-hint { display: none; }
   .keys { display: grid; grid-template-columns: 1fr 1fr; }
-  .two .corner { width: 46vw; }
   .arc { display: none; }
   #shots .arc { display: block; }
 }

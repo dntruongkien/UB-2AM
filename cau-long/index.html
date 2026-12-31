@@ -47,7 +47,7 @@
   <div class="home-col">
     <p class="eyebrow">NHÀ THI ĐẤU CẦU LÔNG 3D</p>
     <h1 class="hero-title">CẦU LÔNG<span>2AM</span></h1>
-    <p class="hero-sub">Vật lý cầu thật · Nhịp đánh sắc nét · Đấu máy, 2 người &amp; Online</p>
+    <p class="hero-sub">Vật lý cầu thật · Nhịp đánh sắc nét · Đấu máy, đánh đôi 2vs2 &amp; Online</p>
 
     <nav class="lobby-nav" aria-label="Sảnh chính">
       <button id="navPlay" class="nav-card nav-primary" type="button">
@@ -56,7 +56,7 @@
         </span>
         <span class="nav-copy">
           <strong>PLAY</strong>
-          <small>Vào trận · Đấu máy · 2 người · Online · Luyện tập</small>
+          <small>Vào trận · Đấu máy · 2vs2 · Online · Luyện tập</small>
         </span>
         <span class="nav-arrow" aria-hidden="true">→</span>
       </button>
@@ -136,6 +136,7 @@
 
     <div class="panel-foot">
       <button class="go full" id="play" type="button">Vào sân</button>
+      <button class="ghost-btn full" id="playRoom" type="button" hidden>Tạo phòng 2vs2 với bạn bè</button>
     </div>
   </div>
 </section>
@@ -303,10 +304,6 @@
     <div class="stam" id="st0"><span>Thể lực</span><div><i id="b0"></i></div></div>
     <p class="keys" id="keys"></p>
   </div>
-  <div class="corner right">
-    <div class="stam" id="st1" hidden><span>Thể lực</span><div><i id="b1"></i></div></div>
-    <p class="keys" id="keysB" hidden></p>
-  </div>
 </section>
 
 <!-- TẠM DỪNG -->
@@ -326,9 +323,11 @@
 <section id="room" class="panel" hidden>
   <h2>Phòng của bạn</h2>
   <p id="roomCode"></p>
-  <p>Gửi link này cho bạn. Bạn vào là trận tự bắt đầu.</p>
+  <p id="roomHelp">Gửi link này cho bạn. Bạn vào là trận tự bắt đầu.</p>
+  <div id="slots" hidden></div>
   <div class="join"><input id="link" readonly aria-label="Link phòng"><button class="go" id="copy" type="button">Chép link</button></div>
   <p id="roomNote" role="status"></p>
+  <button class="go" id="roomStart" type="button" hidden>Bắt đầu</button>
   <button id="roomMenu" type="button">Hủy phòng</button>
 </section>
 
@@ -398,7 +397,7 @@
 
     <div class="set-group">
       <div class="row">
-        <span>Góc nhìn mặc định (đánh đơn)</span>
+        <span>Góc nhìn mặc định</span>
         <div class="seg" id="camDefault"></div>
       </div>
       <label class="switch-row">
@@ -412,7 +411,6 @@
   </div>
 
   <div id="setPaneKeys" class="set-pane" hidden>
-    <div class="seg" id="keyProfiles" role="group" aria-label="Chế độ phím"></div>
     <p id="keyBindNote" class="key-note" role="status">Bấm vào phím bất kỳ để đổi nút. Phím Esc để hủy.</p>
     <div id="keyBindList" class="key-groups"></div>
     <div class="key-actions">
