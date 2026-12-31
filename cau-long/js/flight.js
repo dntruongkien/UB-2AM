@@ -11,7 +11,7 @@ const copy = (s) => ({ x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz });
 
 export class Flight {
   constructor(scene, shuttle) {
-    this.shuttle = shuttle; this.base = shuttle.scale.x * 1.15;
+    this.shuttle = shuttle; this.base = shuttle.scale.x * 0.85;
     this.pos = new THREE.Vector3(); this.off = new THREE.Vector3(); this.up = new THREE.Vector3(0, 1, 0);
     const g = new THREE.BufferGeometry(), n = MAX + 1;  // ba đỉnh mỗi khúc: giữa đậm, hai mép tan dần
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 9), 3));
@@ -96,7 +96,7 @@ export class Flight {
     if (this.pos.y < 0.03) this.pos.y = 0.03;
     const far = this.pos.distanceTo(cam.position);
     this.shuttle.position.copy(this.pos);
-    this.shuttle.scale.setScalar(this.base * clamp(far / 11, 1, 1.5) * Math.max(0.01, this.grow));   // ở xa vẽ to hơn chút cho dễ thấy
+    this.shuttle.scale.setScalar(this.base * clamp(far / 11, 1, 1.2) * Math.max(0.01, this.grow));   // ở xa vẽ to hơn chút cho dễ thấy
 
     const back = new THREE.Vector3(-s.vx, -s.vy, -s.vz);  // mũ bần luôn đi trước
     if (back.lengthSq() > 0.05) {
@@ -125,7 +125,7 @@ export class Flight {
       const far = eye.length(); side.crossVectors(dir, eye.divideScalar(far || 1));
       if (side.dot(prev) < 0) side.negate();
       side.addScaledVector(prev, 0.25).normalize(); prev.copy(side);   // bay thẳng về phía camera thì hướng mép vẫn ổn định
-      const f = clamp(1 - (now - a.t) / LEN, 0, 1), w = (a.hot ? 0.085 : 0.066) * clamp(far / 11, 1, 1.6) * (0.25 + 0.75 * f);
+      const f = clamp(1 - (now - a.t) / LEN, 0, 1), w = (a.hot ? 0.06 : 0.046) * clamp(far / 11, 1, 1.3) * (0.25 + 0.75 * f);
       position.setXYZ(i * 3, a.x + side.x * w, a.y + side.y * w, a.z + side.z * w);
       position.setXYZ(i * 3 + 1, a.x, a.y, a.z);
       position.setXYZ(i * 3 + 2, a.x - side.x * w, a.y - side.y * w, a.z - side.z * w);
