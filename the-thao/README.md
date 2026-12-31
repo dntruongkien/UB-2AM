@@ -1,6 +1,6 @@
 # Thể Thao 2AM
 
-Tổ hợp game thể thao 3D trên trình duyệt: một sảnh, một nhân vật dùng cho mọi môn. Hiện có cầu lông (`../cau-long`); bóng rổ (`../bong-ro`) hiện "Sắp có" cho tới khi thư mục đó có `index.html`.
+Tổ hợp game thể thao 3D trên trình duyệt: một sảnh, một nhân vật dùng cho mọi môn. Hiện có cầu lông (`../cau-long`) và bóng rổ (`../bong-ro`). Môn đã khai báo mà thư mục chưa có `index.html` thì thẻ ở màn Play hiện "Sắp có".
 
 ## Chơi
 - `choi-the-thao.bat`: chơi trên máy này, cổng 8090, chỉ cần Python 3.
