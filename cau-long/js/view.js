@@ -6,6 +6,7 @@ import { Gfx } from './gfx.js';
 import { Effects } from './effects.js';
 import { Flight } from './flight.js';
 import { fuse } from './geo.js';
+import { DEFAULT_CUSTOM, pickOpponentCustom } from './custom.js';
 
 function buildShuttle() {
   const g = new THREE.Group();                       // mũi lông hướng +y, mũ bần ở gốc
@@ -37,13 +38,13 @@ export class View {
   constructor(canvas) {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.r.toneMapping = THREE.ACESFilmicToneMapping;
-    this.r.toneMappingExposure = 1.05;
+    this.r.toneMappingExposure = 1.08;
     this.r.shadowMap.enabled = true;
     this.r.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
     this.cam = new THREE.PerspectiveCamera(40, 1, 0.1, 90);
-    this.look = new THREE.Vector3(0, 0.8, -1);
-    this.cam.position.set(0, 6, 14);
+    this.look = new THREE.Vector3(-0.6, 1.15, 2.25);
+    this.cam.position.set(-0.6, 1.5, 5.8);
     this.gfx = new Gfx(this.r, this.scene);
     this.arena = buildArena(this.scene);
     this.bodies = [];
@@ -51,6 +52,36 @@ export class View {
     this.shuttle = buildShuttle(); this.scene.add(this.shuttle);
     this.up = new THREE.Vector3(0, 1, 0);
     this.excite = 0; this.shake = 0; this.camMode = 0; this.orbit = false; this.me = 0;
+
+    // Nhân vật trưng bày ở sảnh chính và phòng tùy chỉnh
+    this.stage = 'lobby'; // 'lobby' | 'play' | 'customize-outfit' | 'customize-racket' | 'match'
+    this.showcase = new Body({ side: 1, name: 'Bạn', custom: DEFAULT_CUSTOM });
+    this.scene.add(this.showcase.root);
+    this.showcaseYaw = Math.PI + 0.28;
+    this.showcaseTargetYaw = Math.PI + 0.28;
+    this.showcaseSwing = 0;
+    this.autoSpin = false;
+
+    // Vòng ánh sáng nhẹ dưới chân nhân vật ở sảnh / phòng tùy chỉnh
+    this.stageRing = new THREE.Group();
+    const outerRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.64, 0.69, 64),
+      new THREE.MeshBasicMaterial({ color: 0xefc64f, transparent: true, opacity: 0.7, depthWrite: false }),
+    );
+    outerRing.rotation.x = -Math.PI / 2;
+    const innerDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.63, 48),
+      new THREE.MeshBasicMaterial({ color: 0x0b1f1a, transparent: true, opacity: 0.34, depthWrite: false }),
+    );
+    innerDisc.rotation.x = -Math.PI / 2;
+    this.stageRing.add(innerDisc, outerRing);
+    this.stageRing.position.set(0, 0.02, 2.25);
+    this.scene.add(this.stageRing);
+
+    // Đèn chiếu nhẹ làm nổi nhân vật ở sảnh / tùy chỉnh
+    this.showcaseLight = new THREE.PointLight(0xfff2d6, 2.2, 6.5, 1.5);
+    this.showcaseLight.position.set(1.1, 2.5, 4.3);
+    this.scene.add(this.showcaseLight);
 
     // Đường bay và vệt cầu: một dải duy nhất, luôn quay mặt về camera
     this.flight = new Flight(this.scene, this.shuttle);
@@ -66,6 +97,64 @@ export class View {
     });
     this.setQuality('cao');
     addEventListener('resize', () => this.resize());
+  }
+
+  isShowcaseStage() {
+    return this.stage === 'lobby' || this.stage === 'customize-outfit' || this.stage === 'customize-racket';
+  }
+
+  setStage(stage) {
+    const prev = this.stage;
+    this.stage = stage;
+    this.orbit = stage === 'play';
+    if (stage === 'lobby' && prev !== 'lobby') {
+      this.autoSpin = false;
+      this.showcaseTargetYaw = Math.PI + 0.28;
+    } else if (stage === 'customize-outfit' && prev !== 'customize-outfit') {
+      this.autoSpin = false;
+      if (prev === 'customize-racket') this.showcaseTargetYaw = Math.PI + 0.22;
+    } else if (stage === 'customize-racket') {
+      this.autoSpin = false;
+      this.showcaseTargetYaw = Math.PI + 0.14;
+    }
+    const showHero = this.isShowcaseStage();
+    this.showcase.root.visible = showHero;
+    this.stageRing.visible = showHero;
+    this.showcaseLight.visible = showHero;
+    this.bodies.forEach((b) => { b.root.visible = !showHero; });
+    this.shuttle.visible = !showHero;
+    this.trail.visible = !showHero;
+    if (showHero) {
+      this.drop.visible = false;
+      this.marks.forEach((k) => { k.spot.visible = false; k.beat.visible = false; });
+    }
+  }
+
+  setShowcaseAppearance(name, custom) {
+    this.showcase.setAppearance(name, custom);
+  }
+
+  setShowcaseOutfit(name, custom) {
+    this.showcase.setOutfit(name, custom);
+  }
+
+  setShowcaseRacket(racket) {
+    this.showcase.setRacket(racket);
+  }
+
+  setShowcaseYaw(angle, snap = false) {
+    this.autoSpin = false;
+    this.showcaseTargetYaw = angle;
+    if (snap) this.showcaseYaw = angle;
+  }
+
+  spinShowcase(deltaRad) {
+    this.autoSpin = false;
+    this.showcaseTargetYaw += deltaRad;
+  }
+
+  triggerShowcaseSwing() {
+    this.showcaseSwing = 1;
   }
 
   setQuality(q) {
@@ -85,20 +174,24 @@ export class View {
     this.r.setSize(w, h, false);
     this.gfx.free();
     this.cam.aspect = w / h;
-    this.cam.fov = w / h < 1.2 ? 58 : 40;
+    this.cam.fov = w / h < 1.15 ? 54 : 40;
     this.cam.updateProjectionMatrix();
   }
 
-  setPlayers(names) {
-    this.bodies.forEach((b) => this.scene.remove(b.root));
+  setPlayers(names, looks = null) {
+    this.bodies.forEach((b) => { this.scene.remove(b.root); b.dispose(); });
+    const k0 = looks?.[0] || DEFAULT_CUSTOM;
+    const k1 = looks?.[1] || pickOpponentCustom(k0, 0);
     this.bodies = [
-      new Body({ side: 1, color: '#a3322b', trim: '#1c1d22', name: names[0], number: '2' }),
-      new Body({ side: -1, color: '#23477a', trim: '#d8d3c4', name: names[1], number: '7', skin: 0xb98260, hair: 0x2a1b12 }),
+      new Body({ side: 1, name: names[0], custom: k0 }),
+      new Body({ side: -1, name: names[1], custom: k1 }),
     ];
-    this.bodies.forEach((b) => this.scene.add(b.root));
+    const showHero = this.isShowcaseStage();
+    this.bodies.forEach((b) => { b.root.visible = !showHero; this.scene.add(b.root); });
   }
 
-  onHit(e) {
+  onHit(e, remote = false) {
+    if (!this.bodies[e.i]) return;
     this.bodies[e.i].hit(e);
     this.fx.hit(e);
     this.flight.hit(e);
@@ -107,10 +200,32 @@ export class View {
 
   render(dt, m, guides, t) {
     this.gfx.tune(() => this.resize());
+    const showHero = this.isShowcaseStage();
+    if (showHero) {
+      this.fx.update(dt, null, 0, false);
+      if (this.autoSpin) this.showcaseTargetYaw += dt * 0.65;
+      this.showcaseYaw += (this.showcaseTargetYaw - this.showcaseYaw) * (1 - Math.exp(-Math.max(dt, 0.008) * 10));
+      if (this.showcaseSwing > 0) this.showcaseSwing = Math.max(0, this.showcaseSwing - Math.max(dt, 0.008) * 1.45);
+      this.showcase.updateShowcase(Math.max(dt, 0.008), {
+        mode: this.stage === 'customize-racket' ? 'racket' : 'idle',
+        t,
+        yaw: this.showcaseYaw,
+        swing: this.showcaseSwing,
+      });
+      this.stageRing.rotation.y = t * 0.18;
+      this.arena.hall.rotation.y = 0;
+      this.arena.updateCrowd(t, 0.06);
+      this.arena.update(dt, t);
+      this.cameraShowcase(Math.max(dt, 0.008), t);
+      this.gfx.render(this.scene, this.cam);
+      return;
+    }
+
     const s = m.shuttle, lead = this.flight.begin(dt, m);
     const ended = m.state === 'point' || m.state === 'over';
     m.players.forEach((p, i) => {
       const b = this.bodies[i];
+      if (!b) return;
       const est = p.swing ? m.estimate(p, 0.5, Math.max(0, 0.06 - p.swing.age)) : null;
       const incoming = m.state === 'rally' && m.lastHitter === 1 - i && s.y > 2.2 && Math.hypot(s.x - p.x, s.z - p.z) < 5.5 && s.vy < 4;
       b.look = Math.max(-0.2, Math.min(0.6, Math.atan2(s.y - 1.65, Math.hypot(s.x - p.x, s.z - p.z) + 0.3)));
@@ -140,6 +255,28 @@ export class View {
     this.arena.update(dt, t);
     this.camera(dt, m, t);
     this.gfx.render(this.scene, this.cam);
+  }
+
+  cameraShowcase(dt, t) {
+    const want = new THREE.Vector3(), look = new THREE.Vector3();
+    const wide = this.cam.aspect >= 1.2;
+    const xShift = wide ? -0.68 : 0;
+    if (this.stage === 'lobby') {
+      const drift = Math.sin(t * 0.35) * 0.14;
+      want.set(xShift + drift, 1.48, 5.75);
+      look.set(xShift * 0.95, 1.06, 2.25);
+    } else if (this.stage === 'customize-outfit') {
+      want.set(wide ? -0.68 : 0, 1.38, 5.75);
+      look.set(wide ? -0.64 : 0, 0.96, 2.25);
+    } else {
+      // Cận cảnh cây vợt cầm gọn bên vai phải nhân vật, không che mặt
+      want.set(wide ? -0.68 : -0.18, 1.56, 4.12);
+      look.set(wide ? -0.62 : -0.16, 1.44, 2.55);
+    }
+    const k = 1 - Math.exp(-dt * 5.2);
+    this.cam.position.lerp(want, k);
+    this.look.lerp(look, k);
+    this.cam.lookAt(this.look);
   }
 
   camera(dt, m, t) {

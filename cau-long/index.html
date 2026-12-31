@@ -9,22 +9,286 @@
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="scrim" aria-hidden="true"></div>
 
-<main id="menu">
-  <h1>Cầu Lông 2AM</h1>
-  <div id="mode" role="group" aria-label="Chế độ"></div>
-  <div class="opts">
-    <div class="row" id="levelRow"><span>Độ khó</span><div class="seg" id="level"></div></div>
-    <div class="row" id="rulesRow"><span>Luật điểm</span><div class="seg" id="rules"></div></div>
-    <label class="row"><span>Tên trên áo</span><input id="name" maxlength="12" autocomplete="off" spellcheck="false"></label>
-    <button class="go" id="play" type="button">Vào sân</button>
-    <div class="row" id="joinRow" hidden><label for="code"><span>Hoặc vào phòng của bạn bè</span></label>
-      <div class="join"><input id="code" maxlength="5" placeholder="Mã phòng" autocomplete="off" spellcheck="false"><button id="join" type="button">Vào phòng</button></div></div>
-    <p id="note" role="status"></p>
+<!-- Thanh đỉnh cho sảnh chính, chọn chế độ và tùy chỉnh -->
+<header id="topbar">
+  <button id="brandBtn" class="brand" type="button" aria-label="Về sảnh chính">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="26" height="26"><path d="M9 5l4.2 15.5h5.6L23 5l-3.6 3.2L16 4l-3.4 4.2L9 5z" fill="currentColor"/><path d="M12.2 21.5h7.6v2.2a3.8 3.8 0 0 1-7.6 0v-2.2z" fill="#f0c84b"/></svg>
+    </span>
+    <span class="brand-text">
+      <strong>CẦU LÔNG 2AM</strong>
+      <small>UÔNG BÍ OPEN · 3D ARENA</small>
+    </span>
+  </button>
+
+  <div class="top-actions">
+    <button id="playerBadge" class="player-pill" type="button" title="Mở tùy chỉnh nhân vật &amp; vợt">
+      <span class="jersey-mini" id="badgeJersey"><i id="badgeTrim"></i><b id="badgeNum">2</b></span>
+      <span class="player-meta">
+        <strong id="badgeName">Bạn</strong>
+        <small id="badgeRacket">Aero Blade</small>
+      </span>
+      <span class="pill-edit" aria-hidden="true">
+        <svg viewBox="0 0 20 20" width="16" height="16"><path d="M13.7 3.3a1.5 1.5 0 0 1 2.1 2.1l-8.6 8.6-3.2.9.9-3.2 8.8-8.4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      </span>
+    </button>
+    <button id="muteBtn" class="icon-btn" type="button" aria-label="Bật tắt âm thanh" title="Bật / Tắt âm thanh"></button>
+    <button class="icon-btn text-btn" type="button" data-sheet="howto" title="Cách đánh">
+      <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.8 7.8a2.2 2.2 0 1 1 3.4 1.8c-.8.5-1.2 1-1.2 1.9M10 14.3h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>Cách đánh</span>
+    </button>
   </div>
-  <nav><button type="button" data-sheet="howto">Cách đánh</button><button type="button" data-sheet="settings">Cài đặt</button></nav>
+</header>
+
+<!-- SẢNH CHÍNH: PLAY · CUSTOMIZE · SETTING -->
+<main id="home" class="screen">
+  <div class="home-col">
+    <p class="eyebrow">NHÀ THI ĐẤU CẦU LÔNG 3D</p>
+    <h1 class="hero-title">CẦU LÔNG<span>2AM</span></h1>
+    <p class="hero-sub">Vật lý cầu thật · Nhịp đánh sắc nét · Đấu máy, 2 người &amp; Online</p>
+
+    <nav class="lobby-nav" aria-label="Sảnh chính">
+      <button id="navPlay" class="nav-card nav-primary" type="button">
+        <span class="nav-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="26" height="26"><path d="M7 5.2v13.6L19 12 7 5.2z" fill="currentColor"/></svg>
+        </span>
+        <span class="nav-copy">
+          <strong>PLAY</strong>
+          <small>Vào trận · Đấu máy · 2 người · Online · Luyện tập</small>
+        </span>
+        <span class="nav-arrow" aria-hidden="true">→</span>
+      </button>
+
+      <button id="navCustomize" class="nav-card" type="button">
+        <span class="nav-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="25" height="25"><path d="M8.5 4.5L5 7.2 6.8 10l2.2-1.2V19.5h6V8.8L17.2 10 19 7.2l-3.5-2.7a3.5 3.5 0 0 1-7 0z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="nav-copy">
+          <strong>CUSTOMIZE</strong>
+          <small>Chỉnh quần áo nhân vật · Tên &amp; số áo · Vợt thi đấu</small>
+        </span>
+        <span class="nav-arrow" aria-hidden="true">›</span>
+      </button>
+
+      <button id="navSetting" class="nav-card" type="button">
+        <span class="nav-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.2a1.6 1.6 0 0 0-1.4 1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="nav-copy">
+          <strong>SETTING</strong>
+          <small>Đồ họa · Âm thanh · Chỉnh nút · Góc nhìn</small>
+        </span>
+        <span class="nav-arrow" aria-hidden="true">›</span>
+      </button>
+    </nav>
+
+    <p id="homeNote" class="status-note" role="status"></p>
+  </div>
 </main>
 
+<!-- MÀN PLAY: CHỌN CHẾ ĐỘ & CẤU HÌNH TRẬN -->
+<section id="playView" class="screen" hidden>
+  <div class="studio-panel play-panel">
+    <div class="panel-head">
+      <button id="playBack" class="back-btn" type="button">← Sảnh chính</button>
+      <div class="panel-title">
+        <h2>PLAY</h2>
+        <span>Chọn chế độ thi đấu</span>
+      </div>
+    </div>
+
+    <div class="panel-body">
+      <div id="mode" class="mode-grid" role="group" aria-label="Chế độ chơi"></div>
+
+      <div class="opt-card">
+        <div class="row" id="levelRow">
+          <span>Độ khó máy</span>
+          <div class="seg" id="level"></div>
+        </div>
+        <div class="row" id="rulesRow">
+          <span>Luật tính điểm</span>
+          <div class="seg" id="rules"></div>
+        </div>
+        <div class="row" id="joinRow" hidden>
+          <label for="code"><span>Hoặc vào phòng của bạn bè</span></label>
+          <div class="join">
+            <input id="code" maxlength="5" placeholder="Mã phòng (5 ký tự)" autocomplete="off" spellcheck="false">
+            <button id="join" type="button">Vào phòng</button>
+          </div>
+        </div>
+
+        <div class="kit-strip">
+          <div class="kit-summary">
+            <span class="jersey-mini sm" id="playKitJersey"><i id="playKitTrim"></i><b id="playKitNum">2</b></span>
+            <div>
+              <strong id="playKitName">Bạn</strong>
+              <small id="playKitDesc">Uông Bí Đỏ · Aero Blade</small>
+            </div>
+          </div>
+          <button id="playToCustomize" class="ghost-sm" type="button">Đổi trang phục</button>
+        </div>
+      </div>
+
+      <p id="note" class="status-note" role="status"></p>
+    </div>
+
+    <div class="panel-foot">
+      <button class="go full" id="play" type="button">Vào sân</button>
+    </div>
+  </div>
+</section>
+
+<!-- MÀN CUSTOMIZE: QUẦN ÁO NHÂN VẬT & VỢT -->
+<section id="customize" class="screen" hidden>
+  <div class="studio-panel cust-panel">
+    <div class="panel-head">
+      <button id="custBack" class="back-btn" type="button">← Sảnh chính</button>
+      <div class="panel-title">
+        <h2>CUSTOMIZE</h2>
+        <span id="saveTag" class="save-tag">Đã lưu tự động</span>
+      </div>
+    </div>
+
+    <div class="cust-tabs" role="tablist" aria-label="Danh mục tùy chỉnh">
+      <button id="tabBtnOutfit" type="button" role="tab" data-tab="outfit" aria-selected="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8.5 4.5L5 7.2 6.8 10l2.2-1.2V19.5h6V8.8L17.2 10 19 7.2l-3.5-2.7a3.5 3.5 0 0 1-7 0z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
+        <span>Quần áo nhân vật</span>
+      </button>
+      <button id="tabBtnRacket" type="button" role="tab" data-tab="racket" aria-selected="false">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><ellipse cx="14.5" cy="8.5" rx="5" ry="6.2" transform="rotate(38 14.5 8.5)" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M10.4 13.4L5 19.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>
+        <span>Vợt thi đấu</span>
+      </button>
+    </div>
+
+    <div class="panel-body cust-scroll">
+      <!-- TAB 1: QUẦN ÁO NHÂN VẬT -->
+      <div id="tabOutfit" class="tab-pane">
+        <div class="cust-group">
+          <div class="group-head"><h3>Bộ phối nhanh</h3><span>1 chạm đổi cả bộ</span></div>
+          <div id="outfitPresets" class="preset-grid"></div>
+        </div>
+
+        <div class="cust-group">
+          <div class="group-head"><h3>Tên &amp; số sau lưng áo</h3><span>Tự quay lưng khi nhập</span></div>
+          <div class="id-row">
+            <label class="field grow">
+              <span>Tên trên áo</span>
+              <input id="name" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Nhập tên">
+            </label>
+            <label class="field num-field">
+              <span>Số áo</span>
+              <input id="jerseyNum" maxlength="2" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="2">
+            </label>
+          </div>
+        </div>
+
+        <div class="cust-group">
+          <div class="group-head"><h3>Kiểu họa tiết áo</h3></div>
+          <div id="patternGrid" class="pattern-grid"></div>
+        </div>
+
+        <div class="cust-group">
+          <div class="group-head"><h3>Màu áo chính</h3><span id="shirtColorName"></span></div>
+          <div id="shirtSwatches" class="swatch-grid"></div>
+        </div>
+
+        <div class="cust-group">
+          <div class="group-head"><h3>Màu viền &amp; họa tiết</h3><span id="trimColorName"></span></div>
+          <div id="trimSwatches" class="swatch-grid"></div>
+        </div>
+
+        <div class="cust-group">
+          <div class="group-head"><h3>Màu quần thi đấu</h3><span id="shortsColorName"></span></div>
+          <div id="shortsSwatches" class="swatch-grid"></div>
+        </div>
+
+        <div class="cust-group">
+          <div class="group-head"><h3>Giày cầu lông</h3><span id="shoeColorName"></span></div>
+          <div id="shoeSwatches" class="duo-grid"></div>
+        </div>
+
+        <div class="cust-group">
+          <div class="group-head"><h3>Phụ kiện &amp; ngoại hình</h3></div>
+          <div class="toggle-row">
+            <label class="switch-chip">
+              <input id="headbandToggle" type="checkbox">
+              <span>Băng đô trán</span>
+            </label>
+            <label class="switch-chip">
+              <input id="wristbandToggle" type="checkbox">
+              <span>Băng cổ tay</span>
+            </label>
+          </div>
+          <div class="sub-split">
+            <div>
+              <span class="mini-label">Tông da</span>
+              <div id="skinSwatches" class="swatch-grid compact"></div>
+            </div>
+            <div>
+              <span class="mini-label">Màu tóc</span>
+              <div id="hairSwatches" class="swatch-grid compact"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: VỢT THI ĐẤU -->
+      <div id="tabRacket" class="tab-pane" hidden>
+        <div class="cust-group">
+          <div class="group-head"><h3>Bộ vợt gợi ý</h3><span>Thuần thẩm mỹ</span></div>
+          <div id="racketPresets" class="preset-grid"></div>
+        </div>
+
+        <div class="cust-group">
+          <div class="group-head"><h3>Kiểu khung vợt</h3></div>
+          <div id="racketModels" class="model-list"></div>
+        </div>
+
+        <div class="cust-group">
+          <div class="group-head"><h3>Màu khung chính</h3><span id="rFrameName"></span></div>
+          <div id="racketFrameSwatches" class="swatch-grid"></div>
+        </div>
+
+        <div class="cust-group">
+          <div class="group-head"><h3>Màu điểm nhấn khung</h3><span id="rAccentName"></span></div>
+          <div id="racketAccentSwatches" class="swatch-grid"></div>
+        </div>
+
+        <div class="cust-group">
+          <div class="group-head"><h3>Màu dây cước</h3><span id="rStringName"></span></div>
+          <div id="racketStringSwatches" class="swatch-grid"></div>
+        </div>
+
+        <div class="cust-group">
+          <div class="group-head"><h3>Màu quấn cán vợt</h3><span id="rGripName"></span></div>
+          <div id="racketGripSwatches" class="swatch-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-foot cust-foot">
+      <button id="custRandom" class="ghost-btn" type="button">Ngẫu nhiên</button>
+      <button id="custReset" class="ghost-btn" type="button">Mặc định</button>
+      <button id="custDone" class="go" type="button">Xong</button>
+    </div>
+  </div>
+</section>
+
+<!-- Thanh điều khiển góc nhìn 3D (hiện ở Sảnh chính & Customize) -->
+<div id="stageBar" class="stage-bar">
+  <span class="drag-hint">Kéo để xoay 360°</span>
+  <div id="stageAngles" class="stage-angles" hidden>
+    <button type="button" data-angle="front" aria-pressed="true">Mặt trước</button>
+    <button type="button" data-angle="back" aria-pressed="false">Mặt sau</button>
+    <button type="button" data-angle="racket" aria-pressed="false">Cận vợt</button>
+    <button type="button" data-angle="spin" aria-pressed="false">Tự xoay</button>
+  </div>
+  <button id="swingBtn" class="stage-swing" type="button">Vung vợt</button>
+</div>
+
+<!-- TRONG TRẬN (HUD) -->
 <section id="hud" hidden>
   <div id="board">
     <div class="line p0"><b id="n0"></b><i id="sv0"></i><em id="g0"></em><strong id="s0">0</strong></div>
@@ -45,15 +309,20 @@
   </div>
 </section>
 
+<!-- TẠM DỪNG -->
 <section id="pause" class="panel" hidden>
   <h2>Tạm dừng</h2>
-  <p id="pauseNote" hidden>Trận online vẫn đang chạy. Về menu là rời phòng.</p>
+  <p id="pauseNote" hidden>Trận online vẫn đang chạy. Về sảnh chính là rời phòng.</p>
   <button class="go" id="resume" type="button">Chơi tiếp</button>
   <button id="restart" type="button">Đấu lại từ đầu</button>
-  <div class="pair"><button type="button" data-sheet="howto">Cách đánh</button><button type="button" data-sheet="settings">Cài đặt</button></div>
-  <button id="quit" type="button">Về menu</button>
+  <div class="pair">
+    <button type="button" data-sheet="howto">Cách đánh</button>
+    <button type="button" data-sheet="settings">Setting</button>
+  </div>
+  <button id="quit" type="button">Về sảnh chính</button>
 </section>
 
+<!-- PHÒNG ONLINE -->
 <section id="room" class="panel" hidden>
   <h2>Phòng của bạn</h2>
   <p id="roomCode"></p>
@@ -63,33 +332,99 @@
   <button id="roomMenu" type="button">Hủy phòng</button>
 </section>
 
+<!-- ĐANG CHỜ ONLINE -->
 <section id="wait" class="panel" hidden>
   <h2 id="waitText"></h2>
   <button id="waitQuit" type="button">Rời phòng</button>
 </section>
 
+<!-- KẾT QUẢ TRẬN -->
 <section id="end" class="panel" hidden>
   <h2 id="endTitle"></h2>
   <div id="endScore"></div>
   <p id="endGames"></p>
   <table id="endStats"></table>
   <p id="endRally"></p>
-  <div class="pair"><button id="endMenu" type="button">Về menu</button><button class="go" id="again" type="button">Đấu lại</button></div>
+  <div class="pair">
+    <button id="endMenu" type="button">Về sảnh chính</button>
+    <button class="go" id="again" type="button">Đấu lại</button>
+  </div>
 </section>
 
+<!-- HƯỚNG DẪN CÁCH ĐÁNH -->
 <section id="howto" class="panel sheet" hidden>
-  <h2>Cách đánh</h2>
+  <div class="sheet-head">
+    <h2>Cách đánh</h2>
+    <button class="close icon-close" type="button" aria-label="Đóng">✕</button>
+  </div>
   <p>Chạy tới vòng tròn nhỏ trên sân. Khi vòng lớn co lại sát chân thì bấm một trong bốn phím dưới đây. Giữ phím hướng lúc bấm để chọn chỗ cầu rơi.</p>
   <ul id="shots"></ul>
-  <button class="close" type="button">Đóng</button>
+  <button class="go close" type="button">Đã hiểu</button>
 </section>
 
+<!-- CÀI ĐẶT (SETTING) -->
 <section id="settings" class="panel sheet" hidden>
-  <h2>Cài đặt</h2>
-  <div class="row"><span>Đồ họa</span><div class="seg" id="quality"></div></div>
-  <label class="row"><span>Âm lượng</span><input id="vol" type="range" min="0" max="1" step="0.05"></label>
-  <label class="check"><input id="guideBox" type="checkbox"><span>Hiện vòng gợi ý chỗ đứng</span></label>
-  <button class="close" type="button">Đóng</button>
+  <div class="sheet-head">
+    <div>
+      <h2>SETTING</h2>
+      <p class="sheet-sub">Hiển thị, âm thanh &amp; phím điều khiển</p>
+    </div>
+    <button class="close icon-close" type="button" aria-label="Đóng">✕</button>
+  </div>
+
+  <div class="set-tabs" role="tablist" aria-label="Mục cài đặt">
+    <button id="setTabGeneral" type="button" role="tab" data-set-tab="general" aria-selected="true">Chung</button>
+    <button id="setTabKeys" type="button" role="tab" data-set-tab="keys" aria-selected="false">Chỉnh nút</button>
+  </div>
+
+  <div id="setPaneGeneral" class="set-pane">
+    <div class="set-group">
+      <div class="row">
+        <span>Chất lượng đồ họa</span>
+        <div class="seg" id="quality"></div>
+        <small id="qualityHint" class="hint-text"></small>
+      </div>
+    </div>
+
+    <div class="set-group">
+      <label class="row">
+        <div class="range-head">
+          <span>Âm lượng tổng</span>
+          <strong id="volVal">70%</strong>
+        </div>
+        <input id="vol" type="range" min="0" max="1" step="0.05">
+      </label>
+    </div>
+
+    <div class="set-group">
+      <div class="row">
+        <span>Góc nhìn mặc định (đánh đơn)</span>
+        <div class="seg" id="camDefault"></div>
+      </div>
+      <label class="switch-row">
+        <span>
+          <strong>Vòng gợi ý chỗ đứng &amp; canh nhịp</strong>
+          <small id="guideKeyHint">Phím V để bật tắt nhanh trong trận</small>
+        </span>
+        <input id="guideBox" type="checkbox">
+      </label>
+    </div>
+  </div>
+
+  <div id="setPaneKeys" class="set-pane" hidden>
+    <div class="seg" id="keyProfiles" role="group" aria-label="Chế độ phím"></div>
+    <p id="keyBindNote" class="key-note" role="status">Bấm vào phím bất kỳ để đổi nút. Phím Esc để hủy.</p>
+    <div id="keyBindList" class="key-groups"></div>
+    <div class="key-actions">
+      <button id="keyReset" class="ghost-sm" type="button">Đặt lại mặc định</button>
+      <span class="key-hint-esc">Esc: tạm dừng (cố định)</span>
+    </div>
+  </div>
+
+  <div class="pair">
+    <button type="button" data-sheet="howto">Xem cách đánh</button>
+    <button class="go close" type="button">Đóng</button>
+  </div>
 </section>
 
 <noscript>Game cần bật JavaScript.</noscript>

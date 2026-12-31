@@ -28,8 +28,9 @@ rooms = {}
 
 
 class Seat:
-    def __init__(self, name):
+    def __init__(self, name, look=None):
         self.name = name
+        self.look = look
         self.token = secrets.token_urlsafe(16)
         self.ws = None
         self.again = False
@@ -47,6 +48,27 @@ class Room:
 def clean_name(value):
     name = " ".join(str(value or "").split())[:12]
     return name or "Bạn"
+
+
+def clean_look(value):
+    """Kiểm tra sơ bộ dữ liệu ngoại hình để chuyển sang máy đối thủ."""
+    if not isinstance(value, dict):
+        return None
+    out = {}
+    if isinstance(value.get("number"), (str, int)):
+        out["number"] = str(value["number"])[:2]
+    for group in ("outfit", "racket"):
+        src = value.get(group)
+        if isinstance(src, dict):
+            clean = {}
+            for k, v in list(src.items())[:12]:
+                if isinstance(k, str) and len(k) <= 16:
+                    if isinstance(v, bool):
+                        clean[k] = v
+                    elif isinstance(v, str) and len(v) <= 24:
+                        clean[k] = v
+            out[group] = clean
+    return out or None
 
 
 def share_link():
@@ -81,11 +103,13 @@ async def start(room):
     for i, seat in enumerate(room.seats):
         seat.again = False
         await send(seat.ws, {"t": "start", "me": i, "first": first, "rules": room.rules,
-                             "names": [s.name for s in room.seats]})
+                             "names": [s.name for s in room.seats],
+                             "looks": [s.look for s in room.seats]})
 
 
 async def ws_handler(request):
-    ws = web.WebSocketResponse(heartbeat=10, max_msg_size=8192)
+    # compress=False: tin trong trận rất nhỏ, nén chỉ thêm trễ và tốn CPU.
+    ws = web.WebSocketResponse(heartbeat=10, max_msg_size=8192, compress=False)
     await ws.prepare(request)
     room = seat = None
 
@@ -95,6 +119,12 @@ async def ws_handler(request):
     try:
         async for msg in ws:
             if msg.type != WSMsgType.TEXT:
+                continue
+            # Đường tắt cho tin trong trận (~30 tin/giây): chuyển thẳng, không cần giải mã JSON.
+            if seat and msg.data.startswith('{"t":"g"'):
+                other = next((s for s in room.seats if s is not seat), None)
+                if other and seat.ws is ws:
+                    await send(other.ws, msg.data)
                 continue
             try:
                 d = json.loads(msg.data)
@@ -113,7 +143,7 @@ async def ws_handler(request):
                     continue
                 code = next(c for c in iter(lambda: "".join(secrets.choice(LETTERS) for _ in range(5)), None) if c not in rooms)
                 room = rooms[code] = Room(code, d.get("rules") if d.get("rules") in RULES else "nhanh")
-                seat = Seat(clean_name(d.get("name")))
+                seat = Seat(clean_name(d.get("name")), clean_look(d.get("look")))
                 seat.ws = ws
                 room.seats.append(seat)
                 await send(ws, {"t": "room", "code": code, "token": seat.token, **share_link()})
@@ -126,7 +156,7 @@ async def ws_handler(request):
                 elif len(found.seats) >= 2:
                     await fail("Phòng này đã đủ hai người.")
                 else:
-                    room, seat = found, Seat(clean_name(d.get("name")))
+                    room, seat = found, Seat(clean_name(d.get("name")), clean_look(d.get("look")))
                     seat.ws = ws
                     if room.seats[0].name == seat.name:
                         seat.name = seat.name[:10] + " 2"
@@ -147,7 +177,8 @@ async def ws_handler(request):
                 other = room.seats[1 - i] if len(room.seats) > 1 else None
                 online = bool(other and other.ws and not other.ws.closed)
                 await send(ws, {"t": "resumed", "me": i, "playing": room.playing, "peer": online, "rules": room.rules,
-                                "names": [s.name for s in room.seats], "code": room.code, **share_link()})
+                                "names": [s.name for s in room.seats], "looks": [s.look for s in room.seats],
+                                "code": room.code, **share_link()})
                 if online:
                     await send(other.ws, {"t": "back"})
             elif kind == "again" and seat:

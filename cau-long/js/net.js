@@ -9,15 +9,15 @@ export class Net {
 
   static saved() { return read(); }
 
-  create(name, rules) { this.open({ t: 'create', name, rules }); }
-  join(name, code) { this.open({ t: 'join', name, code }); }
+  create(name, rules, look) { this.open({ t: 'create', name, rules, look }); }
+  join(name, code, look) { this.open({ t: 'join', name, code, look }); }
   resume() { this.seat = read(); if (this.seat) this.open({ t: 'resume', ...this.seat }); }
 
   open(first) {
     this.stop();
     this.closed = false; this.first = first; this.tries = 0; this.epoch = 0;
     this.connect();
-    this.timer = setInterval(() => this.beat(), 1000);
+    this.timer = setInterval(() => this.beat(), 500);   // đo trễ 2 lần/giây để bù trễ bám sát hơn
   }
 
   connect() {

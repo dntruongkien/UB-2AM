@@ -28,6 +28,8 @@ C đổi góc nhìn, V bật tắt vòng gợi ý, Esc tạm dừng.
 
 Rớt mạng hoặc lỡ tải lại trang thì được giữ chỗ 60 giây, tỉ số còn nguyên, pha đang dở đánh lại.
 
+**Nếu bị lag:** góc phải trên khi đang chơi online có số `Trễ ... ms` (xanh dưới 80, vàng dưới 160, đỏ từ 160 trở lên). Link Cloudflare đi vòng qua máy chủ Cloudflare nên thường chậm hơn. Chung Wi-Fi thì dùng link Wi-Fi. Ở xa thì cả hai cài chung một mạng LAN ảo (Radmin VPN, Tailscale hoặc ZeroTier) rồi mở `http://<IP-ảo-của-người-mở-phòng>:8091`. Nếu vẫn giật hình mà số trễ thấp thì đó là máy yếu, không phải mạng: hạ Đồ họa xuống Thấp.
+
 **Cách đồng bộ** (`js/net.js`, phần `remote` trong `js/sim.js`, `online_server.py`): server chỉ ghép phòng và chuyển tin. Máy nào quyết người của máy đó: chạm cầu do máy người đánh quyết, cầu rơi do máy bên sân cầu rơi quyết. Sau mỗi cú đánh hai máy tự tính cùng một đường bay, nên **sửa vật lý thì hai bên phải cùng bản code**. Cầu mình đánh đi bay chậm lại vừa đủ bù trễ mạng, còn người đỡ luôn thấy cầu bay đúng tốc độ. Vì mỗi máy tự quyết nên cách này hợp để chơi với bạn, không chống gian lận.
 
 ## Khảo sát (31/12/2026)

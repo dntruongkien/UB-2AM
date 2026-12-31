@@ -364,7 +364,14 @@ export class Match {
 
   stepRally(dt) {
     const s = this.shuttle;
-    this.flyAcc += this.flyRate;
+    let rate = this.flyRate;
+    // Online: cầu mình đánh sang sân bên kia, sắp chạm đất mà chưa nghe tin đối thủ đỡ thì rơi chậm lại,
+    // thay vì nằm sàn rồi bật ngược lên khi tin tới. Chỉ ảnh hưởng màn hình máy này; máy kia vẫn phán điểm.
+    if (this.remote >= 0 && this.lastHitter !== this.remote && (s.z >= 0 ? 0 : 1) === this.remote && s.vy < 0 && s.y < 1.4) {
+      const k = clamp(this.rtt / 0.15, 0, 1);
+      rate *= 1 - k * (1 - clamp(0.3 + s.y / 2, 0.3, 1));
+    }
+    this.flyAcc += rate;
     while (this.flyAcc >= 1) { this.flyAcc--; if (!this.waiting) this.fly(dt); }
     for (const p of this.players) {
       if (p.i === this.remote) continue;
