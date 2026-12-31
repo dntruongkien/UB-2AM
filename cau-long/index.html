@@ -12,34 +12,37 @@
 
 <main id="menu">
   <h1>Cầu Lông 2AM</h1>
-  <div class="row"><span>Chế độ</span><div class="seg" id="mode"></div></div>
-  <div class="row" id="levelRow"><span>Độ khó</span><div class="seg" id="level"></div></div>
-  <div class="row" id="rulesRow"><span>Luật điểm</span><div class="seg" id="rules"></div></div>
-  <div class="row"><span>Đồ họa</span><div class="seg" id="quality"></div></div>
-  <div class="row two">
-    <label><span>Tên trên áo</span><input id="name" maxlength="12" autocomplete="off"></label>
-    <label><span>Âm lượng</span><input id="vol" type="range" min="0" max="1" step="0.05"></label>
+  <div id="mode" role="group" aria-label="Chế độ"></div>
+  <div class="opts">
+    <div class="row" id="levelRow"><span>Độ khó</span><div class="seg" id="level"></div></div>
+    <div class="row" id="rulesRow"><span>Luật điểm</span><div class="seg" id="rules"></div></div>
+    <label class="row"><span>Tên trên áo</span><input id="name" maxlength="12" autocomplete="off" spellcheck="false"></label>
+    <button class="go" id="play" type="button">Vào sân</button>
+    <div class="row" id="joinRow" hidden><label for="code"><span>Hoặc vào phòng của bạn bè</span></label>
+      <div class="join"><input id="code" maxlength="5" placeholder="Mã phòng" autocomplete="off" spellcheck="false"><button id="join" type="button">Vào phòng</button></div></div>
+    <p id="note" role="status"></p>
   </div>
-  <button class="go" id="play" type="button">Vào sân</button>
-  <div class="row" id="joinRow" hidden><label for="code"><span>Hoặc vào phòng của bạn bè</span></label>
-    <div class="join"><input id="code" maxlength="5" placeholder="Mã phòng" autocomplete="off" spellcheck="false"><button id="join" type="button">Vào phòng</button></div></div>
-  <p id="note" role="status"></p>
-  <p class="help">Chạy tới vòng vàng trên sân. Khi vòng lớn co lại sát chân thì bấm đánh. Giữ phím hướng lúc bấm để chọn chỗ đánh tới.</p>
+  <nav><button type="button" data-sheet="howto">Cách đánh</button><button type="button" data-sheet="settings">Cài đặt</button></nav>
 </main>
 
 <section id="hud" hidden>
-  <div class="board">
-    <div class="line"><i id="sv0"></i><b id="n0"></b><em id="g0"></em><strong id="s0">0</strong></div>
-    <div class="line"><i id="sv1"></i><b id="n1"></b><em id="g1"></em><strong id="s1">0</strong></div>
+  <div id="board">
+    <div class="line p0"><b id="n0"></b><i id="sv0"></i><em id="g0"></em><strong id="s0">0</strong></div>
+    <div class="line p1"><b id="n1"></b><i id="sv1"></i><em id="g1"></em><strong id="s1">0</strong></div>
     <small id="rule"></small>
   </div>
   <div id="msg"><div id="big"></div><div id="small"></div></div>
   <div id="tip"></div>
-  <div class="stam" id="st0"><span>Thể lực</span><div><i id="b0"></i></div></div>
-  <div class="stam right" id="st1" hidden><span>Thể lực</span><div><i id="b1"></i></div></div>
-  <p id="keys"></p>
+  <p id="keys2"><span><b>C</b>Góc nhìn</span><span><b>V</b>Vòng gợi ý</span><span><b>Esc</b>Tạm dừng</span></p>
   <small id="ping"></small>
-  <p id="keys2"><b>C</b> đổi góc nhìn <b>V</b> vòng gợi ý <b>Esc</b> tạm dừng</p>
+  <div class="corner left">
+    <div class="stam" id="st0"><span>Thể lực</span><div><i id="b0"></i></div></div>
+    <p class="keys" id="keys"></p>
+  </div>
+  <div class="corner right">
+    <div class="stam" id="st1" hidden><span>Thể lực</span><div><i id="b1"></i></div></div>
+    <p class="keys" id="keysB" hidden></p>
+  </div>
 </section>
 
 <section id="pause" class="panel" hidden>
@@ -47,11 +50,13 @@
   <p id="pauseNote" hidden>Trận online vẫn đang chạy. Về menu là rời phòng.</p>
   <button class="go" id="resume" type="button">Chơi tiếp</button>
   <button id="restart" type="button">Đấu lại từ đầu</button>
+  <div class="pair"><button type="button" data-sheet="howto">Cách đánh</button><button type="button" data-sheet="settings">Cài đặt</button></div>
   <button id="quit" type="button">Về menu</button>
 </section>
 
 <section id="room" class="panel" hidden>
-  <h2>Phòng <span id="roomCode"></span></h2>
+  <h2>Phòng của bạn</h2>
+  <p id="roomCode"></p>
   <p>Gửi link này cho bạn. Bạn vào là trận tự bắt đầu.</p>
   <div class="join"><input id="link" readonly aria-label="Link phòng"><button class="go" id="copy" type="button">Chép link</button></div>
   <p id="roomNote" role="status"></p>
@@ -65,11 +70,26 @@
 
 <section id="end" class="panel" hidden>
   <h2 id="endTitle"></h2>
-  <p id="endScore"></p>
+  <div id="endScore"></div>
+  <p id="endGames"></p>
   <table id="endStats"></table>
   <p id="endRally"></p>
-  <button class="go" id="again" type="button">Đấu lại</button>
-  <button id="endMenu" type="button">Về menu</button>
+  <div class="pair"><button id="endMenu" type="button">Về menu</button><button class="go" id="again" type="button">Đấu lại</button></div>
+</section>
+
+<section id="howto" class="panel sheet" hidden>
+  <h2>Cách đánh</h2>
+  <p>Chạy tới vòng tròn nhỏ trên sân. Khi vòng lớn co lại sát chân thì bấm một trong bốn phím dưới đây. Giữ phím hướng lúc bấm để chọn chỗ cầu rơi.</p>
+  <ul id="shots"></ul>
+  <button class="close" type="button">Đóng</button>
+</section>
+
+<section id="settings" class="panel sheet" hidden>
+  <h2>Cài đặt</h2>
+  <div class="row"><span>Đồ họa</span><div class="seg" id="quality"></div></div>
+  <label class="row"><span>Âm lượng</span><input id="vol" type="range" min="0" max="1" step="0.05"></label>
+  <label class="check"><input id="guideBox" type="checkbox"><span>Hiện vòng gợi ý chỗ đứng</span></label>
+  <button class="close" type="button">Đóng</button>
 </section>
 
 <noscript>Game cần bật JavaScript.</noscript>

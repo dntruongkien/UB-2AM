@@ -3,6 +3,7 @@ import { Bot, LEVELS } from './ai.js';
 import { View, idealSpot } from './view.js';
 import { Net } from './net.js';
 import { sfx, unlock, setVolume } from './audio.js';
+import * as ui from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'cau-long-2am';
@@ -36,6 +37,7 @@ const axes = (m) => {
 };
 
 addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && ui.closeSheet()) return;
   if (e.target.tagName === 'INPUT') return;
   if (playing && (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Slash')) e.preventDefault();
   if (e.repeat) return;
@@ -90,12 +92,11 @@ function openHud() {
   $('restart').hidden = online; $('pauseNote').hidden = !online;
   $('again').disabled = false; $('again').textContent = 'Đấu lại';
   $('n0').textContent = names[0]; $('n1').textContent = names[1];
-  $('rule').textContent = match.practice ? 'Luyện tập, không tính điểm' : match.rules.label;
+  $('hud').classList.toggle('two', cfg.mode === 'hai');
   $('st1').hidden = cfg.mode !== 'hai';
+  $('st0').className = `stam p${online ? me : 0}`;
   [0, 1].forEach((i) => { $(`st${i}`).firstElementChild.textContent = cfg.mode === 'hai' ? `Thể lực ${names[i]}` : 'Thể lực'; });
-  $('keys').innerHTML = cfg.mode === 'hai'
-    ? '<b>WASD</b> chạy <b>F</b> cao sâu <b>G</b> đập <b>H</b> bỏ nhỏ <b>T</b> tạt <b>Space</b> nhảy<br><b>Mũi tên</b> chạy <b>,</b> cao sâu <b>.</b> đập <b>/</b> bỏ nhỏ <b>;</b> tạt <b>Shift phải</b> nhảy'
-    : '<b>WASD</b> chạy và ngắm <b>J</b> cao sâu <b>K</b> đập <b>L</b> bỏ nhỏ <b>I</b> tạt <b>Space</b> nhảy';
+  ui.drawKeys(cfg.mode === 'hai');
   drawScore();
 }
 
@@ -104,41 +105,24 @@ function toMenu() {
   playing = false; paused = false; newMatch(true); show('menu'); refresh(); }
 function setPause(v) {
   paused = v && playing && !online;                  // online thì trận vẫn chạy sau bảng này
+  ui.closeSheet();
   menuOpen = v && playing; $('pause').hidden = !menuOpen;
 }
-function show(id) { for (const k of ['menu', 'hud', 'end', 'room']) $(k).hidden = k !== id; $('pause').hidden = $('wait').hidden = true; menuOpen = false; }
+function show(id) { ui.closeSheet(); for (const k of ['menu', 'hud', 'end', 'room']) $(k).hidden = k !== id; $('pause').hidden = $('wait').hidden = true; menuOpen = false; }
 
 function finish(w) {
-  const [a, b] = match.players;
-  $('endTitle').textContent = cfg.mode === 'hai' || online ? (online && w === me ? 'Bạn thắng' : `${names[w]} thắng`) : w === 0 ? 'Bạn thắng' : 'Máy thắng';
-  $('endScore').textContent = match.history.map((s) => s.join(' - ')).join('   ');
-  const rows = [
-    ['Điểm ăn trực tiếp', a.stats.winners, b.stats.winners], ['Lỗi tự đánh hỏng', a.stats.errors, b.stats.errors],
-    ['Số cú đập', a.stats.smashes, b.stats.smashes],
-    ['Đập nhanh nhất', `${a.stats.topSmash} km/h`, `${b.stats.topSmash} km/h`],
-  ];
-  $('endStats').replaceChildren(...[['', ...names], ...rows].map((r) => {
-    const tr = document.createElement('tr');
-    r.forEach((v) => { const td = document.createElement('td'); td.textContent = v; tr.append(td); });
-    return tr;
-  }));
-  $('endRally').textContent = `Pha cầu dài nhất: ${match.longest} lần chạm vợt`;
+  const mine = online ? w === me : cfg.mode !== 'hai' && w === 0;
+  ui.drawEnd(match, names, mine ? 'Bạn thắng' : `${names[w]} thắng`, w);
   playing = false; show('end');
 }
 
 // ---------- Chữ trên màn hình ----------
-function say(big, small = '', dur = 1.7) {
+function say(big, small = '', dur = 1.7, who = -1) {     // who: tô theo màu áo người đó
   $('big').textContent = big; $('small').textContent = small;
-  $('msg').classList.add('on'); msgT = dur;
+  $('msg').className = `on${who < 0 ? '' : ` p${who}`}`; msgT = dur;
 }
 function tip(text, cls) { $('tip').textContent = text; $('tip').className = `on ${cls}`; tipT = 0.9; }
-function drawScore() {
-  for (const i of [0, 1]) {
-    $(`s${i}`).textContent = match.practice ? '·' : match.score[i];
-    $(`g${i}`).textContent = match.rules.games > 1 && !match.practice ? match.games[i] : '';
-    $(`sv${i}`).classList.toggle('on', match.server === i);
-  }
-}
+const drawScore = () => ui.drawBoard(match, names);
 
 function handle(e) {
   if (e.type === 'hit') {
@@ -158,18 +142,18 @@ function handle(e) {
     if (playing) {
       sfx.land(); sfx.cheer(view.excite);
       const who = match.practice ? (e.w === 0 ? 'Tốt lắm' : 'Thử lại nhé') : `Điểm cho ${names[e.w]}`;
-      say(who, `${e.why}${e.rally > 5 ? ` · ${e.rally} lần chạm` : ''}`, 1);
+      say(who, `${e.why}${e.rally > 5 ? ` · ${e.rally} lần chạm` : ''}`, 1, match.practice ? -1 : e.w);
       drawScore();
     }
   }
   if (!playing) { if (e.type === 'over' && !online) newMatch(true); return; }
   if (e.type === 'whiff' && humans.includes(e.i)) { sfx.whiff(); tip(cfg.mode === 'hai' ? `${names[e.i]}: Đánh hụt` : 'Đánh hụt', 'bad'); }
   if (e.type === 'step') sfx.step();
-  if (e.type === 'game') { sfx.beep(); say(`${names[e.w]} thắng ván`, e.score.join(' - '), 2.2); drawScore(); }
+  if (e.type === 'game') { sfx.beep(); say(`${names[e.w]} thắng ván`, e.score.join(' - '), 2.2, e.w); drawScore(); }
   if (e.type === 'serveReady') {
     if (online) net.remember(match.save());
     drawScore();
-    if (humans.includes(e.i)) say(`${online ? 'Bạn' : names[e.i]} giao cầu`, cfg.mode === 'hai' ? 'Bỏ nhỏ: giao ngắn. Cao sâu: giao dài' : 'L: giao ngắn. J: giao cao sâu', 1.6);
+    if (humans.includes(e.i)) say(`${online ? 'Bạn' : names[e.i]} giao cầu`, cfg.mode === 'hai' ? 'Bỏ nhỏ: giao ngắn. Cao sâu: giao dài' : 'L: giao ngắn. J: giao cao sâu', 1.6, e.i);
   }
   if (e.type === 'over') finish(e.w);
 }
@@ -270,7 +254,7 @@ function startOnline(d) {
   cfg.mode = 'online';
   openHud();
   $('note').textContent = '';
-  sfx.beep(); say(`${names[0]} gặp ${names[1]}`, me === 0 ? 'Bạn mặc áo đỏ' : 'Bạn mặc áo xanh', 1.6);
+  sfx.beep(); say(`${names[0]} gặp ${names[1]}`, me === 0 ? 'Bạn mặc áo đỏ' : 'Bạn mặc áo xanh', 1.6, me);
 }
 function sendMe(dt) {
   sendT -= dt;
@@ -315,7 +299,7 @@ function frame(now) {
     tipT -= dt; if (tipT < 0) $('tip').classList.remove('on');
     match.players.forEach((p, i) => { $(`b${online ? (i === me ? 0 : 1) : i}`).style.transform = `scaleX(${p.stam})`; });
     // Sau vài điểm thì cất bảng phím lúc cầu đang bay, khỏi che góc sân
-    $('keys').classList.toggle('off', match.state === 'rally' && match.score[0] + match.score[1] + match.games[0] + match.games[1] > 2);
+    $('hud').classList.toggle('calm', match.state === 'rally' && match.score[0] + match.score[1] + match.games[0] + match.games[1] > 2);
     const p = match.players[me], v = Math.hypot(p.vx, p.vz);
     stepT += v * dt; if (stepT > 1.3 && match.state === 'rally') { stepT = 0; if (v > 2.5) sfx.step(); }
   }
@@ -347,6 +331,10 @@ group('quality', 'quality', { thap: 'Thấp', vua: 'Vừa', cao: 'Cao' }, (q) =>
 $('name').value = cfg.name;
 $('name').oninput = () => { cfg.name = $('name').value.trim().slice(0, 12) || 'Bạn'; save(); };
 $('name').onkeydown = (e) => { if (e.key === 'Enter') $('play').click(); };
+ui.drawHowto();
+document.querySelectorAll('[data-sheet]').forEach((b) => { b.onclick = () => { $('guideBox').checked = cfg.guide; ui.openSheet(b.dataset.sheet); }; });
+document.querySelectorAll('.sheet .close').forEach((b) => { b.onclick = ui.closeSheet; });
+$('guideBox').onchange = () => { cfg.guide = $('guideBox').checked; save(); };
 $('vol').value = cfg.volume;
 $('vol').oninput = () => { cfg.volume = +$('vol').value; setVolume(cfg.volume); save(); };
 $('play').onclick = () => (cfg.mode === 'online' ? createRoom() : start());
