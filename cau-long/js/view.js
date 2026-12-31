@@ -40,7 +40,7 @@ export class View {
     this.bodies = [];
     this.shuttle = buildShuttle(); this.scene.add(this.shuttle);
     this.up = new THREE.Vector3(0, 1, 0);
-    this.excite = 0; this.shake = 0; this.camMode = 0; this.orbit = false;
+    this.excite = 0; this.shake = 0; this.camMode = 0; this.orbit = false; this.me = 0;
 
     // Vệt cầu: một dải duy nhất, luôn quay mặt về camera.
     this.trailPts = [];
@@ -166,14 +166,16 @@ export class View {
 
   camera(dt, m, t) {
     const want = new THREE.Vector3(), look = new THREE.Vector3();
-    const p = m.players[0];
+    const p = m.players[this.me], f = p.side;       // f = -1: nhìn từ phía bên kia lưới
     if (this.orbit) {
       const a = Math.sin(t * 0.09) * 0.7 + 0.35;
       want.set(Math.sin(a) * 11.5, 3.6, Math.cos(a) * 11.5); look.set(-1.6, 1.2, 0);
-    } else if (this.camMode === 1) { want.set(p.x * 0.1, 9.6, 14.2); look.set(0, 0, -0.4); }
-    else { want.set(p.x * 0.35, 5.1, 14.4); look.set(p.x * 0.14, 0.75, -0.2); }
-    if (this.cam.aspect < 1.2) want.z += 3;
-    const k = 1 - Math.exp(-dt * 4);
+    } else if (this.camMode === 1) { want.set(p.x * 0.1, 9.6, 14.2 * f); look.set(0, 0, -0.4 * f); }
+    else { want.set(p.x * 0.35, 5.1, 14.4 * f); look.set(p.x * 0.14, 0.75, -0.2 * f); }
+    this.arena.hall.rotation.y = f > 0 ? 0 : Math.PI;
+    if (this.cam.aspect < 1.2) want.z += 3 * f;
+    let k = 1 - Math.exp(-dt * 4);
+    if (this.cam.position.z * want.z < 0) k = 1;     // đổi phía thì nhảy thẳng, không bay xuyên lưới
     this.cam.position.lerp(want, k); this.look.lerp(look, k);
     this.shake = Math.max(0, this.shake - dt * 0.35);
     this.cam.lookAt(this.look.x + Math.sin(t * 71) * this.shake * 0.5, this.look.y + Math.cos(t * 83) * this.shake * 0.5, this.look.z);

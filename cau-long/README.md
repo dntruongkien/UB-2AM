@@ -1,6 +1,6 @@
 # Cầu Lông 2AM
 
-Game cầu lông đơn 3D chạy trên trình duyệt. Tách riêng với UB-2AM: không cần server, tài khoản hay mạng.
+Game cầu lông đơn 3D chạy trên trình duyệt, không cần tài khoản. Chơi một máy thì không cần mạng; có thêm chế độ online cho hai máy.
 
 ## Chơi
 Bấm đúp `choi-cau-long.bat` (cần Python 3, không phải cài thêm gì), hoặc chạy `python choi.py`. Trình duyệt tự mở `http://localhost:8090`.
@@ -21,6 +21,15 @@ C đổi góc nhìn, V bật tắt vòng gợi ý, Esc tạm dừng.
 - Đập chỉ mạnh khi cầu còn cao. Cầu dưới khoảng 2 m thì cú đập thành cú tạt hoặc cú hất.
 - Đập và chạy nhiều tốn thể lực; hết thể lực thì chạy chậm và đánh kém.
 
+## Chơi online với bạn bè
+1. Người mở phòng bấm đúp `choi-online.bat`. Cửa sổ này mở server ở cổng 8091 và xin link Cloudflare (dùng lại `mo_server.py` ở thư mục cha, cần `cloudflared` như UB-2AM). Giữ cửa sổ mở suốt lúc chơi.
+2. Trong game chọn **Online với bạn**, bấm **Tạo phòng mới**, chép link gửi đi. Link Cloudflare mới có thể mất 5 đến 20 phút mới vào được, cửa sổ báo khi dùng được. Chung Wi-Fi thì vào được ngay bằng link hiện ra lúc đầu; Windows có thể hỏi cho phép qua tường lửa.
+3. Bạn bè mở link, bấm **Vào phòng**. Đủ hai người là trận bắt đầu. Cả hai dùng phím WASD, J, K, L, I, Space.
+
+Rớt mạng hoặc lỡ tải lại trang thì được giữ chỗ 60 giây, tỉ số còn nguyên, pha đang dở đánh lại.
+
+**Cách đồng bộ** (`js/net.js`, phần `remote` trong `js/sim.js`, `online_server.py`): server chỉ ghép phòng và chuyển tin. Máy nào quyết người của máy đó: chạm cầu do máy người đánh quyết, cầu rơi do máy bên sân cầu rơi quyết. Sau mỗi cú đánh hai máy tự tính cùng một đường bay, nên **sửa vật lý thì hai bên phải cùng bản code**. Cầu mình đánh đi bay chậm lại vừa đủ bù trễ mạng, còn người đỡ luôn thấy cầu bay đúng tốc độ. Vì mỗi máy tự quyết nên cách này hợp để chơi với bạn, không chống gian lận.
+
 ## Khảo sát (31/12/2026)
 
 | Game | Cách chơi | Rút ra |
@@ -39,4 +48,4 @@ Khảo sát này dựa trên trang cửa hàng và bản tổng hợp đánh gi�
 Tốc độ chạy, tầm với, lực đập, thể lực (`js/sim.js`) và ba mức độ khó (`LEVELS` trong `js/ai.js`) đều tự chọn, chưa qua người chơi thật. Quả cầu vẽ to gấp khoảng hai lần thật để dễ nhìn. Hai bên không đổi sân giữa các ván.
 
 ## File
-`js/sim.js` luật và vật lý, `js/ai.js` máy, `js/body.js` người và động tác, `js/arena.js` nhà thi đấu, `js/view.js` vẽ và camera, `js/audio.js` âm thanh, `js/main.js` phím, menu, vòng lặp.
+`js/sim.js` luật và vật lý, `js/ai.js` máy, `js/body.js` người và động tác, `js/arena.js` nhà thi đấu, `js/view.js` vẽ và camera, `js/audio.js` âm thanh, `js/main.js` phím, menu, vòng lặp, `js/net.js` kết nối online. `choi.py` mở game một máy, `mo_online.py` và `online_server.py` cho online.

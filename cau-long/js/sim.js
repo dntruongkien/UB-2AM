@@ -98,14 +98,18 @@ function makePlayer(i) {
 }
 
 export class Match {
-  constructor({ rules = 'bwf15', practice = false } = {}) {
+  /** me: số của người ngồi máy này khi chơi online (-1: không online). Máy kia tự quyết phần của người kia. */
+  constructor({ rules = 'bwf15', practice = false, me = -1, first = -1 } = {}) {
+    this.remote = me < 0 ? -1 : 1 - me;
+    this.rtt = 0;                   // trễ khứ hồi, giây trong trận
+    this.flyRate = 1; this.flyAcc = 0; this.waiting = false;
     this.rules = RULES[rules];
     this.practice = practice;
     this.players = [makePlayer(0), makePlayer(1)];
     this.score = [0, 0];
     this.games = [0, 0];
     this.history = [];
-    this.server = practice ? 1 : (Math.random() < 0.5 ? 0 : 1);
+    this.server = practice ? 1 : first >= 0 ? first : (Math.random() < 0.5 ? 0 : 1);
     this.shuttle = { x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0 };
     this.time = 0;
     this.stateT = 0;
@@ -262,7 +266,9 @@ export class Match {
     p.swing = null;
     p.recover = shot === 'smash' ? 0.3 : 0.2;
     this.players.forEach((o) => { o.inReach = 0; });
-    this.emit('hit', { i: p.i, shot, q, timing, kmh, x: s.x, y: s.y, z: s.z, jump: p.y > 0.12 });
+    this.waiting = false; this.flyRate = 1; this.flyAcc = 0;
+    if (this.remote === 1 - p.i) this.flyRate = this.outgoingRate();
+    this.emit('hit', { i: p.i, n: this.rally, vx: s.vx, vy: s.vy, vz: s.vz, shot, q, timing, kmh, x: s.x, y: s.y, z: s.z, jump: p.y > 0.12 });
   }
 
   movePlayer(p, dt) {
@@ -294,7 +300,7 @@ export class Match {
   step(dt = DT) {
     this.time += dt; this.stateT += dt;
     for (const p of this.players) {
-      this.movePlayer(p, dt);
+      if (p.i === this.remote) this.moveRemote(p, dt); else this.movePlayer(p, dt);
       p.recover = Math.max(0, p.recover - dt);
     }
     if (this.state === 'rally') this.stepRally(dt);
@@ -318,7 +324,22 @@ export class Match {
     if (s.y > 0.04) { stepShuttle(s, dt); s.y = Math.max(0.03, s.y); } else { s.vx = s.vy = s.vz = 0; }
   }
 
-  stepRally(dt) {
+  /** Người ở máy kia: chạy tiếp theo vận tốc vừa nhận và kéo dần về đúng chỗ. */
+  moveRemote(p, dt) {
+    if (p.swing && (p.swing.age += dt) > SWING_TIME + 0.05) p.swing = null;
+    const n = p.net;
+    if (!n) return;
+    n.age += dt;
+    if (n.age < 0.25) { n.x += n.vx * dt; n.z += n.vz * dt; }
+    if (n.y > 0) { n.vy -= G * dt; n.y = Math.max(0, n.y + n.vy * dt); }
+    const f = 1 - Math.exp(-dt * 16);
+    p.x += (n.x - p.x) * f; p.z += (n.z - p.z) * f;
+    p.vx += (n.vx - p.vx) * f; p.vz += (n.vz - p.vz) * f;
+    p.y = n.y;
+  }
+
+  /** Một bước bay kèm chạm lưới. Hai máy chạy cùng bước này nên đường cầu giống hệt nhau. */
+  fly(dt) {
     const s = this.shuttle, pz = s.z, py = s.y, px = s.x;
     stepShuttle(s, dt);
     if (pz * s.z < 0 || (pz !== 0 && s.z === 0)) {
@@ -337,7 +358,14 @@ export class Match {
         }
       }
     }
+  }
+
+  stepRally(dt) {
+    const s = this.shuttle;
+    this.flyAcc += this.flyRate;
+    while (this.flyAcc >= 1) { this.flyAcc--; if (!this.waiting) this.fly(dt); }
     for (const p of this.players) {
+      if (p.i === this.remote) continue;
       if (this.lastHitter === p.i) { p.swing = null; continue; }
       const inR = this.canReach(p, s);
       p.inReach = inR ? p.inReach + dt : 0;
@@ -348,7 +376,12 @@ export class Match {
         p.swing = null; p.recover = 0.22; this.emit('whiff', { i: p.i });
       }
     }
-    if (s.y <= 0.03) this.landed();
+    if (s.y <= 0.03 && !this.waiting) {
+      // Online: cầu rơi bên sân nào thì máy bên đó phán, vì chỉ máy đó biết chắc có đỡ được không.
+      if (this.remote >= 0 && (s.z >= 0 ? 0 : 1) === this.remote) {
+        this.waiting = true; s.y = 0.03; s.vx = s.vy = s.vz = 0;
+      } else this.landed();
+    }
   }
 
   landed() {
@@ -361,15 +394,74 @@ export class Match {
       if (Math.abs(s.z) < COURT.shortService - r || s.x * this.serveSign < -r) { good = false; why = 'Giao cầu sai ô'; }
     }
     s.vy = Math.abs(s.vy) * 0.18; s.vx *= 0.18; s.vz *= 0.18; s.y = 0.05;
-    const w = good ? h : 1 - h;
-    if (good) { hp.stats.winners++; why = this.rally === 1 ? 'Giao cầu ăn điểm' : 'Cầu trong sân'; }
-    else hp.stats.errors++;
+    if (good) why = this.rally === 1 ? 'Giao cầu ăn điểm' : 'Cầu trong sân';
+    this.award({ w: good ? h : 1 - h, h, good, why, x: s.x, z: s.z });
+  }
+
+  award({ w, h, good, why, x, z }) {
+    const { stats } = this.players[h];
+    if (good) stats.winners++; else stats.errors++;
+    this.waiting = false;
     this.longest = Math.max(this.longest, this.rally);
     this.lastWinner = w;
     this.players.forEach((p) => { p.swing = null; });
     if (!this.practice) this.score[w]++;
-    this.emit('point', { w, why, good, rally: this.rally, x: s.x, z: s.z });
+    this.emit('point', { w, h, why, good, rally: this.rally, x, z });
     this.setState('point');
+  }
+
+  /**
+   * Online: cầu mình đánh đi bay chậm lại một chút trên máy mình, vừa đủ bù trễ mạng, để lúc cầu tới nơi
+   * thì tin người kia đỡ cầu cũng vừa về. Người đỡ luôn thấy cầu bay đúng tốc độ thật.
+   */
+  outgoingRate() {
+    const o = this.players[this.remote], path = this.path();
+    let t = path.length ? path[path.length - 1].t : 0.5;
+    for (const c of path) if (c.z * o.side >= Math.abs(o.z) - 0.8 && c.y < 2.8) { t = c.t; break; }
+    return clamp(t / (t + this.rtt), 0.4, 1);
+  }
+
+  /** Tin từ máy kia: đã chạm cầu. */
+  remoteHit(h) {
+    if (this.state === 'over' || this.lastHitter === this.remote && h.n !== 1) return;
+    const p = this.players[this.remote];
+    if (h.n === 1) {
+      if (this.state === 'point') this.nextPoint();
+      if (this.state === 'over' || this.server !== this.remote) return;
+      this.serveSign = -p.side * (this.score[p.i] % 2 === 0 ? 1 : -1);
+      this.setState('rally');
+    } else if (this.state !== 'rally' || h.n !== this.rally + 1) return;
+    for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz']) this.shuttle[k] = h[k];
+    if (h.shot === 'smash') p.stats.smashes++;
+    this.rally = h.n;
+    this.afterHit(p, h.shot, h.q, null);
+  }
+
+  /** Tin từ máy kia: cầu chạm đất bên đó, kết quả thế này. */
+  remotePoint(d) {
+    if (this.state !== 'rally' || d.rally !== this.rally) return;
+    Object.assign(this.shuttle, { x: d.x, y: 0.03, z: d.z, vx: 0, vy: 0, vz: 0 });
+    this.award(d);
+  }
+
+  /** Trạng thái đủ để chơi tiếp sau khi rớt mạng; pha cầu dở dang thì đánh lại. */
+  save() {
+    if (this.state === 'point') this.nextPoint();
+    const { server, score, games, history, longest, winner } = this;
+    return { server, score, games, history, longest, winner, stats: this.players.map((p) => p.stats) };
+  }
+
+  load(d) {
+    const { server, score, games, history, longest, winner } = d;
+    Object.assign(this, { server, score: [...score], games: [...games], history: [...history], longest, winner });
+    this.players.forEach((p, i) => { Object.assign(p.stats, d.stats[i]); p.swing = null; p.recover = 0; });
+    this.replay();
+  }
+
+  replay() {
+    this.waiting = false; this.rally = 0; this.lastHitter = -1; this.trajId++;
+    this.players.forEach((p) => { p.swing = null; });
+    if (this.winner >= 0) { this.setState('over'); this.emit('over', { w: this.winner }); } else this.setState('walk');
   }
 
   gameWon(i) {

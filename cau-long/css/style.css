@@ -30,6 +30,19 @@ button:hover { background: #223030; }
 .go:hover { background: #efcb68; }
 .help { color: var(--dim); font-size: 18px; }
 
+#mode { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#mode button { margin: 0; border-radius: 4px; }
+.join { display: flex; gap: 8px; }
+.join input { flex: 1; min-width: 0; background: #182020; border: 1px solid var(--edge); border-radius: 4px; padding: 7px 10px; }
+#code { text-transform: uppercase; }
+.join .go { font-size: 19px; padding: 8px 16px; }
+#roomCode { color: var(--gold); letter-spacing: 2px; }
+#note { color: #f0d38a; }
+#note:empty, #roomNote:empty { display: none; }
+#roomNote, #pauseNote { color: var(--dim); }
+#wait h2 { font-size: 32px; }
+#ping { position: absolute; right: 24px; top: 72px; text-shadow: 0 1px 4px #000; }
+
 #hud { position: fixed; inset: 0; pointer-events: none; }
 .board { position: absolute; left: 24px; top: 20px; min-width: 220px; background: rgba(12, 16, 19, .86); padding: 8px 0 6px; border-radius: 4px; }
 .line { display: flex; align-items: center; gap: 10px; padding: 0 14px; font-size: 23px; }

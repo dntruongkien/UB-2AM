@@ -1,6 +1,7 @@
 import { Match, RULES, DT } from './sim.js';
 import { Bot, LEVELS } from './ai.js';
 import { View, idealSpot } from './view.js';
+import { Net } from './net.js';
 import { sfx, unlock, setVolume } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -11,6 +12,8 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } cat
 
 const view = new View($('c'));
 let match, bots = [], humans = [], names = ['', ''], playing = false, paused = false, tempo = 1, acc = 0;
+let menuOpen = false;
+let me = 0, online = false, frozen = '', sendT = 0;     // me: người ngồi máy này; frozen: lý do đang đứng chờ
 let spots = [null, null], spotId = [-1, -1], msgT = 0, tipT = 0;
 
 // ---------- Phím ----------
@@ -26,28 +29,37 @@ const P2 = {
 };
 let maps = [SOLO, null];
 const held = (m, a) => m[a].some((k) => down.has(k));
-const axes = (m) => [held(m, 'right') - held(m, 'left'), held(m, 'back') - held(m, 'up')];
+// Người 2 online nhìn sân từ phía bên kia nên hướng phím đảo lại.
+const axes = (m) => {
+  const f = online && me === 1 ? -1 : 1;
+  return [f * (held(m, 'right') - held(m, 'left')), f * (held(m, 'back') - held(m, 'up'))];
+};
 
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   if (playing && (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Slash')) e.preventDefault();
   if (e.repeat) return;
-  if (e.code === 'Escape' && playing) { setPause(!paused); return; }
+  if (e.code === 'Escape' && playing) { setPause(!menuOpen); return; }
   down.add(e.code);
-  if (!playing || paused) return;
+  if (!playing || paused || frozen) return;
   if (e.code === 'KeyC') view.camMode = 1 - view.camMode;
   if (e.code === 'KeyV') { cfg.guide = !cfg.guide; save(); say(cfg.guide ? 'Bật vòng gợi ý' : 'Tắt vòng gợi ý', '', 0.9); }
   humans.forEach((i) => {
     for (const shot of ['clear', 'smash', 'drop', 'drive']) {
-      if (maps[i][shot].includes(e.code)) { const [x, z] = axes(maps[i]); match.press(i, shot, x, z); }
+      if (maps[i][shot].includes(e.code)) {
+        const [x, z] = axes(maps[i]);
+        match.press(i, shot, x, z);
+        if (online && match.players[i].swing?.age === 0) net.game('sw', shot);
+      }
     }
   });
 });
 addEventListener('keyup', (e) => down.delete(e.code));
-addEventListener('blur', () => { down.clear(); if (playing && match.state !== 'over') setPause(true); });
+addEventListener('blur', () => { down.clear(); if (playing && !online && match.state !== 'over') setPause(true); });
 
 // ---------- Bắt đầu và kết thúc ----------
 function newMatch(demo) {
+  online = false; me = 0; frozen = ''; view.me = 0;
   const practice = !demo && cfg.mode === 'tap';
   match = new Match({ rules: demo ? 'bwf21' : cfg.rules, practice });
   bots = []; humans = [];
@@ -68,8 +80,15 @@ function start() {
   document.activeElement?.blur();
   newMatch(false);
   view.camMode = cfg.mode === 'hai' ? 1 : 0;
+  openHud();
+}
+
+function openHud() {
   playing = true; setPause(false);
   show('hud');
+  $('wait').hidden = true; $('ping').textContent = '';
+  $('restart').hidden = online; $('pauseNote').hidden = !online;
+  $('again').disabled = false; $('again').textContent = 'Đấu lại';
   $('n0').textContent = names[0]; $('n1').textContent = names[1];
   $('rule').textContent = match.practice ? 'Luyện tập, không tính điểm' : match.rules.label;
   $('st1').hidden = cfg.mode !== 'hai';
@@ -80,13 +99,18 @@ function start() {
   drawScore();
 }
 
-function toMenu() { playing = false; paused = false; newMatch(true); show('menu'); refresh(); }
-function setPause(v) { paused = v && playing; $('pause').hidden = !paused; }
-function show(id) { for (const k of ['menu', 'hud', 'end']) $(k).hidden = k !== id; $('pause').hidden = true; }
+function toMenu() {
+  net.leave();
+  playing = false; paused = false; newMatch(true); show('menu'); refresh(); }
+function setPause(v) {
+  paused = v && playing && !online;                  // online thì trận vẫn chạy sau bảng này
+  menuOpen = v && playing; $('pause').hidden = !menuOpen;
+}
+function show(id) { for (const k of ['menu', 'hud', 'end', 'room']) $(k).hidden = k !== id; $('pause').hidden = $('wait').hidden = true; menuOpen = false; }
 
 function finish(w) {
   const [a, b] = match.players;
-  $('endTitle').textContent = cfg.mode === 'hai' ? `${names[w]} thắng` : w === 0 ? 'Bạn thắng' : 'Máy thắng';
+  $('endTitle').textContent = cfg.mode === 'hai' || online ? (online && w === me ? 'Bạn thắng' : `${names[w]} thắng`) : w === 0 ? 'Bạn thắng' : 'Máy thắng';
   $('endScore').textContent = match.history.map((s) => s.join(' - ')).join('   ');
   const rows = [
     ['Điểm ăn trực tiếp', a.stats.winners, b.stats.winners], ['Lỗi tự đánh hỏng', a.stats.errors, b.stats.errors],
@@ -119,6 +143,7 @@ function drawScore() {
 function handle(e) {
   if (e.type === 'hit') {
     view.onHit(e);
+    if (online && e.i === me) net.game('hit', { n: e.n, shot: e.shot, q: e.q, x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz });
     if (playing) sfx.hit(e.shot, e.q);
     if (playing && humans.includes(e.i) && e.timing) {
       const who = cfg.mode === 'hai' ? `${names[e.i]}: ` : '';
@@ -126,6 +151,9 @@ function handle(e) {
     } else if (playing && e.shot === 'smash') tip(`${names[e.i]} đập ${e.kmh} km/h`, 'mid');
   } else if (e.type === 'net') { view.arena.hitNet(); if (playing) sfx.net(); }
   else if (e.type === 'point') {
+    if (online && (e.z >= 0 ? 0 : 1) === me) {
+      net.game('pt', { w: e.w, h: e.h, good: e.good, why: e.why, rally: e.rally, x: e.x, z: e.z });
+    }
     view.excite = Math.min(1, 0.35 + e.rally * 0.05);
     if (playing) {
       sfx.land(); sfx.cheer(view.excite);
@@ -134,16 +162,19 @@ function handle(e) {
       drawScore();
     }
   }
-  if (!playing) { if (e.type === 'over') newMatch(true); return; }
+  if (!playing) { if (e.type === 'over' && !online) newMatch(true); return; }
   if (e.type === 'whiff' && humans.includes(e.i)) { sfx.whiff(); tip(cfg.mode === 'hai' ? `${names[e.i]}: Đánh hụt` : 'Đánh hụt', 'bad'); }
   if (e.type === 'step') sfx.step();
   if (e.type === 'game') { sfx.beep(); say(`${names[e.w]} thắng ván`, e.score.join(' - '), 2.2); drawScore(); }
   if (e.type === 'serveReady') {
+    if (online) net.remember(match.save());
     drawScore();
-    if (humans.includes(e.i)) say(`${names[e.i]} giao cầu`, cfg.mode === 'hai' ? 'Bỏ nhỏ: giao ngắn. Cao sâu: giao dài' : 'L: giao ngắn. J: giao cao sâu', 1.6);
+    if (humans.includes(e.i)) say(`${online ? 'Bạn' : names[e.i]} giao cầu`, cfg.mode === 'hai' ? 'Bỏ nhỏ: giao ngắn. Cao sâu: giao dài' : 'L: giao ngắn. J: giao cao sâu', 1.6);
   }
   if (e.type === 'over') finish(e.w);
 }
+
+const drain = () => { if (match.events.length) match.events.splice(0).forEach(handle); };
 
 function guide(i) {
   const p = match.players[i];
@@ -154,9 +185,107 @@ function guide(i) {
   return { x: spots[i].x, z: spots[i].z, beat: est ? est.t : null };
 }
 
+// ---------- Online ----------
+const finite = (o, keys) => keys.every((k) => Number.isFinite(o?.[k]));
+const net = new Net({
+  room(d) {
+    if (d.link) showRoom(d);
+  },
+  link(d) { setLink(d); },
+  start(d) { startOnline(d); },
+  resumed(d, state) {
+    if (!d.playing) { showRoom(d); return; }
+    if (!online) {                                   // tải lại trang: dựng lại trận từ tỉ số đã giữ
+      startOnline({ me: d.me, names: d.names, rules: d.rules, first: 0 });
+      if (state) { match.load(state); match.events.length = 0; drawScore(); if (match.state === 'over') finish(match.winner); }
+    }
+    if (match.state !== 'over') wait(d.peer ? 'Đang nối lại trận' : `Đang chờ ${names[1 - me]} quay lại`);
+  },
+  peer(on) {
+    if (!online) { if (on === null) $('roomNote').textContent = 'Mất kết nối, đang thử lại…'; return; }
+    const ended = match.state === 'over' && !playing;
+    if (ended && !on) return;
+    if (on === null) wait('Mất kết nối, đang thử lại');
+    else if (on === false) wait(`${names[1 - me]} rớt mạng, giữ chỗ 60 giây`);
+    else {                                           // người kia đã về: gửi tỉ số, đánh lại pha đang dở
+      const s = match.save();
+      net.sync(s); match.replay(); wait('');
+      if (ended) match.events.length = 0; else drain();
+      drawScore();
+    }
+  },
+  sync(s) {
+    if (!online) return;
+    const ended = match.state === 'over' && !playing;
+    match.load(s); wait('');
+    if (ended) match.events.length = 0; else drain();
+    drawScore();
+  },
+  again() { $('again').textContent = `${names[1 - me]} muốn đấu lại`; },
+  gone(text) { backHome(text); },
+  error(text) { backHome(text); },
+  game(k, d) {
+    if (!online) return;
+    const p = match.players[1 - me];
+    if (k === 'p' && Array.isArray(d) && d.length === 7 && d.every(Number.isFinite)) {
+      p.net = { x: d[0], z: d[1], vx: d[2], vz: d[3], y: d[4], vy: d[5], age: 0 }; p.stam = d[6];
+    } else if (k === 'sw' && match.state === 'rally') p.swing = { shot: d, ax: 0, az: 0, age: 0 };
+    else if (k === 'hit' && finite(d, ['n', 'q', 'x', 'y', 'z', 'vx', 'vy', 'vz'])) match.remoteHit(d);
+    else if (k === 'pt' && finite(d, ['w', 'h', 'rally', 'x', 'z'])) match.remotePoint({ ...d, w: d.w ? 1 : 0, h: d.h ? 1 : 0 });
+    drain();
+  },
+});
+
+function backHome(text) { newMatch(true); playing = false; show('menu'); refresh(); $('note').textContent = text; }
+function wait(text) { frozen = text; $('wait').hidden = !text; $('waitText').textContent = text; last = performance.now(); }
+function createRoom() { unlock(); save(); $('note').textContent = 'Đang tạo phòng…'; net.create(cfg.name, cfg.rules); }
+function joinRoom() {
+  const code = $('code').value.trim().toUpperCase();
+  if (code.length !== 5) { $('note').textContent = 'Mã phòng có 5 ký tự.'; return; }
+  unlock(); save(); $('note').textContent = 'Đang vào phòng…'; net.join(cfg.name, code);
+}
+let roomCode = '', linkTimer = 0;
+function setLink(d) {
+  // Đã mở game bằng link ngoài thì dùng luôn link đó.
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+  const text = `${local ? d.link : location.origin}/?phong=${roomCode}`;
+  if ($('link').value !== text) { $('link').value = text; $('copy').textContent = 'Chép link'; }
+  $('roomNote').textContent = local && d.wifi
+    ? 'Link này chỉ dùng được khi chung Wi-Fi. Đang chờ link cho bạn ở xa.'
+    : local ? 'Link mới tạo có thể mất 5 đến 20 phút mới vào được. Cửa sổ server sẽ báo khi dùng được.' : '';
+}
+function showRoom(d) {
+  roomCode = d.code; $('roomCode').textContent = d.code; $('note').textContent = '';
+  setLink(d); show('room');
+  clearInterval(linkTimer);
+  linkTimer = setInterval(() => { if ($('room').hidden) clearInterval(linkTimer); else net.raw({ t: 'link' }); }, 3000);
+}
+function startOnline(d) {
+  down.clear(); document.activeElement?.blur();
+  match = new Match({ rules: d.rules, me: d.me, first: d.first });
+  me = d.me; online = true; frozen = ''; bots = []; humans = [me]; names = d.names; tempo = 0.85;
+  maps = [SOLO, SOLO];
+  spotId = [-1, -1]; spots = [null, null]; acc = 0; sendT = 0; last = performance.now();
+  view.setPlayers(names); view.orbit = false; view.camMode = 0; view.me = me;
+  cfg.mode = 'online';
+  openHud();
+  $('note').textContent = '';
+  sfx.beep(); say(`${names[0]} gặp ${names[1]}`, me === 0 ? 'Bạn mặc áo đỏ' : 'Bạn mặc áo xanh', 1.6);
+}
+function sendMe(dt) {
+  sendT -= dt;
+  if (sendT > 0) return;
+  sendT = 1 / 30;
+  const p = match.players[me], r = (v) => Math.round(v * 1000) / 1000;
+  net.game('p', [p.x, p.z, p.vx, p.vz, p.y, p.vy, p.stam].map(r));
+  $('ping').textContent = `Trễ ${Math.round(net.rtt)} ms`;
+}
+
 // ---------- Vòng lặp ----------
 let last = performance.now(), stepT = 0;
 function advance(dt) {
+  if (frozen) return;
+  if (online) { match.rtt = net.rtt / 1000 * tempo; sendMe(dt); }
   acc += dt * tempo;
   while (acc >= DT) {
     acc -= DT;
@@ -166,24 +295,31 @@ function advance(dt) {
     });
     bots.forEach((b) => b.update());
     match.step();
-    if (match.events.length) match.events.splice(0).forEach(handle);
+    drain();
     if (match.state === 'over') { acc = 0; break; }
   }
 }
+// Tab online bị che thì trình duyệt ngừng vẽ; vẫn phải tính tiếp để người kia không bị treo trận.
+function tick(gap = 0) {
+  const now = performance.now();
+  if (online && playing && now - last > gap && match.state !== 'over') { advance(Math.min(2, (now - last) / 1000)); last = now; }
+}
+setInterval(() => tick(200), 100);
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  now = Math.max(now, last);
+  const dt = Math.min(online ? 0.25 : 0.05, (now - last) / 1000); last = now;
   if (!paused && match.state !== 'over') advance(dt);
   if (playing && !paused) {
     msgT -= dt; if (msgT < 0) $('msg').classList.remove('on');
     tipT -= dt; if (tipT < 0) $('tip').classList.remove('on');
-    match.players.forEach((p, i) => { $(`b${i}`).style.transform = `scaleX(${p.stam})`; });
+    match.players.forEach((p, i) => { $(`b${online ? (i === me ? 0 : 1) : i}`).style.transform = `scaleX(${p.stam})`; });
     // Sau vài điểm thì cất bảng phím lúc cầu đang bay, khỏi che góc sân
     $('keys').classList.toggle('off', match.state === 'rally' && match.score[0] + match.score[1] + match.games[0] + match.games[1] > 2);
-    const p = match.players[0], v = Math.hypot(p.vx, p.vz);
+    const p = match.players[me], v = Math.hypot(p.vx, p.vz);
     stepT += v * dt; if (stepT > 1.3 && match.state === 'rally') { stepT = 0; if (v > 2.5) sfx.step(); }
   }
-  view.render(paused ? 0 : dt * tempo, match, [guide(0), guide(1)], now / 1000);
+  view.render(paused || frozen ? 0 : dt * tempo, match, [guide(0), guide(1)], now / 1000);
 }
 
 // ---------- Menu ----------
@@ -201,26 +337,45 @@ function refresh() {
   }
   $('levelRow').hidden = cfg.mode !== 'may';
   $('rulesRow').hidden = cfg.mode === 'tap';
+  $('joinRow').hidden = cfg.mode !== 'online';
+  $('play').textContent = cfg.mode === 'online' ? 'Tạo phòng mới' : 'Vào sân';
 }
-group('mode', 'mode', { may: 'Đấu với máy', hai: '2 người chung máy', tap: 'Luyện tập' });
+group('mode', 'mode', { may: 'Đấu với máy', hai: '2 người chung máy', online: 'Online với bạn', tap: 'Luyện tập' });
 group('level', 'level', { de: 'Dễ', vua: 'Vừa', kho: 'Khó' });
 group('rules', 'rules', { nhanh: '7 điểm, 1 ván', bwf15: '15 điểm, 3 ván', bwf21: '21 điểm, 3 ván' });
 group('quality', 'quality', { thap: 'Thấp', vua: 'Vừa', cao: 'Cao' }, (q) => view.setQuality(q));
 $('name').value = cfg.name;
 $('name').oninput = () => { cfg.name = $('name').value.trim().slice(0, 12) || 'Bạn'; save(); };
-$('name').onkeydown = (e) => { if (e.key === 'Enter') start(); };
+$('name').onkeydown = (e) => { if (e.key === 'Enter') $('play').click(); };
 $('vol').value = cfg.volume;
 $('vol').oninput = () => { cfg.volume = +$('vol').value; setVolume(cfg.volume); save(); };
-$('play').onclick = start;
-$('again').onclick = start;
+$('play').onclick = () => (cfg.mode === 'online' ? createRoom() : start());
+$('again').onclick = () => {
+  if (!online) { start(); return; }
+  net.raw({ t: 'again' });
+  $('again').disabled = true; $('again').textContent = `Đang chờ ${names[1 - me]}`;
+};
 $('endMenu').onclick = toMenu;
 $('resume').onclick = () => setPause(false);
 $('restart').onclick = start;
 $('quit').onclick = toMenu;
+$('join').onclick = joinRoom;
+$('code').onkeydown = (e) => { if (e.key === 'Enter') joinRoom(); };
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('link').value); } catch { $('link').select(); document.execCommand('copy'); }
+  $('copy').textContent = 'Đã chép';
+};
+$('roomMenu').onclick = toMenu;
+$('waitQuit').onclick = toMenu;
 setVolume(cfg.volume);
 view.setQuality(cfg.quality);
-toMenu();
+newMatch(true); show('menu');
+const invited = new URLSearchParams(location.search).get('phong');
+if (invited) { cfg.mode = 'online'; $('code').value = invited.toUpperCase().slice(0, 5); }
+refresh();
+const old = Net.saved();
+if (old && (!invited || invited.toUpperCase() === old.code)) net.resume();   // vừa tải lại trang giữa trận
 requestAnimationFrame(frame);
 
 // Để kiểm tra bằng console
-window.__cl = { get match() { return match; }, view, cfg, advance, start, toMenu, down, guide, RULES };
+window.__cl = { net, tick,  get match() { return match; }, view, cfg, advance, start, toMenu, down, guide, RULES };

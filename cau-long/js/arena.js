@@ -66,6 +66,8 @@ export function buildArena(scene) {
   box(chair, 0.24, 0.5, 0.38, -0.1, 1.8, 0, cloth, true); box(chair, 0.42, 0.14, 0.32, 0.1, 1.6, 0, std(0x15171c), true);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), skin); head.position.set(-0.08, 2.2, 0); chair.add(head);
 
+  // Khán đài chỉ có ba phía, phía còn lại để camera; cả cụm xoay theo người đang chơi.
+  const hall = new THREE.Group(); scene.add(hall);
   // Bảng quảng cáo quanh sân
   const ad = canvasTex(2048, 128, (g, w, h) => {
     g.fillStyle = '#10151c'; g.fillRect(0, 0, w, h);
@@ -77,17 +79,17 @@ export function buildArena(scene) {
   document.fonts?.load('78px Anton', 'UÔNG BÍ ĐẬP PHẢI').then(ad.redraw);
   const adMat = new THREE.MeshStandardMaterial({ map: ad.t, emissiveMap: ad.t, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.6 });
   const dark = std(0x0d1015);
-  const board = (w, x, z, ry) => { const b = box(scene, w, 0.75, 0.12, x, 0.375, z, [dark, dark, dark, dark, adMat, dark], true); b.rotation.y = ry; };
+  const board = (w, x, z, ry) => { const b = box(hall, w, 0.75, 0.12, x, 0.375, z, [dark, dark, dark, dark, adMat, dark], true); b.rotation.y = ry; };
   board(12, 0, -10.4, 0); board(17, -6.6, -1.5, Math.PI / 2); board(17, 6.6, -1.5, -Math.PI / 2);
 
   // Khán đài và khán giả
   const tier = std(0x171b22, 0.95), seats = [];
   for (let r = 0; r < 7; r++) {
     const y = 0.5 + r * 0.5, off = r * 0.85;
-    box(scene, 26, y, 0.85, 0, y / 2, -12.4 - off, tier);
+    box(hall, 26, y, 0.85, 0, y / 2, -12.4 - off, tier);
     for (let x = -11.5; x <= 11.5; x += 0.62) seats.push([x, y, -12.4 - off, 0]);
     for (const s of [-1, 1]) {
-      box(scene, 0.85, y, 24, s * (8.6 + off), y / 2, -1.5, tier);
+      box(hall, 0.85, y, 24, s * (8.6 + off), y / 2, -1.5, tier);
       for (let z = -12; z <= 9; z += 0.62) seats.push([s * (8.6 + off), y, z, -s * Math.PI / 2]);
     }
   }
@@ -99,7 +101,7 @@ export function buildArena(scene) {
   const cloths = [0x3a4457, 0x59413c, 0x2f4a45, 0x6b6250, 0x44384f, 0x7a3b35, 0x8b8776].map((c) => new THREE.Color(c));
   const skins = [0xa87a5b, 0xba8a68, 0x8f6549].map((c) => new THREE.Color(c));
   taken.forEach((s, i) => { s[4] = Math.random() * 6.3; crowd[0].setColorAt(i, cloths[i * 3 % cloths.length]); crowd[1].setColorAt(i, skins[i % 3]); });
-  crowd.forEach((c) => { c.frustumCulled = false; scene.add(c); });
+  crowd.forEach((c) => { c.frustumCulled = false; hall.add(c); });
   const mtx = new THREE.Matrix4();
   let wasExcited = -1;
   const updateCrowd = (t, excite) => {
@@ -118,8 +120,8 @@ export function buildArena(scene) {
   const lamp = new THREE.MeshBasicMaterial({ color: 0xfff4dc });
   const truss = std(0x20242b, 0.6);
   for (const x of [-5.2, 5.2]) {
-    box(scene, 0.18, 0.18, 26, x, 9.4, -2, truss);
-    for (let z = -12; z <= 8; z += 4) box(scene, 0.9, 0.06, 1.7, x, 9.25, z, lamp);
+    box(hall, 0.18, 0.18, 26, x, 9.4, -2, truss);
+    for (let z = -12; z <= 8; z += 4) box(hall, 0.9, 0.06, 1.7, x, 9.25, z, lamp);
   }
   scene.background = new THREE.Color(0x080a0e);
   scene.fog = new THREE.Fog(0x080a0e, 22, 46);
@@ -133,7 +135,7 @@ export function buildArena(scene) {
 
   let shake = 0;
   return {
-    key, updateCrowd,
+    key, updateCrowd, hall,
     hitNet() { shake = 1; },
     update(dt, t) {
       shake = Math.max(0, shake - dt * 2);

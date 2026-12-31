@@ -21,6 +21,9 @@
     <label><span>Âm lượng</span><input id="vol" type="range" min="0" max="1" step="0.05"></label>
   </div>
   <button class="go" id="play" type="button">Vào sân</button>
+  <div class="row" id="joinRow" hidden><label for="code"><span>Hoặc vào phòng của bạn bè</span></label>
+    <div class="join"><input id="code" maxlength="5" placeholder="Mã phòng" autocomplete="off" spellcheck="false"><button id="join" type="button">Vào phòng</button></div></div>
+  <p id="note" role="status"></p>
   <p class="help">Chạy tới vòng vàng trên sân. Khi vòng lớn co lại sát chân thì bấm đánh. Giữ phím hướng lúc bấm để chọn chỗ đánh tới.</p>
 </main>
 
@@ -35,14 +38,29 @@
   <div class="stam" id="st0"><span>Thể lực</span><div><i id="b0"></i></div></div>
   <div class="stam right" id="st1" hidden><span>Thể lực</span><div><i id="b1"></i></div></div>
   <p id="keys"></p>
+  <small id="ping"></small>
   <p id="keys2"><b>C</b> đổi góc nhìn <b>V</b> vòng gợi ý <b>Esc</b> tạm dừng</p>
 </section>
 
 <section id="pause" class="panel" hidden>
   <h2>Tạm dừng</h2>
+  <p id="pauseNote" hidden>Trận online vẫn đang chạy. Về menu là rời phòng.</p>
   <button class="go" id="resume" type="button">Chơi tiếp</button>
   <button id="restart" type="button">Đấu lại từ đầu</button>
   <button id="quit" type="button">Về menu</button>
+</section>
+
+<section id="room" class="panel" hidden>
+  <h2>Phòng <span id="roomCode"></span></h2>
+  <p>Gửi link này cho bạn. Bạn vào là trận tự bắt đầu.</p>
+  <div class="join"><input id="link" readonly aria-label="Link phòng"><button class="go" id="copy" type="button">Chép link</button></div>
+  <p id="roomNote" role="status"></p>
+  <button id="roomMenu" type="button">Hủy phòng</button>
+</section>
+
+<section id="wait" class="panel" hidden>
+  <h2 id="waitText"></h2>
+  <button id="waitQuit" type="button">Rời phòng</button>
 </section>
 
 <section id="end" class="panel" hidden>
