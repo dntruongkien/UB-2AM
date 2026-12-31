@@ -4,9 +4,8 @@ import { buildArena } from './arena.js';
 import { Body } from './body.js';
 import { Gfx } from './gfx.js';
 import { Effects } from './effects.js';
+import { Flight } from './flight.js';
 import { fuse } from './geo.js';
-
-const TRAIL = 22;
 
 function buildShuttle() {
   const g = new THREE.Group();                       // mũi lông hướng +y, mũ bần ở gốc
@@ -53,17 +52,9 @@ export class View {
     this.up = new THREE.Vector3(0, 1, 0);
     this.excite = 0; this.shake = 0; this.camMode = 0; this.orbit = false; this.me = 0;
 
-    // Vệt cầu: một dải duy nhất, luôn quay mặt về camera.
-    this.trailPts = [];
-    this.trailGeo = new THREE.BufferGeometry();
-    this.trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL * 6), 3));
-    this.trailGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRAIL * 8), 4));
-    const idx = [];
-    for (let i = 0; i < TRAIL - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-    this.trailGeo.setIndex(idx);
-    this.trail = new THREE.Mesh(this.trailGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-    this.trail.frustumCulled = false; this.scene.add(this.trail);
-    this.hot = 0;
+    // Đường bay và vệt cầu: một dải duy nhất, luôn quay mặt về camera
+    this.flight = new Flight(this.scene, this.shuttle);
+    this.trail = this.flight.trail; this.drop = this.flight.drop;
 
     // Vòng gợi ý chỗ đứng và vòng canh nhịp cho từng người
     this.marks = [0xe0b84e, 0x7fb0d8].map((c) => {
@@ -73,8 +64,6 @@ export class View {
       };
       return { spot: mk(0.25, 0.3, 0.85), beat: mk(0.93, 1, 0.6) };
     });
-    this.drop = new THREE.Mesh(new THREE.CircleGeometry(0.07, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false }));
-    this.drop.rotation.x = -Math.PI / 2; this.drop.position.y = 0.018; this.scene.add(this.drop);
     this.setQuality('cao');
     addEventListener('resize', () => this.resize());
   }
@@ -112,14 +101,13 @@ export class View {
   onHit(e) {
     this.bodies[e.i].hit(e);
     this.fx.hit(e);
-    this.hot = e.shot === 'smash' ? 1 : 0;
-    this.trailPts.length = 0;
-    if (e.shot === 'smash') this.shake = e.jump ? 0.1 : 0.06;
+    this.flight.hit(e);
+    if (e.shot === 'smash') this.shake = e.jump ? 0.05 : 0.03;
   }
 
   render(dt, m, guides, t) {
     this.gfx.tune(() => this.resize());
-    const s = m.shuttle, live = m.state === 'rally' || m.state === 'point';
+    const s = m.shuttle, lead = this.flight.begin(dt, m);
     const ended = m.state === 'point' || m.state === 'over';
     m.players.forEach((p, i) => {
       const b = this.bodies[i];
@@ -128,17 +116,10 @@ export class View {
       b.look = Math.max(-0.2, Math.min(0.6, Math.atan2(s.y - 1.65, Math.hypot(s.x - p.x, s.z - p.z) + 0.3)));
       const mood = ended ? ((m.state === 'over' ? m.winner : m.lastWinner) === i ? 'win' : 'lose') : null;
       b.update(dt, p, est, incoming, mood);
+      b.root.position.x += p.vx * lead; b.root.position.z += p.vz * lead;
     });
 
-    // Cầu: mũ bần luôn đi trước
-    this.shuttle.position.set(s.x, s.y, s.z);
-    const v = new THREE.Vector3(-s.vx, -s.vy, -s.vz);
-    if (v.lengthSq() > 0.05) {
-      const q = new THREE.Quaternion().setFromUnitVectors(this.up, v.normalize());
-      this.shuttle.quaternion.slerp(q, 1 - Math.exp(-dt * 26));
-    } else if (!live) this.shuttle.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI);
-    this.drop.position.x = s.x; this.drop.position.z = s.z; this.drop.visible = m.state === 'rally';
-    this.updateTrail(m.state === 'rally', s);
+    this.flight.update(dt, m, this.cam);
     this.fx.update(dt, m, this.r.domElement.height);
 
     guides.forEach((g, i) => {
@@ -159,25 +140,6 @@ export class View {
     this.arena.update(dt, t);
     this.camera(dt, m, t);
     this.gfx.render(this.scene, this.cam);
-  }
-
-  updateTrail(on, s) {
-    const P = this.trailPts;
-    if (on) P.unshift(new THREE.Vector3(s.x, s.y, s.z)); else if (P.length) P.pop();
-    if (P.length > TRAIL) P.pop();
-    const pos = this.trailGeo.attributes.position, col = this.trailGeo.attributes.color;
-    const side = new THREE.Vector3(), dir = new THREE.Vector3(), eye = new THREE.Vector3();
-    for (let i = 0; i < TRAIL; i++) {
-      const a = P[Math.min(i, P.length - 1)] || this.shuttle.position, b = P[Math.min(i + 1, P.length - 1)] || a;
-      dir.subVectors(a, b);
-      if (dir.lengthSq() > 1e-7) side.crossVectors(dir, eye.subVectors(this.cam.position, a)).normalize();
-      const f = 1 - i / (TRAIL - 1), w = 0.035 * f * (1 + this.hot * 0.5);
-      pos.setXYZ(i * 2, a.x + side.x * w, a.y + side.y * w, a.z + side.z * w);
-      pos.setXYZ(i * 2 + 1, a.x - side.x * w, a.y - side.y * w, a.z - side.z * w);
-      const al = f * f * (this.hot ? 0.6 : 0.32) * (i < P.length ? 1 : 0);
-      for (const j of [0, 1]) col.setXYZW(i * 2 + j, 0.95, this.hot ? 0.55 : 0.92, this.hot ? 0.25 : 0.82, al);
-    }
-    pos.needsUpdate = col.needsUpdate = true;
   }
 
   camera(dt, m, t) {
