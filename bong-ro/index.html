@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Bóng Rổ 2AM</title>
+<link rel="stylesheet" href="css/bong-ro.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" hidden>
+  <div id="board">
+    <div class="team" id="t0"><i></i><span></span><b>0</b></div>
+    <div id="clock">12</div>
+    <div class="team" id="t1"><b>0</b><span></span><i></i></div>
+  </div>
+  <div id="goal"></div>
+  <div id="call"></div>
+  <div id="tip"></div>
+  <div id="meter" hidden><i id="green"></i><i id="fill"></i></div>
+  <div id="fb"></div>
+  <div id="stam"><i></i></div>
+  <div id="keys"></div>
+  <div id="ping" hidden></div>
+</div>
+
+<main id="menu" class="panel">
+  <a class="back" href="../the-thao/#play">‹ Chọn môn khác</a>
+  <h1>Bóng rổ</h1>
+  <div class="seg big" id="size"><button data-v="1">1 vs 1</button><button data-v="3">3 vs 3</button></div>
+  <section><h3>Máy đánh</h3><div class="seg" id="level"><button data-v="0">Dễ</button><button data-v="1">Vừa</button><button data-v="2">Khó</button></div></section>
+  <section><h3>Chơi tới</h3><div class="seg" id="target"><button data-v="7">7 điểm</button><button data-v="11">11 điểm</button><button data-v="21">21 điểm</button></div></section>
+  <button class="go" id="play">Vào trận</button>
+  <div class="two"><button id="practice">Tập ném</button><button id="online">Online với bạn</button></div>
+  <div class="two"><button id="how">Cách chơi</button><button id="setBtn">Cài đặt</button></div>
+</main>
+
+<div class="shade" id="dlg" hidden><div class="panel box" id="box"></div></div>
+<div id="fail" hidden></div>
+<script type="module" src="js/main.js"></script>
+<script>addEventListener('error', (e) => { const f = document.getElementById('fail'); if (e.message || (e.target && e.target.tagName === 'SCRIPT')) { f.hidden = false; f.textContent = 'Game không mở được. Mở bằng the-thao/choi-the-thao.bat, rồi bấm Ctrl+F5.'; } }, true);</script>
+</body>
+</html>
