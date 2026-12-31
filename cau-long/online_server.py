@@ -14,6 +14,8 @@ from pathlib import Path
 
 from aiohttp import WSMsgType, web
 
+from ranking import Accounts
+
 ROOT = Path(__file__).resolve().parent
 PORT = int(os.environ.get("PORT", 8091))
 LINK_FILE = os.environ.get("CAU_LONG_LINK_FILE")   # mo_online.py ghi link Cloudflare vào đây
@@ -25,11 +27,13 @@ RULES = ("nhanh", "bwf15", "bwf21")
 TYPES = {".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}
 
 rooms = {}
+accounts = None                                     # tài khoản và Elo (ranking.py), mở trong main()
 
 
 class Seat:
     def __init__(self, name):
         self.name = name
+        self.user = None                            # id tài khoản, None là khách
         self.token = secrets.token_urlsafe(16)
         self.ws = None
         self.again = False
@@ -76,12 +80,13 @@ async def send(ws, data):
 
 
 async def start(room):
+    acc = await accounts.begin(room)
     room.playing = True
     first = secrets.randbelow(2)
     for i, seat in enumerate(room.seats):
         seat.again = False
         await send(seat.ws, {"t": "start", "me": i, "first": first, "rules": room.rules,
-                             "names": [s.name for s in room.seats]})
+                             "names": [s.name for s in room.seats], "acc": acc})
 
 
 async def ws_handler(request):
@@ -101,6 +106,8 @@ async def ws_handler(request):
                 kind = d.get("t")
             except (ValueError, AttributeError):
                 continue
+            # Hỏi trước, vì trong lúc chờ có thể có người khác vào phòng
+            user = await accounts.who(d.get("auth")) if kind in ("create", "join") and not seat else None
             if kind == "ping":
                 await send(ws, {"t": "pong"})
             elif kind == "g" and seat:
@@ -114,7 +121,7 @@ async def ws_handler(request):
                 code = next(c for c in iter(lambda: "".join(secrets.choice(LETTERS) for _ in range(5)), None) if c not in rooms)
                 room = rooms[code] = Room(code, d.get("rules") if d.get("rules") in RULES else "nhanh")
                 seat = Seat(clean_name(d.get("name")))
-                seat.ws = ws
+                seat.ws, seat.user = ws, user
                 room.seats.append(seat)
                 await send(ws, {"t": "room", "code": code, "token": seat.token, **share_link()})
             elif kind == "link" and seat:
@@ -127,7 +134,7 @@ async def ws_handler(request):
                     await fail("Phòng này đã đủ hai người.")
                 else:
                     room, seat = found, Seat(clean_name(d.get("name")))
-                    seat.ws = ws
+                    seat.ws, seat.user = ws, user
                     if room.seats[0].name == seat.name:
                         seat.name = seat.name[:10] + " 2"
                     room.seats.append(seat)
@@ -147,9 +154,13 @@ async def ws_handler(request):
                 other = room.seats[1 - i] if len(room.seats) > 1 else None
                 online = bool(other and other.ws and not other.ws.closed)
                 await send(ws, {"t": "resumed", "me": i, "playing": room.playing, "peer": online, "rules": room.rules,
-                                "names": [s.name for s in room.seats], "code": room.code, **share_link()})
+                                "names": [s.name for s in room.seats], "code": room.code, "acc": accounts.info(room), **share_link()})
                 if online:
                     await send(other.ws, {"t": "back"})
+            elif kind == "score" and seat:
+                accounts.on_score(room, d)
+            elif kind == "result" and seat:
+                await accounts.on_result(room, seat, d)
             elif kind == "again" and seat:
                 seat.again = True
                 other = next((s for s in room.seats if s is not seat), None)
@@ -166,6 +177,7 @@ async def ws_handler(request):
             other = next((s for s in room.seats if s is not seat), None)
             if "kind" in locals() and kind == "leave":
                 rooms.pop(room.code, None)
+                await accounts.on_leave(room, seat)
                 if other:
                     await send(other.ws, {"t": "gone", "text": f"{seat.name} đã rời phòng."})
             elif other:
@@ -184,6 +196,9 @@ async def sweep(app):
             for room in list(rooms.values()):
                 if any(s.ws is None and now - s.left_at > KEEP_SEAT for s in room.seats):
                     rooms.pop(room.code, None)
+                    for s in room.seats:
+                        if s.ws is None:
+                            await accounts.on_leave(room, s, dropped=True)
                     for s in room.seats:
                         await send(s.ws, {"t": "gone", "text": "Bạn kia không quay lại, phòng đã đóng."})
     task = asyncio.create_task(loop())
@@ -206,14 +221,23 @@ async def static(request):
     return web.FileResponse(path, headers=headers)
 
 
-def main():
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")   # cửa sổ không nhận chữ Việt thì cũng đừng chết server
-    app = web.Application()
+def make_app():
+    global accounts
+    accounts = Accounts(send=send)
+    accounts.store.backup()
+    app = web.Application(client_max_size=64 * 1024)
     app.cleanup_ctx.append(sweep)
+    accounts.routes(app)
     app.router.add_get("/", index)
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/{folder}/{name}", static)
+    return app
+
+
+def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")   # cửa sổ không nhận chữ Việt thì cũng đừng chết server
+    app = make_app()
     if sys.platform == "win32":
         import ctypes
         ctypes.windll.winmm.timeBeginPeriod(1)

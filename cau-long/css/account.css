@@ -1,0 +1,37 @@
+/* Tài khoản, bảng xếp hạng và dòng Elo ở màn kết quả. Màu lấy từ style.css. */
+#accBtn { white-space: nowrap; }
+#accBtn b { color: var(--shuttle); font-weight: 600; margin-left: 8px; font-variant-numeric: tabular-nums; }
+#account, #ranking { width: min(560px, 94vw); }
+#account form, #accProfile { display: flex; flex-direction: column; gap: 14px; }
+#account label span { display: block; color: var(--soft); font-size: 16px; margin-bottom: 4px; }
+#account label small { display: block; color: var(--soft); font-size: 15px; margin-top: 4px; }
+#accSwitch { border: 0; background: none; padding: 4px; color: var(--soft); text-decoration: underline; text-underline-offset: 4px; }
+#accSwitch:hover { color: var(--line); }
+#accNote:empty, #rankNote:empty { display: none; }
+#account #accNote.bad { color: #f5a593; } #account #accNote.good { color: #9be0b4; }
+#accName { color: var(--soft); margin-top: -8px; }
+
+#accElo { display: flex; gap: 28px; padding-bottom: 12px; border-bottom: 1px solid var(--rule); }
+#accElo span, #accElo small { display: block; color: var(--soft); font-size: 16px; }
+#accElo strong { font: 400 46px/1.2 Anton, sans-serif; color: var(--shuttle); font-variant-numeric: tabular-nums; }
+#accStats { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 28px; }
+#accStats div { display: flex; justify-content: space-between; gap: 10px; }
+#accStats dt { color: var(--soft); }
+#accStats dd { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#accProfile h3 { font: 600 17px/1.3 Barlow, sans-serif; margin-bottom: -8px; }
+
+#accRecent, #rankTable { width: 100%; border-collapse: collapse; }
+#accRecent td, #rankTable td, #rankTable th { padding: 5px 8px; border-top: 1px solid var(--rule); text-align: left; }
+#rankTable th { border-top: 0; color: var(--soft); font-weight: 500; font-size: 16px; }
+#account .num, #ranking .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#accRecent .won td:first-child { color: #9be0b4; } #accRecent .lost td:first-child { color: #f5a593; }
+#rankTable .num:first-child { width: 48px; color: var(--soft); }
+#rankTable .who small { color: var(--soft); font-size: 15px; margin-left: 8px; }
+#rankTable .who { overflow-wrap: anywhere; }
+#rankTable .elo { font: 400 23px/1.3 Anton, sans-serif; color: var(--shuttle); }
+#rankTable .me { background: rgba(240, 200, 75, 0.14); }
+#accPassBox summary { cursor: pointer; color: var(--soft); }
+#accPassBox form { margin-top: 10px; }
+
+#endElo { text-align: center; font-size: 22px; font-weight: 600; }
+#end #endElo.up { color: #9be0b4; } #end #endElo.down { color: #f5a593; }

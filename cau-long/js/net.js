@@ -1,4 +1,6 @@
 // Kết nối online: vào phòng, đo trễ, tự nối lại. Tin trong trận đi thẳng qua server sang máy kia.
+import { token } from './account.js';
+
 const SAVE = `cau-long-phong${window.name}`;
 const read = () => { try { return JSON.parse(sessionStorage.getItem(SAVE)); } catch { return null; } };
 const write = (v) => { try { if (v) sessionStorage.setItem(SAVE, JSON.stringify(v)); else sessionStorage.removeItem(SAVE); } catch { /* không lưu được thì thôi */ } };
@@ -15,7 +17,7 @@ export class Net {
 
   open(first) {
     this.stop();
-    this.closed = false; this.first = first; this.tries = 0; this.epoch = 0;
+    this.closed = false; this.first = { ...first, auth: token() }; this.tries = 0; this.epoch = 0;
     this.connect();
     this.timer = setInterval(() => this.beat(), 1000);
   }
@@ -76,6 +78,7 @@ export class Net {
     else if (d.t === 'back') this.on.peer(true);
     else if (d.t === 'link') this.on.link(d);
     else if (d.t === 'again') this.on.again();
+    else if (d.t === 'elo') this.on.elo(d);
     else if (d.t === 'gone') { this.stop(); write(null); this.seat = null; this.on.gone(d.text); }
     else if (d.t === 'error') { this.stop(); this.on.error(d.text); }
   }

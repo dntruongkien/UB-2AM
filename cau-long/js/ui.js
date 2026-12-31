@@ -76,7 +76,7 @@ export function drawEnd(m, names, title, w) {
 }
 
 // ---------- Hộp cài đặt và cách đánh, mở được từ menu lẫn lúc tạm dừng ----------
-const SHEETS = ['settings', 'howto'];
+const SHEETS = ['settings', 'howto', 'account', 'ranking'];
 let opener = null;
 export function openSheet(id) {
   closeSheet(); opener = document.activeElement; $(id).hidden = false; $(id).querySelector('.close').focus();

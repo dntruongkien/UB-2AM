@@ -6,6 +6,7 @@
 <title>Cầu Lông 2AM</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/account.css">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -22,7 +23,7 @@
       <div class="join"><input id="code" maxlength="5" placeholder="Mã phòng" autocomplete="off" spellcheck="false"><button id="join" type="button">Vào phòng</button></div></div>
     <p id="note" role="status"></p>
   </div>
-  <nav><button type="button" data-sheet="howto">Cách đánh</button><button type="button" data-sheet="settings">Cài đặt</button></nav>
+  <nav><button id="accBtn" type="button">Đăng nhập</button><button id="rankBtn" type="button">Xếp hạng</button><button type="button" data-sheet="howto">Cách đánh</button><button type="button" data-sheet="settings">Cài đặt</button></nav>
 </main>
 
 <section id="hud" hidden>
@@ -74,6 +75,7 @@
   <p id="endGames"></p>
   <table id="endStats"></table>
   <p id="endRally"></p>
+  <p id="endElo" role="status" hidden></p>
   <div class="pair"><button id="endMenu" type="button">Về menu</button><button class="go" id="again" type="button">Đấu lại</button></div>
 </section>
 
@@ -89,6 +91,48 @@
   <div class="row"><span>Đồ họa</span><div class="seg" id="quality"></div></div>
   <label class="row"><span>Âm lượng</span><input id="vol" type="range" min="0" max="1" step="0.05"></label>
   <label class="check"><input id="guideBox" type="checkbox"><span>Hiện vòng gợi ý chỗ đứng</span></label>
+  <button class="close" type="button">Đóng</button>
+</section>
+
+<!-- TÀI KHOẢN -->
+<section id="account" class="panel sheet" hidden>
+  <h2 id="accTitle">Đăng nhập</h2>
+  <p id="accNote" role="status"></p>
+  <form id="accForm">
+    <label><span>Tên đăng nhập</span><input id="accUser" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      <small id="accUserHint" hidden>2 đến 20 ký tự: chữ không dấu, số, dấu chấm, gạch dưới</small></label>
+    <label><span>Mật khẩu (ít nhất 6 ký tự)</span><input id="accPass" type="password" minlength="6" maxlength="128" required></label>
+    <button class="go" id="accGo" type="submit">Đăng nhập</button>
+    <button id="accSwitch" type="button">Chưa có tài khoản? Tạo mới</button>
+  </form>
+  <div id="accProfile" hidden>
+    <p id="accName"></p>
+    <div id="accElo"></div>
+    <dl id="accStats"></dl>
+    <h3 id="accRecentHead">Trận gần đây</h3>
+    <table><tbody id="accRecent"></tbody></table>
+    <details id="accPassBox">
+      <summary>Đổi mật khẩu</summary>
+      <form id="accPassForm">
+        <label><span>Mật khẩu cũ</span><input id="accOld" type="password" autocomplete="current-password" maxlength="128" required></label>
+        <label><span>Mật khẩu mới</span><input id="accNew" type="password" autocomplete="new-password" minlength="6" maxlength="128" required></label>
+        <button type="submit">Đổi mật khẩu</button>
+      </form>
+    </details>
+    <button id="accLogout" type="button">Đăng xuất</button>
+  </div>
+  <button class="close" type="button">Đóng</button>
+</section>
+
+<!-- BẢNG XẾP HẠNG -->
+<section id="ranking" class="panel sheet" hidden>
+  <h2>Bảng xếp hạng</h2>
+  <div class="seg" id="rankModes" hidden><button type="button" data-k="don">Đánh đơn</button><button type="button" data-k="doi">Đánh đôi</button></div>
+  <table id="rankTable" hidden>
+    <thead><tr><th class="num">Hạng</th><th>Người chơi</th><th class="num">Thắng - thua</th><th class="num">Elo</th></tr></thead>
+    <tbody id="rankRows"></tbody>
+  </table>
+  <p id="rankNote" role="status"></p>
   <button class="close" type="button">Đóng</button>
 </section>
 

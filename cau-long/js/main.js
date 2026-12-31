@@ -4,12 +4,13 @@ import { View, idealSpot } from './view.js';
 import { Net } from './net.js';
 import { sfx, unlock, setVolume } from './audio.js';
 import * as ui from './ui.js';
+import * as account from './account.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'cau-long-2am';
 const cfg = { mode: 'may', level: 'de', rules: 'nhanh', quality: 'vua', guide: true, volume: 0.7, name: 'Bạn' };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* cấu hình hỏng thì dùng mặc định */ }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch { /* chế độ ẩn danh */ } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch { /* chế độ ẩn danh */ } account.changed(); };
 
 const view = new View($('c'));
 let match, bots = [], humans = [], names = ['', ''], playing = false, paused = false, tempo = 1, acc = 0;
@@ -112,6 +113,7 @@ function show(id) { ui.closeSheet(); for (const k of ['menu', 'hud', 'end', 'roo
 
 function finish(w) {
   const mine = online ? w === me : cfg.mode !== 'hai' && w === 0;
+  if (online) account.report(net, match, w, me); else account.hideResult();
   ui.drawEnd(match, names, mine ? 'Bạn thắng' : `${names[w]} thắng`, w);
   playing = false; show('end');
 }
@@ -144,6 +146,7 @@ function handle(e) {
       const who = match.practice ? (e.w === 0 ? 'Tốt lắm' : 'Thử lại nhé') : `Điểm cho ${names[e.w]}`;
       say(who, `${e.why}${e.rally > 5 ? ` · ${e.rally} lần chạm` : ''}`, 1, match.practice ? -1 : e.w);
       drawScore();
+      if (online) account.score(net, match);
     }
   }
   if (!playing) { if (e.type === 'over' && !online) newMatch(true); return; }
@@ -180,7 +183,7 @@ const net = new Net({
   resumed(d, state) {
     if (!d.playing) { showRoom(d); return; }
     if (!online) {                                   // tải lại trang: dựng lại trận từ tỉ số đã giữ
-      startOnline({ me: d.me, names: d.names, rules: d.rules, first: 0 });
+      startOnline({ me: d.me, names: d.names, rules: d.rules, first: 0, acc: d.acc });
       if (state) { match.load(state); match.events.length = 0; drawScore(); if (match.state === 'over') finish(match.winner); }
     }
     if (match.state !== 'over') wait(d.peer ? 'Đang nối lại trận' : `Đang chờ ${names[1 - me]} quay lại`);
@@ -206,7 +209,8 @@ const net = new Net({
     drawScore();
   },
   again() { $('again').textContent = `${names[1 - me]} muốn đấu lại`; },
-  gone(text) { backHome(text); },
+  elo(d) { forfeitNote = account.result(d); },
+  gone(text) { backHome([text, forfeitNote].filter(Boolean).join(' ')); forfeitNote = ''; },
   error(text) { backHome(text); },
   game(k, d) {
     if (!online) return;
@@ -228,7 +232,7 @@ function joinRoom() {
   if (code.length !== 5) { $('note').textContent = 'Mã phòng có 5 ký tự.'; return; }
   unlock(); save(); $('note').textContent = 'Đang vào phòng…'; net.join(cfg.name, code);
 }
-let roomCode = '', linkTimer = 0;
+let roomCode = '', linkTimer = 0, forfeitNote = '';
 function setLink(d) {
   // Đã mở game bằng link ngoài thì dùng luôn link đó.
   const local = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -254,7 +258,7 @@ function startOnline(d) {
   cfg.mode = 'online';
   openHud();
   $('note').textContent = '';
-  sfx.beep(); say(`${names[0]} gặp ${names[1]}`, me === 0 ? 'Bạn mặc áo đỏ' : 'Bạn mặc áo xanh', 1.6, me);
+  sfx.beep(); say(`${names[0]} gặp ${names[1]}`, account.startNote(d.acc) || (me === 0 ? 'Bạn mặc áo đỏ' : 'Bạn mặc áo xanh'), 1.6, me);
 }
 function sendMe(dt) {
   sendT -= dt;
@@ -364,6 +368,18 @@ refresh();
 const old = Net.saved();
 if (old && (!invited || invited.toUpperCase() === old.code)) net.resume();   // vừa tải lại trang giữa trận
 requestAnimationFrame(frame);
+
+// Tài khoản: những gì đi theo người chơi sang máy khác. Đồ họa và âm lượng là của từng máy nên không gửi.
+account.mount({
+  collect: () => ({ name: cfg.name, guide: cfg.guide }),
+  apply(d) {
+    if (typeof d.name === 'string') cfg.name = d.name.trim().slice(0, 12) || 'Bạn';
+    if ('guide' in d) cfg.guide = !!d.guide;
+    $('name').value = cfg.name; $('guideBox').checked = cfg.guide; save();
+  },
+  openSheet: (id) => ui.openSheet(id),
+  click() { unlock(); sfx.ui(); },
+});
 
 // Để kiểm tra bằng console
 window.__cl = { net, tick,  get match() { return match; }, view, cfg, advance, start, toMenu, down, guide, RULES };

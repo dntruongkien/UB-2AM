@@ -12,6 +12,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
                       ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}
 
+    def send_head(self):
+        # Không đưa file tài khoản (data/players.db) ra trình duyệt
+        if (Path(self.directory).resolve() / "data") in [p := Path(self.translate_path(self.path)).resolve(), *p.parents]:
+            self.send_error(404)
+            return None
+        return super().send_head()
+
     def end_headers(self):
         self.send_header("Cache-Control", "no-cache")
         super().end_headers()
