@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
+import { dress } from './human.js';
 
 // Vận động viên dựng bằng hình khối, tay chân tính bằng IK hai khớp để mặt vợt chạm đúng quả cầu.
 // Hệ trục riêng của người: -z là hướng về lưới, +x là bên tay phải (tay cầm vợt).
@@ -138,6 +139,7 @@ export class Body {
     this.racket = add(buildRacket(trim));
     this.phase = 0; this.lx = 0; this.lz = 0; this.crouch = 0; this.lunge = V(); this.prep = 0;
     this.follow = null; this.cur = READY; this.cheer = 0;
+    dress(this);
   }
 
   local(p) { return V((p.x - this.root.position.x) * this.side, p.y, (p.z - this.root.position.z) * this.side); }

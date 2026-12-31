@@ -2,26 +2,35 @@ import * as THREE from '../vendor/three.module.min.js';
 import { COURT } from './sim.js';
 import { buildArena } from './arena.js';
 import { Body } from './body.js';
+import { Gfx } from './gfx.js';
+import { Effects } from './effects.js';
+import { fuse } from './geo.js';
 
 const TRAIL = 22;
 
 function buildShuttle() {
   const g = new THREE.Group();                       // mũi lông hướng +y, mũ bần ở gốc
-  const cork = new THREE.Mesh(new THREE.SphereGeometry(0.0135, 14, 10), new THREE.MeshStandardMaterial({ color: 0xf3ead8, roughness: 0.6 }));
+  const cork = new THREE.Mesh(fuse([
+    { g: new THREE.SphereGeometry(0.0135, 20, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), c: 0xf3ead8 },
+    { g: new THREE.CylinderGeometry(0.0136, 0.0135, 0.006, 20), c: 0xf3ead8, p: [0, 0.003, 0] },
+    { g: new THREE.CylinderGeometry(0.0139, 0.0139, 0.004, 20), c: 0x2f6b4f, p: [0, 0.007, 0] },
+  ]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }));
   g.add(cork);
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0138, 0.0135, 0.007, 14), new THREE.MeshStandardMaterial({ color: 0x2f6b4f }));
-  band.position.y = 0.005; g.add(band);
-  const feather = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.22 });
-  const shape = new THREE.Shape();
-  shape.moveTo(-0.0015, 0); shape.lineTo(-0.0055, 0.045); shape.lineTo(-0.003, 0.064); shape.lineTo(0.004, 0.062); shape.lineTo(0.0055, 0.042); shape.lineTo(0.0015, 0);
-  const geo = new THREE.ShapeGeometry(shape);
+  const shape = new THREE.Shape();                    // một chiếc lông: cuống mảnh, phiến xòe, đầu bo tròn
+  shape.moveTo(-0.0007, 0); shape.lineTo(-0.0009, 0.026); shape.quadraticCurveTo(-0.0066, 0.034, -0.0066, 0.047);
+  shape.quadraticCurveTo(-0.006, 0.063, -0.0005, 0.066); shape.quadraticCurveTo(0.0062, 0.063, 0.0064, 0.046);
+  shape.quadraticCurveTo(0.006, 0.034, 0.0009, 0.026); shape.lineTo(0.0007, 0);
+  const parts = [], blade = new THREE.ShapeGeometry(shape, 5), quill = new THREE.CylinderGeometry(0.0004, 0.0007, 0.06, 4);
+  blade.rotateY(0.28); quill.translate(0, 0.03, 0.0004);
+  for (const geo of [blade, quill]) { geo.rotateX(0.34); geo.translate(0, 0.008, 0.0105); }
   for (let i = 0; i < 16; i++) {
-    const piv = new THREE.Group(), f = new THREE.Mesh(geo, feather);
-    f.position.set(0, 0.008, 0.012); f.rotation.x = 0.34; piv.rotation.y = i / 16 * Math.PI * 2;
-    piv.add(f); g.add(piv);
+    const r = [0, i / 16 * Math.PI * 2, 0];
+    parts.push({ g: blade, r, c: 0xf6f4ee }, { g: quill, r, c: 0xd9cfb4 });
   }
+  for (const [y, r] of [[0.021, 0.0158], [0.029, 0.0187]]) parts.push({ g: new THREE.TorusGeometry(r, 0.0005, 4, 32), p: [0, y, 0], r: [Math.PI / 2, 0, 0], c: 0xe8e4d6 });
+  g.add(new THREE.Mesh(fuse(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.45 })));
   g.scale.setScalar(2.1);                            // to hơn thật để nhìn rõ từ cuối sân
-  g.traverse((o) => { if (o.isMesh) o.castShadow = o !== band; });
+  g.traverse((o) => { o.castShadow = o.isMesh; });
   return g;
 }
 
@@ -36,8 +45,10 @@ export class View {
     this.cam = new THREE.PerspectiveCamera(40, 1, 0.1, 90);
     this.look = new THREE.Vector3(0, 0.8, -1);
     this.cam.position.set(0, 6, 14);
+    this.gfx = new Gfx(this.r, this.scene);
     this.arena = buildArena(this.scene);
     this.bodies = [];
+    this.fx = new Effects(this.scene);
     this.shuttle = buildShuttle(); this.scene.add(this.shuttle);
     this.up = new THREE.Vector3(0, 1, 0);
     this.excite = 0; this.shake = 0; this.camMode = 0; this.orbit = false; this.me = 0;
@@ -70,6 +81,7 @@ export class View {
 
   setQuality(q) {
     this.q = q;
+    this.gfx.setQuality(q); this.arena.setQuality(q);
     this.r.shadowMap.enabled = q !== 'thap';
     this.arena.key.castShadow = q !== 'thap';
     this.arena.key.shadow.mapSize.setScalar(q === 'cao' ? 2048 : 1024);
@@ -80,8 +92,9 @@ export class View {
 
   resize() {
     const w = innerWidth || 1280, h = innerHeight || 720;
-    this.r.setPixelRatio(Math.min(devicePixelRatio, this.q === 'cao' ? 2 : this.q === 'vua' ? 1.25 : 0.85));
+    this.r.setPixelRatio(Math.min(devicePixelRatio, this.q === 'cao' ? 2 : this.q === 'vua' ? 1.25 : 0.85) * this.gfx.scale);
     this.r.setSize(w, h, false);
+    this.gfx.free();
     this.cam.aspect = w / h;
     this.cam.fov = w / h < 1.2 ? 58 : 40;
     this.cam.updateProjectionMatrix();
@@ -98,12 +111,14 @@ export class View {
 
   onHit(e) {
     this.bodies[e.i].hit(e);
+    this.fx.hit(e);
     this.hot = e.shot === 'smash' ? 1 : 0;
     this.trailPts.length = 0;
     if (e.shot === 'smash') this.shake = e.jump ? 0.1 : 0.06;
   }
 
   render(dt, m, guides, t) {
+    this.gfx.tune(() => this.resize());
     const s = m.shuttle, live = m.state === 'rally' || m.state === 'point';
     const ended = m.state === 'point' || m.state === 'over';
     m.players.forEach((p, i) => {
@@ -124,6 +139,7 @@ export class View {
     } else if (!live) this.shuttle.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI);
     this.drop.position.x = s.x; this.drop.position.z = s.z; this.drop.visible = m.state === 'rally';
     this.updateTrail(m.state === 'rally', s);
+    this.fx.update(dt, m, this.r.domElement.height);
 
     guides.forEach((g, i) => {
       const k = this.marks[i];
@@ -142,7 +158,7 @@ export class View {
     this.arena.updateCrowd(t, this.excite);
     this.arena.update(dt, t);
     this.camera(dt, m, t);
-    this.r.render(this.scene, this.cam);
+    this.gfx.render(this.scene, this.cam);
   }
 
   updateTrail(on, s) {

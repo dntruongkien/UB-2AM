@@ -48,4 +48,7 @@ Khảo sát này dựa trên trang cửa hàng và bản tổng hợp đánh gi�
 Tốc độ chạy, tầm với, lực đập, thể lực (`js/sim.js`) và ba mức độ khó (`LEVELS` trong `js/ai.js`) đều tự chọn, chưa qua người chơi thật. Nhịp độ đã tăng ngày 31/12/2026 theo ý Kien: tốc độ trận (`tempo` trong `LEVELS`, `TEMPO` trong `js/sim.js` cho 2 người và online), tốc độ chạy (`RUN_SPEED`), góc cầu cao sâu thấp hơn và nghỉ giữa điểm ngắn hơn (`POINT_TIME`). Quả cầu vẽ to gấp khoảng hai lần thật để dễ nhìn. Hai bên không đổi sân giữa các ván.
 
 ## File
-`js/sim.js` luật và vật lý, `js/ai.js` máy, `js/body.js` người và động tác, `js/arena.js` nhà thi đấu, `js/view.js` vẽ và camera, `js/audio.js` âm thanh, `js/main.js` phím, menu, vòng lặp, `js/ui.js` vẽ bảng điểm, bảng phím, màn kết quả và hộp cài đặt, `js/net.js` kết nối online. `choi.py` mở game một máy, `mo_online.py` và `online_server.py` cho online.
+`js/sim.js` luật và vật lý, `js/ai.js` máy, `js/body.js` người và động tác, `js/arena.js` nhà thi đấu, `js/human.js` hình dáng vận động viên (tay chân, mặt, tóc, giày), `js/effects.js` hạt và bóng dưới chân, `js/gfx.js` phản chiếu, quầng sáng và tự hạ độ phân giải, `js/geo.js` gộp khối, `js/view.js` vẽ và camera, `js/audio.js` âm thanh, `js/main.js` phím, menu, vòng lặp, `js/ui.js` vẽ bảng điểm, bảng phím, màn kết quả và hộp cài đặt, `js/net.js` kết nối online. `choi.py` mở game một máy, `mo_online.py` và `online_server.py` cho online.
+
+## Đồ họa
+Ba mức trong Cài đặt: **Thấp** bỏ bóng đổ và vật liệu bóng, **Vừa** có bóng đổ, **Cao** thêm quầng sáng, luồng đèn và sàn gỗ phản chiếu. Máy không giữ nổi 60 hình/giây thì game tự hạ độ phân giải từng nấc (`tune` trong `js/gfx.js`). Phần hình không đụng tới `js/sim.js` nên online vẫn khớp.
