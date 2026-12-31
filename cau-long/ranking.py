@@ -434,6 +434,8 @@ class Accounts:
             p.setdefault("stats", clean_stats(None))
         users = [p["user"] for p in track.players if p["user"]]
         if not users or len(set(users)) != len(users):
+            for seat, p in zip(track.seats, track.players):        # không lưu gì, nhưng màn kết quả đang chờ câu trả lời
+                await self.send(seat.ws, {"t": "elo", "text": track.info["why"], "forfeit": forfeit, "won": p["team"] == winner})
             return
         try:
             changes = await asyncio.to_thread(self.store.record, "doi" if track.doubles else "don", room.rules, winner,
