@@ -30,7 +30,7 @@ Dựa trên bài đánh giá và trang giới thiệu, chưa chơi thử từng 
 | [Luật FIBA 3x3](https://about.fiba.basketball/en/news/simple-fast-entertaining-get-to-know-the-rules-of-fiba-3x3-basketball) | Nửa sân, 12 giây, nhịp nhanh | Luật ở trên |
 
 ## Số tự chọn
-Mọi số trong `TUNE` (`js/sim.js`) và `LEVELS` (`js/ai.js`) là Claude tự chọn, mới đo bằng máy đấu máy, chưa qua người chơi thật. Một trận 11 điểm giữa hai máy dài khoảng 2,5 tới 3,5 phút. Vào hai quả liên tiếp thì "nóng tay", vùng xanh rộng thêm 35% tới khi ném trượt. Ở 3 vs 3, đồng đội máy của người chơi luôn đánh từ mức Vừa trở lên.
+Mọi số trong `TUNE` (`js/sim.js`) và `LEVELS` (`js/ai.js`) là Claude tự chọn, mới đo bằng máy đấu máy, chưa qua người chơi thật. Một trận 11 điểm giữa hai máy dài khoảng 2 tới 3,5 phút. Vào hai quả liên tiếp thì "nóng tay", vùng xanh rộng thêm 35% tới khi ném trượt. Ở 3 vs 3, đồng đội máy của người chơi luôn đánh từ mức Vừa trở lên.
 
 ## File
 `js/sim.js` luật và vật lý, `js/ai.js` máy, `js/anim.js` động tác, `js/court.js` sân, `js/view.js` vẽ và camera, `js/keys.js` phím và tay cầm, `js/net.js` và `online.py` online, `js/main.js` menu, bảng điểm, vòng lặp, `js/audio.js` âm thanh, `js/do-luong.js` cho máy đấu máy để đo cân bằng.
