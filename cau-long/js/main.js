@@ -13,6 +13,7 @@ import {
 } from './keys.js';
 import * as ui from './ui.js';
 import * as account from './account.js';
+import { loadProfile, saveProfile } from './profile.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'cau-long-2am';
@@ -32,7 +33,13 @@ try {
     if (!['may', 'doi', 'online', 'tap'].includes(cfg.mode)) cfg.mode = 'may';   // chế độ đã bỏ
   }
 } catch { /* cấu hình hỏng thì dùng mặc định */ }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch { /* chế độ ẩn danh */ } account.changed(); };
+// Tên, nhân vật, đồ họa, âm lượng dùng chung với các môn khác (profile.js); còn lại là của riêng cầu lông.
+const shared = ({ name, custom, quality, volume }) => ({ name, custom, quality, volume });
+Object.assign(cfg, shared(loadProfile()));
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch { /* chế độ ẩn danh */ } saveProfile(shared(cfg)); account.changed(); };
+// Mở từ tổ hợp Thể Thao 2AM (địa chỉ /cau-long/) thì sảnh chính và chỗ đổi đồ là của tổ hợp.
+const HUB = /\/cau-long\/[^/]*$/.test(location.pathname);
+const toHub = (rest) => { location.href = `../the-thao/${rest}`; };
 
 const view = new View($('c'));
 let match, bots = [], humans = [], names = ['', ''], playing = false, paused = false, tempo = 1, acc = 0;
@@ -115,6 +122,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'Escape') {
     if (playing) { setPause(!menuOpen); return; }
+    if (HUB && currentScreen === 'play') { toHub('#play'); return; }
     if (currentScreen === 'play' || currentScreen === 'customize') { openHome(); return; }
   }
   down.add(e.code);
@@ -180,6 +188,7 @@ function setScreen(id) {
 }
 
 function openHome(noteText = '') {
+  if (HUB) { openPlay(); $('note').textContent = noteText; return; }
   if (noteText) $('homeNote').textContent = noteText;
   setScreen('home');
   refresh();
@@ -190,6 +199,7 @@ function openPlay() {
   refresh();
 }
 function openCustomize(tab = 'outfit') {
+  if (HUB) { toHub('?ve=cau-long#customize'); return; }
   $('homeNote').textContent = '';
   custTab = tab;
   syncCustomizeTabs();
@@ -694,12 +704,12 @@ function refresh() {
 }
 
 // Điều hướng sảnh chính
-$('brandBtn').onclick = () => { unlock(); sfx.ui(); openHome(''); };
+$('brandBtn').onclick = () => { unlock(); sfx.ui(); if (HUB) toHub(''); else openHome(''); };
 $('navPlay').onclick = () => { unlock(); sfx.ui(); openPlay(); };
 $('navCustomize').onclick = () => { unlock(); sfx.ui(); openCustomize('outfit'); };
 $('navSetting').onclick = () => { unlock(); sfx.ui(); refresh(); ui.openSheet('settings'); };
 $('playerBadge').onclick = () => { unlock(); sfx.ui(); openCustomize('outfit'); };
-$('playBack').onclick = () => { unlock(); sfx.ui(); openHome(''); };
+$('playBack').onclick = () => { unlock(); sfx.ui(); if (HUB) toHub('#play'); else openHome(''); };
 $('custBack').onclick = () => { unlock(); sfx.ui(); openHome(''); };
 $('custDone').onclick = () => { unlock(); sfx.ui(); openHome(''); };
 $('playToCustomize').onclick = () => { unlock(); sfx.ui(); openCustomize('outfit'); };
@@ -844,18 +854,28 @@ requestAnimationFrame(frame);
 
 // Tài khoản: những gì đi theo người chơi sang máy khác. Đồ họa và âm lượng là của từng máy nên không gửi.
 account.mount({
-  collect: () => ({ name: cfg.name, custom: cfg.custom, keys: cfg.keys, camMode: cfg.camMode, guide: cfg.guide }),
+  collect: () => ({ name: cfg.name, custom: cfg.custom, keys: cfg.keys, camMode: cfg.camMode, guide: cfg.guide, mon: loadProfile().mon }),
   apply(d) {
     if (typeof d.name === 'string') cfg.name = d.name.trim().slice(0, 12) || 'Bạn';
     if (d.custom) cfg.custom = sanitizeCustom(d.custom);
     if (d.keys) cfg.keys = sanitizeKeys(d.keys);
     if ('camMode' in d) cfg.camMode = d.camMode === 1 ? 1 : 0;
     if ('guide' in d) cfg.guide = !!d.guide;
+    if (d.mon) saveProfile({ mon: d.mon });
     rebuildMaps(); syncAppearance(); refresh();
   },
   openSheet: (id) => ui.openSheet(id),
   click() { unlock(); sfx.ui(); },
 });
+
+if (HUB) {
+  $('playBack').textContent = '← Chọn môn';
+  $('playView').querySelector('h2').textContent = 'CẦU LÔNG';
+  $('endMenu').textContent = $('quit').textContent = 'Về chọn chế độ';
+  $('pauseNote').textContent = 'Trận online vẫn đang chạy. Về chọn chế độ là rời phòng.';
+  if (location.hash === '#setting') { refresh(); ui.openSheet('settings'); }
+  addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });   // bấm Back quay lại: đọc lại hồ sơ
+}
 
 // Để kiểm tra bằng console
 window.__cl = {

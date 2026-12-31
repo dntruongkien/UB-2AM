@@ -68,6 +68,29 @@ export const HAIR_COLORS = [
   { id: 'crimson', hex: '#7a2328', name: 'Đỏ rượu' },
 ];
 
+export const HAIR_STYLES = [
+  { id: 'crop', name: 'Ngắn gọn' },
+  { id: 'buzz', name: 'Đầu đinh' },
+  { id: 'slick', name: 'Vuốt ngược' },
+  { id: 'spiky', name: 'Dựng' },
+  { id: 'curly', name: 'Xoăn' },
+  { id: 'afro', name: 'Xù tròn' },
+  { id: 'bob', name: 'Ngang vai' },
+  { id: 'pony', name: 'Đuôi ngựa' },
+  { id: 'bun', name: 'Búi cao' },
+  { id: 'bald', name: 'Cạo trọc' },
+];
+
+export const SHIRT_CUTS = [
+  { id: 'tee', name: 'Ngắn tay' },
+  { id: 'tank', name: 'Ba lỗ' },
+];
+
+export const SHORTS_CUTS = [
+  { id: 'short', name: 'Ngắn' },
+  { id: 'long', name: 'Dài ngang gối' },
+];
+
 export const OUTFIT_PRESETS = [
   {
     id: 'uongbi',
@@ -173,6 +196,9 @@ export const DEFAULT_CUSTOM = {
     shoes: 'classic',
     skin: '#c98f68',
     hair: '#171311',
+    hairStyle: 'crop',
+    cut: 'tee',
+    legs: 'short',
     headband: true,
     wristband: true,
   },
@@ -215,6 +241,9 @@ export function sanitizeCustom(raw) {
       shoes: pickId(o.shoes, SHOE_STYLES, d.outfit.shoes),
       skin: pickHex(o.skin, SKIN_TONES, d.outfit.skin),
       hair: pickHex(o.hair, HAIR_COLORS, d.outfit.hair),
+      hairStyle: pickId(o.hairStyle, HAIR_STYLES, d.outfit.hairStyle),
+      cut: pickId(o.cut, SHIRT_CUTS, d.outfit.cut),
+      legs: pickId(o.legs, SHORTS_CUTS, d.outfit.legs),
       headband: typeof o.headband === 'boolean' ? o.headband : d.outfit.headband,
       wristband: typeof o.wristband === 'boolean' ? o.wristband : d.outfit.wristband,
     },

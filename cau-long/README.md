@@ -2,6 +2,8 @@
 
 Game cầu lông 3D chạy trên trình duyệt, đánh đơn và đánh đôi 2vs2. Tài khoản là tùy chọn, dùng để lưu dữ liệu và tính Elo khi chơi online. Chơi một máy thì không cần mạng; chơi online thì mỗi người một máy.
 
+Cầu lông giờ là một môn trong tổ hợp Thể Thao 2AM, mở từ sảnh chung bằng `../the-thao/choi-the-thao.bat` hoặc `../the-thao/choi-online.bat`. Các file trong thư mục này vẫn chạy riêng được.
+
 ## Chơi
 Bấm đúp `choi-cau-long.bat` (cần Python 3, không phải cài thêm gì), hoặc chạy `python choi.py`. Trình duyệt tự mở `http://localhost:8090`.
 

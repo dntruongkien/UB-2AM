@@ -71,16 +71,72 @@ function buildFace() {
   p.push(boxPart(0.038, 0.0042, 0.006, 0, -0.0565, -0.1015, 0x5a2a22), ballPart(0.016, 0, -0.063, -0.0985, 0x9b5c4a, [1.05, 0.34, 0.4], 10));
   return fuse(p);
 }
-function buildHair() {
-  // Lớp tóc ôm sọ; phần ngoài chân tóc thụt vào trong đầu nên không thấy
+/** Lớp tóc ôm sọ. base: dày tối thiểu, top: dày thêm ở đỉnh, line: chân tóc trước trán, side/nape: chân tóc hai bên và gáy. */
+function hairCap({ base = 0.007, top = 0.015, line = 0.4, side = 0.5, nape = 0.48, wave = 0.0024, sweep = 0, bump = 0 } = {}) {
   return shape(new THREE.SphereGeometry(1, 48, 32), (v) => {
     const u = v.clone(), a = Math.atan2(u.x, -u.z);     // 0 là trước mặt
-    const line = 0.4 - 0.5 * ss(0.7, 1.35, Math.abs(a)) - 0.48 * ss(1.75, 2.5, Math.abs(a));
+    const edge = line - side * ss(0.7, 1.35, Math.abs(a)) - nape * ss(1.75, 2.5, Math.abs(a));
     skullAt(v);
-    const top = ss(-0.1, 0.9, u.y), strand = Math.sin(a * 23 + u.y * 5) * 0.5 + Math.sin(a * 11 - u.y * 9) * 0.5;
-    const thick = 0.007 + top * 0.015 + strand * 0.0024 * (0.4 + top) + 0.006 * ss(0.5, -0.4, Math.abs(a)) * top;
-    v.addScaledVector(u, -0.012 + (thick + 0.0135) * ss(line - 0.07, line + 0.09, u.y));
+    const up = ss(-0.1, 0.9, u.y), strand = Math.sin(a * 23 + u.y * 5) * 0.5 + Math.sin(a * 11 - u.y * 9) * 0.5;
+    const curl = bump * Math.sin(u.x * 24) * Math.sin(u.y * 22 + 1) * Math.sin(u.z * 24);
+    const thick = base + up * top + strand * wave * (0.4 + up) + 0.4 * top * ss(0.5, -0.4, Math.abs(a)) * up + curl;
+    v.addScaledVector(u, -0.012 + (thick + 0.0135) * ss(edge - 0.07, edge + 0.09, u.y));   // ngoài chân tóc thì thụt vào trong đầu
+    v.z += sweep * up;
   });
+}
+const HAIR = {
+  crop: () => hairCap(),
+  buzz: () => hairCap({ base: 0.0035, top: 0.002, wave: 0.0006 }),
+  slick: () => hairCap({ base: 0.003, top: 0.046, line: 0.5, wave: 0.005, sweep: 0.026 }),
+  curly: () => hairCap({ base: 0.016, top: 0.026, line: 0.34, bump: 0.011, wave: 0.001 }),
+  afro: () => hairCap({ base: 0.05, top: 0.036, line: 0.36, side: 0.62, bump: 0.006, wave: 0.001 }),
+  spiky() {
+    const p = [{ g: hairCap({ base: 0.005, top: 0.01 }) }];
+    for (let r = 0; r < 4; r++) for (let i = 0; i < 4 + r * 3; i++) {
+      const lat = 0.12 + r * 0.3, a = i / (4 + r * 3) * Math.PI * 2 + r * 0.7;
+      const u = new THREE.Vector3(Math.sin(lat) * Math.sin(a), Math.cos(lat), Math.sin(lat) * Math.cos(a));
+      if (u.z < -0.72) continue;                        // chừa trán
+      const at = skullAt(u.clone()), tip = at.clone().addScaledVector(u, 0.052 - r * 0.006).add(new THREE.Vector3(0, 0.012, -0.008));
+      at.addScaledVector(u, -0.004);
+      p.push(rodPart(at.toArray(), tip.toArray(), 0.021, 0.001, 0xffffff, 7));
+    }
+    return fuse(p);
+  },
+  bob() {
+    const g = hairCap({ base: 0.013, top: 0.014, line: 0.36, side: 0.5, nape: 0.5 });
+    const fall = shape(new THREE.CylinderGeometry(0.108, 0.112, 0.2, 40, 6, true, -Math.PI * 0.62, Math.PI * 1.24), (v) => {
+      const t = 0.5 - v.y / 0.2, a = Math.atan2(v.x, v.z);      // 0 là sau gáy
+      const k = 1 + 0.02 * Math.sin(a * 17) - 0.12 * ss(0.7, 1, t);
+      v.x *= k * 1.02; v.z = v.z * k * 1.08 + 0.006; v.y -= 0.055 - 0.02 * ss(1.2, 1.9, Math.abs(a)) * t;
+    });
+    const inner = fall.clone(), ix = inner.index.array;          // mặt trong, để nhìn từ trước không bị thủng
+    for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; }
+    inner.scale(0.97, 1, 0.97); inner.computeVertexNormals();
+    return fuse([{ g }, { g: fall }, { g: inner }]);
+  },
+  pony() {
+    const p = [{ g: hairCap({ base: 0.005, top: 0.008, line: 0.44, wave: 0.0016 }) }];
+    const c = new THREE.CatmullRomCurve3([[0.075, 0.1], [0.09, 0.145], [0.045, 0.182], [-0.04, 0.186], [-0.13, 0.165]].map(([y, z]) => new THREE.Vector3(0, y, z))), n = 14;
+    const at = (i) => c.getPoint(i / n), r = (i) => 0.0015 + 0.033 * Math.sin(Math.PI * Math.min(1, 0.16 + i / n * 0.84)) ** 0.7;
+    for (let i = 0; i < n; i++) p.push(rodPart(at(i).toArray(), at(i + 1).toArray(), r(i), r(i + 1), 0xffffff, 14), ballPart(r(i + 1), ...at(i + 1).toArray(), 0xffffff, null, 12));
+    return fuse(p);
+  },
+  bun: () => fuse([{ g: hairCap({ base: 0.005, top: 0.008, line: 0.44, wave: 0.0016 }) }, ballPart(0.044, 0, 0.142, 0.05, 0xffffff, [1, 0.86, 1], 18), { g: new THREE.TorusGeometry(0.026, 0.011, 8, 20), p: [0, 0.121, 0.042], r: [Math.PI / 2 - 0.35, 0, 0] }]),
+  bald: () => null,
+};
+const hairs = new Map();
+const hairGeo = (id) => { if (!hairs.has(id)) hairs.set(id, (HAIR[id] || HAIR.crop)()); return hairs.get(id); };
+
+/** Kiểu tóc, áo có tay hay ba lỗ, quần ngắn hay dài. Gọi lại được khi đổi đồ. */
+export function applyLook(body, o) {
+  if (body.hairStyle !== o.hairStyle) {
+    const g = hairGeo(o.hairStyle);
+    body.hairStyle = o.hairStyle; body.hairMesh.visible = !!g;
+    if (g) { body.hairMesh.geometry.dispose(); body.hairMesh.geometry = g.clone(); }
+  }
+  const tank = o.cut === 'tank';
+  body.arms.forEach((A) => { A.sleeve.visible = A.cuff.visible = !tank; A.sh.material = tank ? body.mats.skin : body.mats.shirt; A.sh.scale.setScalar(tank ? 0.9 : 1); });
+  body.hem = o.legs === 'long' ? 0.88 : 0.62;
 }
 
 // ---------- Bàn tay ----------
@@ -144,7 +200,7 @@ function shared() {                                    // hai người dùng chu
     g.filter = 'none';
   }, [1, 1], false).t;
   kit = {
-    cloth, skull: buildSkull(), face: buildFace(), hair: buildHair(), grip: gripHand(), open: openHand(), shoe: buildShoe(), laces: shoeTrim(),
+    cloth, skull: buildSkull(), face: buildFace(), grip: gripHand(), open: openHand(), shoe: buildShoe(), laces: shoeTrim(),
     sole: fuse([{ g: slab(0.004, 0.012, 0), c: 0xffffff }, { g: slab(0.0015, 0.016, 0.012), c: 0xffffff }]),
     upper: tube([[0, 0.05], [0.2, 0.053], [0.45, 0.05], [0.75, 0.042], [0.93, 0.037], [1, 0.032]]),
     fore: tube([[0, 0.031], [0.07, 0.038], [0.2, 0.043], [0.45, 0.038], [0.8, 0.027], [1, 0.0245]]),
@@ -188,7 +244,7 @@ export function dress(body) {
   const [skull, cap] = kids, skin = skull.material, hair = cap.material;
   body.head.clear();
   const put = (g, m) => { const o = new THREE.Mesh(g.clone(), m); o.castShadow = o.receiveShadow = true; body.head.add(o); return o; };
-  put(K.skull, skin); put(K.hair, hair);
+  put(K.skull, skin); body.hairMesh = put(hairGeo('crop'), hair); body.hairStyle = 'crop';
   put(K.face, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38 }));
   skin.roughness = 0.52; hair.roughness = 0.62; skin.envMapIntensity = 0.8;
   if (band) {

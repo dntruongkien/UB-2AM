@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { dress } from './human.js';
+import { dress, applyLook } from './human.js';
 import { sanitizeCustom, getShoeStyle, getRacketModel, contrastInk } from './custom.js';
 
 // Vận động viên dựng bằng hình khối, tay chân tính bằng IK hai khớp để mặt vợt chạm đúng quả cầu.
@@ -10,7 +10,7 @@ const UP = V(0, 1, 0);
 const UPPER = 0.31, FORE = 0.29, THIGH = 0.46, SHIN = 0.46, RACKET = 0.52;
 const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
-function elbow(a, b, l1, l2, pole) {
+export function elbow(a, b, l1, l2, pole) {
   const d = b.clone().sub(a);
   let len = d.length();
   const max = l1 + l2 - 0.004;
@@ -27,7 +27,7 @@ function limb(r1, r2, mat) {
   m.castShadow = true;
   return m;
 }
-function place(mesh, a, b) {
+export function place(mesh, a, b) {
   const d = b.clone().sub(a), l = d.length() || 0.001;
   mesh.position.copy(a).addScaledVector(d, 0.5);
   mesh.quaternion.setFromUnitVectors(UP, d.divideScalar(l));
@@ -491,6 +491,7 @@ export class Body {
     this.phase = 0; this.lx = 0; this.lz = 0; this.crouch = 0; this.lunge = V(); this.prep = 0;
     this.follow = null; this.cur = READY; this.cheer = 0;
     dress(this);
+    applyLook(this, custom.outfit);
   }
 
   redrawJersey() {
@@ -519,6 +520,7 @@ export class Body {
     this.mats.sole.color.set(shoeStyle.sole);
     this.mats.sock.color.set(shoeStyle.sock);
     this.headband.visible = o.headband;
+    applyLook(this, o);
     this.arms.forEach((A) => { A.wristband.visible = o.wristband; });
     this.redrawJersey();
   }
@@ -658,9 +660,9 @@ export class Body {
       const ank = f.clone().add(V(0, 0.085, 0));
       const kn = elbow(hip, ank, THIGH, SHIN, V(s * 0.22, 0, -1));
       place(L.thigh, hip, kn); place(L.shin, kn, ank); L.knee.position.copy(kn);
-      const shortsEnd = hip.clone().lerp(kn, 0.62);
+      const shortsEnd = hip.clone().lerp(kn, this.hem);
       place(L.shorts, hip.clone().add(V(0, 0.03, 0)), shortsEnd);
-      place(L.shortsHem, hip.clone().lerp(kn, 0.57), shortsEnd);
+      place(L.shortsHem, hip.clone().lerp(kn, this.hem - 0.05), shortsEnd);
       place(L.sock, ank.clone().add(V(0, -0.02, 0)), ank.clone().lerp(kn, 0.3));
       L.foot.position.copy(ank).y -= 0.085;
       L.foot.rotation.set(0, -s * 0.2, 0);
@@ -765,9 +767,9 @@ export class Body {
       const ank = f.clone().add(V(0, 0.085, 0));
       const kn = elbow(hip, ank, THIGH, SHIN, V(s * 0.25, 0, -1));
       place(L.thigh, hip, kn); place(L.shin, kn, ank); L.knee.position.copy(kn);
-      const shortsEnd = hip.clone().lerp(kn, 0.62);
+      const shortsEnd = hip.clone().lerp(kn, this.hem);
       place(L.shorts, hip.clone().add(V(0, 0.03, 0)), shortsEnd);
-      place(L.shortsHem, hip.clone().lerp(kn, 0.57), shortsEnd);
+      place(L.shortsHem, hip.clone().lerp(kn, this.hem - 0.05), shortsEnd);
       place(L.sock, ank.clone().add(V(0, -0.02, 0)), ank.clone().lerp(kn, 0.3));
       L.foot.position.copy(ank).y -= 0.085;
       L.foot.rotation.set(air > 0 ? 0.5 : Math.max(0, Math.cos(ph)) * 0.35 * run, -s * 0.18, 0);

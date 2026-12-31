@@ -1,0 +1,34 @@
+/* Sảnh tổ hợp. Khung, nút, ô màu lấy từ cau-long/css/style.css để mọi môn cùng một kiểu; ở đây chỉ có phần riêng. */
+.brand { padding-left: 14px; }
+#home .hero-title { margin-bottom: 18px; }
+
+#playView { align-items: center; padding: 84px 42px 42px; overflow-y: auto; }
+.sport-col { width: min(520px, 100%); display: flex; flex-direction: column; align-items: flex-start; gap: 14px; animation: panelIn .24s cubic-bezier(.22, 1, .36, 1); }
+.sport-col h1 { font-size: clamp(44px, 5vw, 60px); }
+#sports { width: 100%; display: flex; flex-direction: column; gap: 14px; }
+.sport { display: grid; grid-template-columns: 200px 1fr; align-items: stretch; width: 100%; padding: 0; overflow: hidden; text-align: left; border-radius: 14px; background: rgba(11, 31, 26, 0.88); }
+.sport:hover:not(:disabled), .sport:focus-visible { border-color: var(--shuttle); background: rgba(17, 48, 41, 0.95); }
+.sport svg { display: block; width: 200px; height: 110px; }
+.sport div { padding: 12px 20px; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.sport strong { font: 400 32px/1.15 Anton, sans-serif; letter-spacing: 0.03em; }
+.sport small { font-size: 16px; color: var(--soft); }
+.sport:disabled { opacity: 1; }
+.sport:disabled svg { filter: grayscale(0.85) brightness(0.55); }
+.sport:disabled strong { color: var(--soft); }
+
+.cust-tabs.three { grid-template-columns: repeat(3, 1fr); }
+.choice-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.choice-grid.two { grid-template-columns: 1fr 1fr; }
+.choice { padding: 8px 9px; font-size: 15px; font-weight: 600; background: var(--card); }
+.choice[aria-pressed=true] { border-color: var(--shuttle); background: rgba(240, 200, 75, 0.15); }
+.swatch-grid.four { grid-template-columns: repeat(4, 1fr); }
+.swatch-grid.six { grid-template-columns: repeat(6, 1fr); }
+#stageBar { gap: 12px; }
+
+@media (max-width: 720px) {
+  #playView { align-items: flex-end; padding: 72px 14px 24px; }
+  .sport { grid-template-columns: 132px 1fr; }
+  .sport svg { width: 132px; height: 100%; }
+  .sport strong { font-size: 25px; }
+  #rankBtn { display: none; }
+}

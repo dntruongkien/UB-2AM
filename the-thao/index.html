@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thể Thao 2AM</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../cau-long/css/style.css">
+<link rel="stylesheet" href="../cau-long/css/account.css">
+<link rel="stylesheet" href="css/the-thao.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="scrim" aria-hidden="true"></div>
+
+<header id="topbar">
+  <button id="brandBtn" class="brand" type="button" aria-label="Về sảnh chính"><span class="brand-text"><strong>THỂ THAO 2AM</strong></span></button>
+  <div class="top-actions">
+    <button id="rankBtn" class="icon-btn" type="button">Xếp hạng</button>
+    <button id="accBtn" class="icon-btn" type="button">Đăng nhập</button>
+    <button id="playerBadge" class="player-pill" type="button" title="Đổi quần áo, tóc">
+      <span class="jersey-mini" id="badgeJersey"><i id="badgeTrim"></i><b id="badgeNum">2</b></span>
+      <span class="player-meta"><strong id="badgeName">Bạn</strong></span>
+    </button>
+    <button id="muteBtn" class="icon-btn" type="button" aria-label="Bật tắt âm thanh" title="Bật / Tắt âm thanh"></button>
+  </div>
+</header>
+
+<main id="home" class="screen">
+  <div class="home-col">
+    <h1 class="hero-title">THỂ THAO<span>2AM</span></h1>
+    <nav class="lobby-nav" aria-label="Sảnh chính">
+      <button id="navPlay" class="nav-card nav-primary" type="button">
+        <span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M7 5.2v13.6L19 12 7 5.2z" fill="currentColor"/></svg></span>
+        <span class="nav-copy"><strong>PLAY</strong><small id="navPlayNote">Chọn môn thể thao</small></span>
+      </button>
+      <button id="navCustomize" class="nav-card" type="button">
+        <span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="25" height="25"><path d="M8.5 4.5L5 7.2 6.8 10l2.2-1.2V19.5h6V8.8L17.2 10 19 7.2l-3.5-2.7a3.5 3.5 0 0 1-7 0z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg></span>
+        <span class="nav-copy"><strong>CUSTOMIZE</strong><small>Quần áo, tóc, vợt. Dùng cho mọi môn</small></span>
+      </button>
+      <button id="navSetting" class="nav-card" type="button">
+        <span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.2a1.6 1.6 0 0 0-1.4 1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></span>
+        <span class="nav-copy"><strong>SETTING</strong><small>Đồ họa, âm thanh, phím</small></span>
+      </button>
+    </nav>
+  </div>
+</main>
+
+<section id="playView" class="screen" hidden>
+  <div class="sport-col">
+    <button id="playBack" class="back-btn" type="button">← Sảnh chính</button>
+    <h1>CHỌN MÔN</h1>
+    <div id="sports"></div>
+  </div>
+</section>
+
+<section id="customize" class="screen" hidden>
+  <div class="studio-panel cust-panel">
+    <div class="panel-head">
+      <button id="custBack" class="back-btn" type="button">← Sảnh chính</button>
+      <div class="panel-title"><h2>CUSTOMIZE</h2></div>
+    </div>
+    <div id="custTabs" class="cust-tabs three" role="tablist" aria-label="Danh mục tùy chỉnh"></div>
+    <div id="custBody" class="panel-body cust-scroll"></div>
+    <div class="panel-foot cust-foot">
+      <button id="custRandom" class="ghost-btn" type="button">Ngẫu nhiên</button>
+      <button id="custReset" class="ghost-btn" type="button">Mặc định</button>
+      <button id="custDone" class="go" type="button">Xong</button>
+    </div>
+  </div>
+</section>
+
+<div id="stageBar" class="stage-bar" hidden>
+  <span class="drag-hint">Kéo để xoay</span>
+  <div class="stage-angles">
+    <button type="button" data-angle="front">Mặt trước</button>
+    <button type="button" data-angle="back">Mặt sau</button>
+  </div>
+</div>
+
+<section id="settings" class="panel sheet" hidden>
+  <div class="sheet-head"><h2>SETTING</h2><button class="close icon-close" type="button" aria-label="Đóng">✕</button></div>
+  <div class="set-group">
+    <div class="row"><span>Chất lượng đồ họa</span><div class="seg" id="quality"></div></div>
+  </div>
+  <div class="set-group">
+    <label class="row"><div class="range-head"><span>Âm lượng</span><strong id="volVal">70%</strong></div>
+      <input id="vol" type="range" min="0" max="1" step="0.05"></label>
+  </div>
+  <div class="set-group">
+    <div class="row"><span>Phím và góc nhìn của từng môn</span><div class="pair" id="sportSettings"></div></div>
+  </div>
+  <button class="go close" type="button">Đóng</button>
+</section>
+
+<!-- TÀI KHOẢN -->
+<section id="account" class="panel sheet" hidden>
+  <div class="sheet-head">
+    <h2 id="accTitle">Đăng nhập</h2>
+    <button class="close icon-close" type="button" aria-label="Đóng">✕</button>
+  </div>
+  <p id="accNote" role="status"></p>
+  <form id="accForm">
+    <label><span>Tên đăng nhập</span><input id="accUser" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      <small id="accUserHint" hidden>2 đến 20 ký tự: chữ không dấu, số, dấu chấm, gạch dưới</small></label>
+    <label><span>Mật khẩu (ít nhất 6 ký tự)</span><input id="accPass" type="password" minlength="6" maxlength="128" required></label>
+    <button class="go" id="accGo" type="submit">Đăng nhập</button>
+    <button id="accSwitch" type="button">Chưa có tài khoản? Tạo mới</button>
+  </form>
+  <div id="accProfile" hidden>
+    <p id="accName"></p>
+    <div id="accElo"></div>
+    <dl id="accStats"></dl>
+    <h3 id="accRecentHead">Trận gần đây</h3>
+    <table><tbody id="accRecent"></tbody></table>
+    <details id="accPassBox">
+      <summary>Đổi mật khẩu</summary>
+      <form id="accPassForm">
+        <label><span>Mật khẩu cũ</span><input id="accOld" type="password" autocomplete="current-password" maxlength="128" required></label>
+        <label><span>Mật khẩu mới</span><input id="accNew" type="password" autocomplete="new-password" minlength="6" maxlength="128" required></label>
+        <button type="submit">Đổi mật khẩu</button>
+      </form>
+    </details>
+    <button id="accLogout" type="button">Đăng xuất</button>
+  </div>
+</section>
+
+<!-- BẢNG XẾP HẠNG -->
+<section id="ranking" class="panel sheet" hidden>
+  <div class="sheet-head">
+    <h2>Bảng xếp hạng</h2>
+    <button class="close icon-close" type="button" aria-label="Đóng">✕</button>
+  </div>
+  <div class="seg" id="rankModes" hidden><button type="button" data-k="don">Đánh đơn</button><button type="button" data-k="doi">Đánh đôi</button></div>
+  <table id="rankTable" hidden>
+    <thead><tr><th class="num">Hạng</th><th>Người chơi</th><th class="num">Thắng - thua</th><th class="num">Elo</th></tr></thead>
+    <tbody id="rankRows"></tbody>
+  </table>
+  <p id="rankNote" role="status"></p>
+</section>
+
+<noscript>Game cần bật JavaScript.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
