@@ -1,13 +1,13 @@
-import { COURT } from './sim.js';
+import { COURT, RUN_SPEED } from './sim.js';
 
 // Mọi con số độ khó ở đây là tự chọn, chỉnh thoải mái.
 // react: giây phản xạ. q: độ chính xác. miss: tỉ lệ đánh hụt. aggr: ham đập. smart: tỉ lệ đánh vào chỗ trống.
 // tempo: tốc độ thời gian của trận.
 export const LEVELS = {
-  tap:  { label: 'Luyện tập', react: 0.22, speed: 0.95, q: [0.9, 1], miss: 0, aggr: 0.0, smash: 0.7, smart: 0, judge: 0.1, tempo: 0.75 },
-  de:   { label: 'Dễ', react: 0.42, speed: 0.72, q: [0.35, 0.88], miss: 0.07, aggr: 0.2, smash: 0.72, smart: 0.25, judge: 0.5, tempo: 0.78 },
-  vua:  { label: 'Vừa', react: 0.3, speed: 0.86, q: [0.58, 0.95], miss: 0.03, aggr: 0.5, smash: 0.88, smart: 0.55, judge: 0.25, tempo: 0.86 },
-  kho:  { label: 'Khó', react: 0.2, speed: 1.0, q: [0.78, 1], miss: 0.01, aggr: 0.75, smash: 1.0, smart: 0.85, judge: 0.1, tempo: 0.95 },
+  tap:  { label: 'Luyện tập', react: 0.22, speed: 0.95, q: [0.9, 1], miss: 0, aggr: 0.0, smash: 0.7, smart: 0, judge: 0.1, tempo: 0.88 },
+  de:   { label: 'Dễ', react: 0.42, speed: 0.72, q: [0.35, 0.88], miss: 0.07, aggr: 0.2, smash: 0.72, smart: 0.25, judge: 0.5, tempo: 0.92 },
+  vua:  { label: 'Vừa', react: 0.3, speed: 0.86, q: [0.58, 0.95], miss: 0.03, aggr: 0.5, smash: 0.88, smart: 0.55, judge: 0.25, tempo: 1.02 },
+  kho:  { label: 'Khó', react: 0.2, speed: 1.0, q: [0.78, 1], miss: 0.01, aggr: 0.75, smash: 1.0, smart: 0.85, judge: 0.1, tempo: 1.12 },
 };
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -26,7 +26,7 @@ export class Bot {
     this.p.speedMul = this.lv.speed;
     this.p.smashMul = this.lv.smash;
     this.p.quality = () => rnd(...this.lv.q);
-    this.seen = -1; this.plan = null; this.wait = rnd(0.7, 1.3);
+    this.seen = -1; this.plan = null; this.wait = rnd(0.45, 0.8);
   }
 
   update() {
@@ -34,7 +34,7 @@ export class Bot {
     p.input.mx = p.input.mz = 0; p.input.jump = false;
     if (m.state === 'serve' && m.server === p.i) {
       if (m.stateT > this.wait) {
-        this.wait = rnd(0.8, 1.5);
+        this.wait = rnd(0.45, 0.9);
         const shot = m.practice ? 'clear' : pick({ drop: 0.55, clear: 0.35, drive: 0.1 });
         m.press(p.i, shot, m.practice ? 0 : rnd(-1, 1), 0);
       }
@@ -78,7 +78,7 @@ export class Bot {
     if (end.z * p.side < 0) return null;             // không sang tới sân mình
     const over = Math.max(Math.abs(end.x) - COURT.halfW, Math.abs(end.z) - COURT.halfL) + rnd(-1, 1) * this.lv.judge;
     if (over > 0.18) return { leave: true };
-    const v = 5.2 * p.speedMul * (0.78 + 0.22 * p.stam) * 0.88;
+    const v = RUN_SPEED * p.speedMul * (0.78 + 0.22 * p.stam) * 0.88;
     let best = null, score = -1e9;
     for (let k = 0; k < path.length; k += 4) {
       const c = path[k];

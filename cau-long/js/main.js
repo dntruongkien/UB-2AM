@@ -1,4 +1,4 @@
-import { Match, RULES, DT } from './sim.js';
+import { Match, RULES, DT, TEMPO } from './sim.js';
 import { Bot, LEVELS } from './ai.js';
 import { View, idealSpot } from './view.js';
 import { Net } from './net.js';
@@ -63,8 +63,8 @@ function newMatch(demo) {
   const practice = !demo && cfg.mode === 'tap';
   match = new Match({ rules: demo ? 'bwf21' : cfg.rules, practice });
   bots = []; humans = [];
-  if (demo) { bots = [new Bot(match, 0, 'kho'), new Bot(match, 1, 'kho')]; names = ['Kiên', 'Bách']; tempo = 0.8; }
-  else if (cfg.mode === 'hai') { humans = [0, 1]; maps = [P1, P2]; names = [cfg.name, 'Bạn 2']; tempo = 0.85; }
+  if (demo) { bots = [new Bot(match, 0, 'kho'), new Bot(match, 1, 'kho')]; names = ['Kiên', 'Bách']; tempo = 0.95; }
+  else if (cfg.mode === 'hai') { humans = [0, 1]; maps = [P1, P2]; names = [cfg.name, 'Bạn 2']; tempo = TEMPO; }
   else {
     const lv = practice ? 'tap' : cfg.level;
     humans = [0]; maps = [SOLO, null]; bots = [new Bot(match, 1, lv)]; tempo = LEVELS[lv].tempo;
@@ -158,7 +158,7 @@ function handle(e) {
     if (playing) {
       sfx.land(); sfx.cheer(view.excite);
       const who = match.practice ? (e.w === 0 ? 'Tốt lắm' : 'Thử lại nhé') : `Điểm cho ${names[e.w]}`;
-      say(who, `${e.why}${e.rally > 5 ? ` · ${e.rally} lần chạm` : ''}`);
+      say(who, `${e.why}${e.rally > 5 ? ` · ${e.rally} lần chạm` : ''}`, 1);
       drawScore();
     }
   }
@@ -263,7 +263,7 @@ function showRoom(d) {
 function startOnline(d) {
   down.clear(); document.activeElement?.blur();
   match = new Match({ rules: d.rules, me: d.me, first: d.first });
-  me = d.me; online = true; frozen = ''; bots = []; humans = [me]; names = d.names; tempo = 0.85;
+  me = d.me; online = true; frozen = ''; bots = []; humans = [me]; names = d.names; tempo = TEMPO;
   maps = [SOLO, SOLO];
   spotId = [-1, -1]; spots = [null, null]; acc = 0; sendT = 0; last = performance.now();
   view.setPlayers(names); view.orbit = false; view.camMode = 0; view.me = me;

@@ -12,7 +12,9 @@ export const REACH = 1.5;         // tầm với tính từ vai, gồm cả vợ
 const SHOULDER = 1.45;
 const SWING_TIME = 0.3;           // vung sớm nhất 0,3 giây trước khi chạm cầu
 const WINDUP = 0.06;
-const RUN_SPEED = 5.2;
+export const RUN_SPEED = 5.8;
+const POINT_TIME = 1.1;           // nghỉ sau mỗi điểm, giây trong trận
+export const TEMPO = 1;           // tốc độ trận giữa hai người; đấu máy thì theo LEVELS trong ai.js
 
 export const RULES = {
   nhanh: { target: 7, cap: 11, games: 1, label: 'Nhanh: 1 ván 7 điểm' },
@@ -146,7 +148,7 @@ export class Match {
   press(i, shot, ax = 0, az = 0) {
     const p = this.players[i];
     if (this.state === 'serve') {
-      if (i === this.server && this.stateT > 0.35) this.serve(p, shot, ax, az);
+      if (i === this.server && this.stateT > 0.2) this.serve(p, shot, ax, az);
       return;
     }
     if (this.state !== 'rally' || p.swing || p.recover > 0 || this.lastHitter === i) return;
@@ -161,7 +163,7 @@ export class Match {
     const q = p.quality ? p.quality() : 0.95;
     const spread = 0.08 + (1 - q) * 0.45;
     let depth, angle, margin;
-    if (shot === 'clear') { depth = 6.2; angle = 58; margin = 0.5; }
+    if (shot === 'clear') { depth = 6.2; angle = 50; margin = 0.5; }
     else if (shot === 'smash' || shot === 'drive') { depth = 5.9; angle = 38; margin = 0.4; }
     else { depth = 2.4; angle = 18; margin = 0.1; }
     Object.assign(this.shuttle, this.holdPos());
@@ -211,8 +213,8 @@ export class Match {
     let q, timing = 'Hoàn hảo';
     if (p.quality) q = p.quality();
     else {
-      const early = clamp((sw.age - 0.16) / 0.16, 0, 1);
-      const late = clamp((p.inReach - 0.14) / 0.22, 0, 1);
+      const early = clamp((sw.age - 0.18) / 0.16, 0, 1);
+      const late = clamp((p.inReach - 0.165) / 0.25, 0, 1);
       q = 1 - 0.6 * Math.max(early, late);
       if (q < 0.93) timing = early > late ? 'Hơi sớm' : 'Hơi muộn';
       if (q < 0.65) timing = early > late ? 'Quá sớm' : 'Quá muộn';
@@ -225,7 +227,7 @@ export class Match {
     let tx = sw.ax * 2.15, depth, opt;
     if (shot === 'clear') {
       depth = 6.05 + (deep > 0 ? deep * 0.25 : deep * 1.1);
-      opt = { angle: s.y > 1.9 ? 42 : 55, margin: 0.4 };
+      opt = { angle: s.y > 1.9 ? 34 : 47, margin: 0.4 };
     } else if (shot === 'drive') {
       depth = 5.0 + deep * 0.8;
       opt = { angle: 2, margin: 0.12 };
@@ -277,7 +279,7 @@ export class Match {
     if (this.state === 'walk' || this.state === 'serve') {
       const t = this.spot(p.i);
       mx = clamp((t.x - p.x) * 4, -1, 1); mz = clamp((t.z - p.z) * 4, -1, 1);
-      top = 3.6; jump = false;
+      top = 6; jump = false;
     } else if (this.state !== 'rally') { mx = mz = 0; jump = false; }
     const len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }
@@ -306,13 +308,13 @@ export class Match {
     if (this.state === 'rally') this.stepRally(dt);
     else if (this.state === 'walk') {
       const ready = this.players.every((p) => { const t = this.spot(p.i); return Math.hypot(p.x - t.x, p.z - t.z) < 0.12; });
-      if ((ready && this.stateT > 0.5) || this.stateT > 4) {
+      if ((ready && this.stateT > 0.25) || this.stateT > 4) {
         this.rally = 0; this.lastHitter = -1;
         this.setState('serve'); this.emit('serveReady', { i: this.server });
       }
     } else if (this.state === 'point') {
       this.fall(dt);
-      if (this.stateT > 1.9) this.nextPoint();
+      if (this.stateT > POINT_TIME) this.nextPoint();
     }
     if (this.state === 'walk' || this.state === 'serve') {
       Object.assign(this.shuttle, this.holdPos(), { vx: 0, vy: 0, vz: 0 });
